@@ -49,9 +49,9 @@ const LoginPage = () => {
       <div className="relative z-10 min-h-screen flex flex-col">
         {/* top bar */}
         <header className="flex justify-between items-center w-full px-8 py-4 bg-gradient-to-b from-[#181c22] to-[#10141a]">
-          <div className="text-xl font-black tracking-tighter text-primary uppercase">PHARMA-CORE</div>
+          <div className="text-xl font-black tracking-tighter text-primary uppercase">PHARMACOM</div>
           <div className="flex items-center gap-6 text-xs tracking-[0.2em] uppercase text-accent-metal">
-            <span className="font-semibold">System Status: Nominal</span>
+            <span className="font-semibold">Status do sistema: operacional</span>
             <Shield className="h-4 w-4 text-primary" />
           </div>
         </header>
@@ -67,13 +67,13 @@ const LoginPage = () => {
                   <Activity className="h-6 w-6 text-primary" />
                 </div>
                 <h1 className="font-semibold text-2xl tracking-tight uppercase">Pharmacom Labs</h1>
-                <p className="text-[10px] tracking-[0.3em] text-accent-metal uppercase">Secure Access Protocol</p>
+                <p className="text-[10px] tracking-[0.3em] text-accent-metal uppercase">Portal de Acesso Interno</p>
               </div>
 
               <form className="space-y-6" onSubmit={handleSubmit}>
                 <div className="space-y-2">
                   <label className="text-xs font-semibold tracking-wider text-text-secondary uppercase ml-1">
-                    Email corporativo
+                    E-mail corporativo
                   </label>
                   <div className="relative">
                     <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-accent-metal h-5 w-5" />
@@ -130,7 +130,7 @@ const LoginPage = () => {
                     loading && 'opacity-80 cursor-wait'
                   )}
                 >
-                  Acessar hub
+                  Entrar no hub
                   <ArrowRight className="h-4 w-4" />
                 </button>
 
