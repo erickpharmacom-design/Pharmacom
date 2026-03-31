@@ -1,14 +1,37 @@
 import { FormEvent, useState } from 'react';
-import { ArrowRight, Mail, Lock, Check, HelpCircle, Shield, Activity, Eye } from 'lucide-react';
+import { ArrowRight, Mail, Lock, Check, HelpCircle, Shield, Activity, Eye, AlertCircle, ShieldCheck } from 'lucide-react';
 import clsx from 'clsx';
+import { login } from '@/services/auth.service';
+import { useNavigate } from 'react-router-dom';
 
 const LoginPage = () => {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
+    setError(null);
+    setFeedback(null);
     setLoading(true);
-    setTimeout(() => setLoading(false), 800);
+    login(email, password)
+      .then((result) => {
+        setFeedback(result.message || 'Login efetuado');
+        if (result.access_token) {
+          localStorage.setItem('pharmacom_access_token', result.access_token);
+          localStorage.setItem('pharmacom_refresh_token', result.refresh_token || '');
+          localStorage.setItem('pharmacom_session_id', result.session_id || '');
+          localStorage.setItem('pharmacom_user_id', result.user_id || '');
+          navigate('/dashboard', { replace: true });
+        }
+      })
+      .catch((err: Error) => {
+        setError(err.message || 'Login inválido.');
+      })
+      .finally(() => setLoading(false));
   };
 
   return (
@@ -58,6 +81,8 @@ const LoginPage = () => {
                       type="email"
                       required
                       placeholder="exemplo@pharmacom.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
                       className="w-full bg-surface border border-white/10 rounded-lg py-3.5 pl-12 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/60 placeholder:text-text-secondary/50"
                     />
                   </div>
@@ -73,6 +98,8 @@ const LoginPage = () => {
                       type="password"
                       required
                       placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
                       className="w-full bg-surface border border-white/10 rounded-lg py-3.5 pl-12 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/60 placeholder:text-text-secondary/50"
                     />
                     <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-text-secondary/60 hover:text-primary transition-colors">
@@ -106,6 +133,19 @@ const LoginPage = () => {
                   Acessar hub
                   <ArrowRight className="h-4 w-4" />
                 </button>
+
+                {error && (
+                  <div className="flex items-center gap-2 text-sm text-rose-200 bg-rose-500/10 border border-rose-500/30 rounded-lg p-3">
+                    <AlertCircle className="h-4 w-4" />
+                    {error}
+                  </div>
+                )}
+                {feedback && (
+                  <div className="flex items-center gap-2 text-sm text-emerald-200 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3">
+                    <ShieldCheck className="h-4 w-4" />
+                    {feedback}
+                  </div>
+                )}
               </form>
 
               <div className="mt-8 pt-6 border-t border-white/10 text-center">

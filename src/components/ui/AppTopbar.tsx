@@ -1,6 +1,9 @@
-import { Bell, Search, ChevronDown, User } from 'lucide-react';
+import { Bell, Search, ChevronDown, LogOut } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import clsx from 'clsx';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
+import { logout as apiLogout } from '@/services/auth.service';
 
 const AppTopbar = () => {
   const [focus, setFocus] = useState(false);
@@ -8,6 +11,8 @@ const AppTopbar = () => {
     () => 'Buscar clientes, produtos ou pedidos',
     []
   );
+  const navigate = useNavigate();
+  const { tokens, clear } = useAuth();
 
   return (
     <header className="h-16 border-b border-white/5 bg-surface/60 backdrop-blur-xl flex items-center justify-between px-6">
@@ -38,7 +43,24 @@ const AppTopbar = () => {
             <p className="text-sm font-semibold">Camila Souza</p>
             <p className="text-xs text-text-secondary">Ops Lead</p>
           </div>
-          <ChevronDown className="h-4 w-4 text-text-secondary" />
+          <button
+            onClick={async () => {
+              try {
+                if (tokens.access) {
+                  await apiLogout(tokens.access);
+                }
+              } catch (err) {
+                console.warn('Falha ao deslogar remotamente', err);
+              } finally {
+                clear();
+                navigate('/login', { replace: true });
+              }
+            }}
+            className="h-8 w-8 rounded-full border border-white/10 hover:border-primary/60 flex items-center justify-center transition-colors"
+            aria-label="Sair"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
         </div>
       </div>
     </header>
