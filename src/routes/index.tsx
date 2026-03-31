@@ -1,0 +1,39 @@
+import { Navigate, useRoutes } from 'react-router-dom';
+import DashboardPage from '@/pages/dashboard/DashboardPage';
+import ProductsPage from '@/pages/products/ProductsPage';
+import InventoryPage from '@/pages/inventory/InventoryPage';
+import SalesOrdersPage from '@/pages/sales/SalesOrdersPage';
+import PurchaseOrdersPage from '@/pages/purchases/PurchaseOrdersPage';
+import ClientsPage from '@/pages/contacts/ClientsPage';
+import SuppliersPage from '@/pages/contacts/SuppliersPage';
+import SettingsPage from '@/pages/settings/SettingsPage';
+import AppLayout from '@/layouts/AppLayout';
+import LoginPage from '@/pages/auth/LoginPage';
+
+const Router = () => {
+  const element = useRoutes([
+    {
+      path: '/login',
+      element: <LoginPage />
+    },
+    {
+      path: '/',
+      element: <AppLayout />,
+      children: [
+        { path: '/', element: <Navigate to="/dashboard" replace /> },
+        { path: '/dashboard', element: <DashboardPage /> },
+        { path: '/products', element: <ProductsPage /> },
+        { path: '/inventory', element: <InventoryPage /> },
+        { path: '/orders/sales', element: <SalesOrdersPage /> },
+        { path: '/orders/purchases', element: <PurchaseOrdersPage /> },
+        { path: '/contacts/clients', element: <ClientsPage /> },
+        { path: '/contacts/suppliers', element: <SuppliersPage /> },
+        { path: '/settings', element: <SettingsPage /> }
+      ]
+    }
+  ]);
+
+  return element;
+};
+
+export default Router;

@@ -1,0 +1,95 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --color-primary: #3FA9F5;
+  --color-primary-dark: #1F5E8A;
+  --color-background: #0D1117;
+  --color-surface: #1A1A1A;
+  --color-text-primary: #FFFFFF;
+  --color-text-secondary: #CFCFCF;
+  --color-accent-metal: #BFC3C7;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  background-color: var(--color-background);
+  color: var(--color-text-primary);
+  font-family: 'Inter', 'Manrope', system-ui, -apple-system, sans-serif;
+  @apply antialiased;
+}
+
+.app-shell {
+  @apply bg-background text-text-primary min-h-screen flex;
+}
+
+.scroll-area {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-primary) rgba(255,255,255,0.08);
+}
+
+.scroll-area::-webkit-scrollbar {
+  width: 10px;
+}
+
+.scroll-area::-webkit-scrollbar-track {
+  background: rgba(255,255,255,0.04);
+}
+
+.scroll-area::-webkit-scrollbar-thumb {
+  background-color: var(--color-primary);
+  border-radius: 9999px;
+}
+
+.card-surface {
+  background: radial-gradient(circle at 20% 20%, rgba(63,169,245,0.08), rgba(12,20,28,0.4)),
+              linear-gradient(145deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
+  @apply border border-white/5 rounded-2xl shadow-card;
+}
+
+.glow-ring {
+  box-shadow: 0 0 0 1px rgba(63,169,245,0.18), 0 20px 60px rgba(0,0,0,0.35);
+}
+
+.badge-ring {
+  box-shadow: inset 0 0 0 1px rgba(191,195,199,0.6);
+}
+
+[data-variant="muted"] {
+  color: var(--color-text-secondary);
+}
+
+.table-grid th,
+.table-grid td {
+  @apply px-4 py-3 text-left text-sm align-middle;
+}
+
+.table-grid th {
+  @apply uppercase tracking-wide text-xs text-text-secondary/80 font-medium border-b border-white/5;
+}
+
+.table-grid tr:hover td {
+  background: rgba(255,255,255,0.02);
+}
+
+.status-dot {
+  @apply inline-block w-2 h-2 rounded-full mr-2 align-middle;
+}
+
+.skeleton {
+  @apply animate-pulse bg-white/5 rounded-lg;
+}
+
+.command-palette-backdrop {
+  @apply fixed inset-0 bg-black/60 backdrop-blur-md flex items-start justify-center pt-24 z-50;
+}
+
+.command-palette-panel {
+  @apply w-full max-w-3xl card-surface p-4 border border-white/10;
+}
+

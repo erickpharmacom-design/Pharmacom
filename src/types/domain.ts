@@ -1,0 +1,109 @@
+export type OrderStatus =
+  | 'draft'
+  | 'orcamento'
+  | 'confirmado'
+  | 'pago'
+  | 'em_transito'
+  | 'finalizado'
+  | 'cancelado';
+
+export type InventoryMovementType = 'entrada' | 'saida' | 'ajuste';
+
+export interface Product {
+  id: string;
+  name: string;
+  code: string;
+  groupId: string;
+  supplierId: string;
+  price: number;
+  margin: number;
+  stock: number;
+  status: 'ativo' | 'inativo';
+}
+
+export interface ProductGroup {
+  id: string;
+  name: string;
+  description?: string;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  city: string;
+  state: string;
+  contact: string;
+  phone: string;
+}
+
+export interface Client {
+  id: string;
+  name: string;
+  phone: string;
+  city: string;
+  sellerId: string;
+  status: 'ativo' | 'risky' | 'inativo';
+}
+
+export interface Seller {
+  id: string;
+  name: string;
+}
+
+export interface StockBalance {
+  productId: string;
+  quantity: number;
+  minThreshold: number;
+  warehouse: string;
+}
+
+export interface StockMovement {
+  id: string;
+  productId: string;
+  type: InventoryMovementType;
+  quantity: number;
+  unitCost: number;
+  createdAt: string;
+  note?: string;
+}
+
+export interface PurchaseOrderItem {
+  productId: string;
+  quantity: number;
+  unitCost: number;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  supplierId: string;
+  status: 'draft' | 'confirmado' | 'recebido' | 'cancelado';
+  total: number;
+  expectedAt: string;
+  createdAt: string;
+  items: PurchaseOrderItem[];
+}
+
+export interface SaleOrderItem {
+  productId: string;
+  quantity: number;
+  unitPrice: number;
+  margin: number;
+}
+
+export interface SaleOrderTracking {
+  status: OrderStatus;
+  timestamp: string;
+  location?: string;
+  note?: string;
+}
+
+export interface SaleOrder {
+  id: string;
+  clientId: string;
+  status: OrderStatus;
+  total: number;
+  margin: number;
+  createdAt: string;
+  items: SaleOrderItem[];
+  tracking: SaleOrderTracking[];
+}
