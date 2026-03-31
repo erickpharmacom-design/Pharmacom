@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 const ACCESS_KEY = 'pharmacom_access_token';
 const REFRESH_KEY = 'pharmacom_refresh_token';
@@ -6,12 +6,25 @@ const SESSION_KEY = 'pharmacom_session_id';
 const USER_KEY = 'pharmacom_user_id';
 
 export const useAuth = () => {
-  const tokens = useMemo(() => ({
+  const [tokens, setTokens] = useState(() => ({
     access: localStorage.getItem(ACCESS_KEY),
     refresh: localStorage.getItem(REFRESH_KEY),
     session: localStorage.getItem(SESSION_KEY),
     user: localStorage.getItem(USER_KEY)
-  }), []);
+  }));
+
+  useEffect(() => {
+    const handler = () => {
+      setTokens({
+        access: localStorage.getItem(ACCESS_KEY),
+        refresh: localStorage.getItem(REFRESH_KEY),
+        session: localStorage.getItem(SESSION_KEY),
+        user: localStorage.getItem(USER_KEY)
+      });
+    };
+    window.addEventListener('storage', handler);
+    return () => window.removeEventListener('storage', handler);
+  }, []);
 
   const isAuthenticated = Boolean(tokens.access);
 
@@ -22,5 +35,12 @@ export const useAuth = () => {
     localStorage.removeItem(USER_KEY);
   };
 
-  return { isAuthenticated, tokens, clear };
+  const sync = () => setTokens({
+    access: localStorage.getItem(ACCESS_KEY),
+    refresh: localStorage.getItem(REFRESH_KEY),
+    session: localStorage.getItem(SESSION_KEY),
+    user: localStorage.getItem(USER_KEY)
+  });
+
+  return { isAuthenticated, tokens, clear, sync };
 };
