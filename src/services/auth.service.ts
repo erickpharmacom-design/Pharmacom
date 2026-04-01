@@ -1,5 +1,3 @@
-import { mockLogin, mockLogout } from '@/mocks/auth';
-
 export interface LoginResult {
   success: boolean;
   message: string;
@@ -16,33 +14,20 @@ export interface LogoutResult {
 }
 
 const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
-const parseBooleanEnv = (value?: string) => String(value || '').toLowerCase() === 'true';
 
 const backendHost = getEnv('VITE_BACKEND_HOST') || getEnv('BACKEND_HOST');
 const backendClientId = getEnv('VITE_BACKEND_CLIENT_ID') || getEnv('BACKEND_CLIENT_ID');
-const forceMockAuth = parseBooleanEnv(getEnv('VITE_USE_AUTH_MOCK'));
-const shouldUseMockAuth = forceMockAuth || !backendHost || !backendClientId;
-
-if (!shouldUseMockAuth && !backendHost) {
-  console.warn('BACKEND_HOST/VITE_BACKEND_HOST is not defined');
-}
-if (!shouldUseMockAuth && !backendClientId) {
-  console.warn('BACKEND_CLIENT_ID/VITE_BACKEND_CLIENT_ID is not defined');
-}
-if (shouldUseMockAuth) {
-  console.info('Auth mock enabled: using local mocked login/logout.');
-}
 
 export async function login(email: string, password: string): Promise<LoginResult> {
-  if (shouldUseMockAuth) {
-    return mockLogin(email, password);
+  if (!backendHost || !backendClientId) {
+    throw new Error('Configuracao ausente: defina BACKEND_HOST e BACKEND_CLIENT_ID no .env');
   }
 
-  const response = await fetch(`${backendHost!.replace(/\/$/, '')}/users/login`, {
+  const response = await fetch(`${backendHost.replace(/\/$/, '')}/users/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      client_id: backendClientId!
+      client_id: backendClientId
     },
     body: JSON.stringify({ email, password })
   });
@@ -66,15 +51,15 @@ export async function login(email: string, password: string): Promise<LoginResul
 }
 
 export async function logout(accessToken: string): Promise<LogoutResult> {
-  if (shouldUseMockAuth) {
-    return mockLogout();
+  if (!backendHost || !backendClientId) {
+    throw new Error('Configuracao ausente: defina BACKEND_HOST e BACKEND_CLIENT_ID no .env');
   }
 
-  const response = await fetch(`${backendHost!.replace(/\/$/, '')}/users/logout`, {
+  const response = await fetch(`${backendHost.replace(/\/$/, '')}/users/logout`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      client_id: backendClientId!,
+      client_id: backendClientId,
       Authorization: `Bearer ${accessToken}`
     },
     body: JSON.stringify({ access_token: accessToken })

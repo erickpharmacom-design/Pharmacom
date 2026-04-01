@@ -1,9 +1,9 @@
 import { Client, Seller, Supplier } from '@/types/domain';
 
 export const sellers: Seller[] = [
-  { id: 'seller-camila', name: 'Camila Souza' },
-  { id: 'seller-igor', name: 'Igor Duarte' },
-  { id: 'seller-ana', name: 'Ana Ribeiro' }
+  { id: '1', name: 'Ana Comercial' },
+  { id: '2', name: 'Bruno Comercial' },
+  { id: '3', name: 'Camila Souza' }
 ];
 
 export const clients: Client[] = [
@@ -12,7 +12,8 @@ export const clients: Client[] = [
     name: 'Clínica Vitae',
     phone: '+55 11 3232-9090',
     city: 'São Paulo/SP',
-    sellerId: 'seller-camila',
+    sellerId: '3',
+    sellerName: 'Camila Souza',
     status: 'ativo'
   },
   {
@@ -20,7 +21,8 @@ export const clients: Client[] = [
     name: 'Hospital Santa Aurora',
     phone: '+55 21 4002-8922',
     city: 'Rio de Janeiro/RJ',
-    sellerId: 'seller-igor',
+    sellerId: '2',
+    sellerName: 'Bruno Comercial',
     status: 'ativo'
   },
   {
@@ -28,7 +30,8 @@ export const clients: Client[] = [
     name: 'Bio Prime Distribuidora',
     phone: '+55 31 3777-1212',
     city: 'Belo Horizonte/MG',
-    sellerId: 'seller-ana',
+    sellerId: '1',
+    sellerName: 'Ana Comercial',
     status: 'risky'
   }
 ];

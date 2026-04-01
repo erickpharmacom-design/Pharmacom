@@ -1,8 +1,9 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pencil, Plus, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import DataTable from '@/components/ui/DataTable';
+import ModalShell from '@/components/ui/ModalShell';
 import { getSuppliersMini } from '@/services/contacts.service';
 import { Supplier } from '@/types/domain';
 import { formatPhoneBR, isValidPhoneBR } from '@/utils/format';
@@ -13,13 +14,6 @@ interface SupplierFormState {
   phone: string;
   city: string;
   state: string;
-}
-
-interface ModalShellProps {
-  open: boolean;
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
 }
 
 const emptyFormState: SupplierFormState = {
@@ -35,39 +29,6 @@ const modalLabelClassName =
   'text-[11px] font-semibold tracking-[0.08em] text-[#b8c3d2] uppercase';
 const modalInputClassName =
   'w-full bg-[#0f1824] border border-[#2a3a4f] rounded-lg py-3 px-4 text-sm text-[#eef3f9] placeholder:text-[#8190a5] focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/70';
-
-const ModalShell = ({ open, title, onClose, children }: ModalShellProps) => {
-  if (!open) return null;
-
-  return (
-    <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-      role="presentation"
-    >
-      <div
-        className="w-full max-w-xl bg-[#111b2a] border border-[#223347] rounded-2xl p-6 shadow-[0_28px_70px_rgba(0,0,0,0.55)]"
-        role="dialog"
-        aria-modal="true"
-      >
-        <div className="flex items-center justify-between gap-4 mb-5">
-          <h3 className="text-xl font-semibold text-[#e7eef8]">{title}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-9 w-9 rounded-full border border-[#2d4259] text-[#b8c3d2] hover:text-white hover:border-[#57779a] transition-colors flex items-center justify-center"
-            aria-label="Fechar janela"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-};
 
 const SuppliersPage = () => {
   const [supplierList, setSupplierList] = useState<Supplier[]>([]);

@@ -41,3 +41,13 @@ export const isValidPhoneBR = (input: string) => {
   const { localDigits } = getPhoneParts(input);
   return localDigits.length === 10 || localDigits.length === 11;
 };
+
+export const getZipCodeDigits = (input: string) => input.replace(/\D/g, '').slice(0, 8);
+
+export const formatZipCodeBR = (input: string) => {
+  const digits = getZipCodeDigits(input);
+
+  if (digits.length <= 5) return digits;
+
+  return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+};

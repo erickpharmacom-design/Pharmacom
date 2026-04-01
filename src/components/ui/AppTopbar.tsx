@@ -36,8 +36,7 @@ const AppTopbar = () => {
                 if (tokens.access) {
                   await apiLogout(tokens.access);
                 }
-              } catch (err) {
-                console.warn('Falha ao deslogar remotamente', err);
+              } catch {
               } finally {
                 clear();
                 navigate('/login', { replace: true });

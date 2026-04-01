@@ -42,12 +42,45 @@ export interface Client {
   phone: string;
   city: string;
   sellerId: string;
+  sellerName?: string;
   status: 'ativo' | 'risky' | 'inativo';
 }
 
 export interface Seller {
   id: string;
   name: string;
+}
+
+export interface ClientDetails {
+  id: string;
+  contactTypeId: number;
+  contactTypeName: string;
+  sellerId: string;
+  sellerName: string;
+  fullName: string;
+  cpf: string;
+  birthDate: string;
+  email: string;
+  phone: string;
+  contactSource: string;
+  notes: string;
+  mainStreet: string;
+  mainNumber: string;
+  mainNeighborhood: string;
+  mainCity: string;
+  mainState: string;
+  mainZipCode: string;
+  mainComplement: string;
+  deliveryStreet: string;
+  deliveryNumber: string;
+  deliveryNeighborhood: string;
+  deliveryCity: string;
+  deliveryState: string;
+  deliveryZipCode: string;
+  deliveryComplement: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface StockBalance {
