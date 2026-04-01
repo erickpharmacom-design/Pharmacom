@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { navItems } from '@/constants/nav';
 import { ChevronLeft, Command } from 'lucide-react';
 import clsx from 'clsx';
+import pharmacomSportsLogo from '@/assets/brand/pharmacom-sports-logo.svg';
 
 const AppSidebar = () => {
   const [collapsed, setCollapsed] = useState(false);
@@ -16,15 +17,17 @@ const AppSidebar = () => {
       )}
     >
       <div className="px-4 py-6 space-y-6">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center glow-ring text-primary font-semibold">
-            PL
-          </div>
-          {!collapsed && (
-            <div>
-              <p className="text-sm text-text-secondary">Pharmacom Labs</p>
-              <p className="text-lg font-semibold">Hub Operacional</p>
+        <div className={clsx('flex items-center', collapsed ? 'justify-center' : 'justify-center')}>
+          {collapsed ? (
+            <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center glow-ring text-primary font-semibold">
+              PL
             </div>
+          ) : (
+            <img
+              src={pharmacomSportsLogo}
+              alt="Pharmacom Sports"
+              className="h-12 w-[180px] object-contain"
+            />
           )}
         </div>
         <nav className="space-y-1">

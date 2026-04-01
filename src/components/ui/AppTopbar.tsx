@@ -16,20 +16,7 @@ const AppTopbar = () => {
 
   return (
     <header className="h-16 border-b border-white/5 bg-surface/60 backdrop-blur-xl flex items-center justify-between px-6">
-      <div className={clsx(
-        'flex items-center gap-3 w-1/2 transition-all',
-        focus ? 'glow-ring bg-white/5 rounded-2xl px-3 py-2' : 'bg-white/5 rounded-2xl px-3 py-2'
-      )}>
-        <Search className="h-5 w-5 text-text-secondary" />
-        <input
-          onFocus={() => setFocus(true)}
-          onBlur={() => setFocus(false)}
-          className="bg-transparent outline-none w-full text-sm placeholder:text-text-secondary/70"
-          placeholder={placeholder}
-          aria-label="Busca global"
-        />
-        <kbd className="text-[11px] text-text-secondary bg-white/5 px-2 py-1 rounded-lg border border-white/10">⌘ K</kbd>
-      </div>
+      <div />
       <div className="flex items-center gap-3">
         <button className="relative h-10 w-10 rounded-xl border border-white/10 flex items-center justify-center hover:border-white/30 transition-colors">
           <Bell className="h-5 w-5" />

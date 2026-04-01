@@ -11,3 +11,33 @@ export const formatDateTime = (iso: string) =>
     hour: '2-digit',
     minute: '2-digit'
   }).format(new Date(iso));
+
+const getPhoneParts = (input: string) => {
+  const digits = input.replace(/\D/g, '').slice(0, 13);
+  const hasCountryCode = digits.length > 11 && digits.startsWith('55');
+  const localDigits = hasCountryCode ? digits.slice(2) : digits.slice(0, 11);
+
+  return { hasCountryCode, countryCode: hasCountryCode ? '55' : '', localDigits };
+};
+
+export const formatPhoneBR = (input: string) => {
+  const { hasCountryCode, countryCode, localDigits } = getPhoneParts(input);
+  const prefix = hasCountryCode ? `+${countryCode} ` : '';
+
+  if (!localDigits) return prefix;
+  if (localDigits.length <= 2) return `${prefix}(${localDigits}`;
+
+  const ddd = localDigits.slice(0, 2);
+  const number = localDigits.slice(2);
+
+  if (!number) return `${prefix}(${ddd})`;
+  if (number.length <= 4) return `${prefix}(${ddd}) ${number}`;
+  if (number.length <= 8) return `${prefix}(${ddd}) ${number.slice(0, 4)}-${number.slice(4)}`;
+
+  return `${prefix}(${ddd}) ${number.slice(0, 5)}-${number.slice(5, 9)}`;
+};
+
+export const isValidPhoneBR = (input: string) => {
+  const { localDigits } = getPhoneParts(input);
+  return localDigits.length === 10 || localDigits.length === 11;
+};
