@@ -1,6 +1,8 @@
 import { sellers } from '@/mocks/contacts';
 import { Client, ClientDetails, Seller, Supplier } from '@/types/domain';
 
+const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
+
 interface ClientsApiRecord {
   id: number;
   contact_type_id: number;
@@ -150,30 +152,22 @@ export interface CreateSupplierInput {
   isActive: boolean;
 }
 
+const backendHost = getEnv('VITE_BACKEND_HOST') || getEnv('BACKEND_HOST');
+const backendClientId = getEnv('VITE_BACKEND_CLIENT_ID') || getEnv('BACKEND_CLIENT_ID');
+const websiteBackendHost = backendHost ? `${backendHost.replace(/\/$/, '')}/website` : '';
+const buildWebsiteUrl = (path: string) => `${websiteBackendHost}${path}`;
 
-const CLIENTS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/clients/get_clients';
-const CREATE_CLIENT_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/clients/create_client';
-const CREATE_SUPPLIER_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/suppliers/create_supplier';
-const INACTIVATE_CLIENT_ENDPOINTS = [
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/clients/inactivate_client',
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/clients/update_client',
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/clients/delete_client'
-];
+const CLIENTS_ENDPOINT = buildWebsiteUrl('/clients/get_clients');
+const CREATE_CLIENT_ENDPOINT = buildWebsiteUrl('/clients/create_client');
+const CREATE_SUPPLIER_ENDPOINT = buildWebsiteUrl('/suppliers/create_supplier');
+const DEACTIVATE_CLIENT_ENDPOINT = buildWebsiteUrl('/clients/deactivate_client');
 const INACTIVATE_SUPPLIER_ENDPOINTS = [
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/suppliers/inactivate_supplier',
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/suppliers/update_supplier',
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/suppliers/delete_supplier'
+  buildWebsiteUrl('/suppliers/inactivate_supplier'),
+  buildWebsiteUrl('/suppliers/update_supplier'),
+  buildWebsiteUrl('/suppliers/delete_supplier')
 ];
-const CEP_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/clients/get-address-by-cep';
-const SUPPLIERS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/suppliers/get_suppliers';
-const CLIENTS_CLIENT_ID = 'b61ec48c-9577-44c2-ac0a-a7f008384769';
-const CLIENTS_CLIENT_SECRET = '9ac920ca-131f-423d-948c-e401bf5e3cbd';
-const CLIENTS_PER_PAGE = 10;
+const CEP_ENDPOINT = buildWebsiteUrl('/clients/get-address-by-cep');
+const SUPPLIERS_ENDPOINT = buildWebsiteUrl('/suppliers/get_suppliers');
 const ACCESS_KEY = 'pharmacom_access_token';
 
 interface CepApiResponse {
@@ -189,13 +183,9 @@ interface CepApiResponse {
   };
 }
 
-const mapClientStatus = (isActive: boolean): Client['status'] =>
-  isActive ? 'ativo' : 'inativo';
-
 const normalizeText = (value: string | null | undefined) => value ?? '';
 const normalizeUnknownText = (value: unknown) =>
   typeof value === 'string' ? value : value == null ? '' : String(value);
-
 const getAccessToken = () => {
   if (typeof window === 'undefined') return '';
   return window.sessionStorage.getItem(ACCESS_KEY) || '';
@@ -203,11 +193,10 @@ const getAccessToken = () => {
 
 const getPagination = (
   records: ClientsApiRecord[],
-  requestedPage: number,
-  requestedPerPage = CLIENTS_PER_PAGE
+  requestedPage: number
 ) => {
   const firstRecord = records[0];
-  const perPage = firstRecord?.per_page ?? requestedPerPage;
+  const perPage = Math.max(firstRecord?.per_page ?? records.length, 1);
   const totalCount = Math.max(firstRecord?.total_count ?? records.length, records.length);
   const totalPagesFromCount = totalCount > 0 ? Math.ceil(totalCount / Math.max(perPage, 1)) : 0;
   const totalPages = Math.max(firstRecord?.total_pages ?? 0, totalPagesFromCount);
@@ -229,7 +218,7 @@ const mapClientSummary = (record: ClientsApiRecord): Client => ({
     .join('/'),
   sellerId: String(record.seller_id),
   sellerName: record.seller_name,
-  status: mapClientStatus(record.is_active)
+  isActive: record.is_active
 });
 
 const mapClientDetails = (record: ClientsApiRecord): ClientDetails => ({
@@ -274,15 +263,17 @@ const getErrorMessage = (data: unknown) => {
 const requestWithContactsMiddleware = async ({
   endpoint,
   body,
-  includeJsonContentType = true,
-  extraHeaders
+  includeJsonContentType = true
 }: {
   endpoint: string;
   body: BodyInit;
   includeJsonContentType?: boolean;
-  extraHeaders?: Record<string, string>;
 }) => {
   const accessToken = getAccessToken();
+
+  if (!websiteBackendHost || !backendClientId) {
+    throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
+  }
 
   if (!accessToken) {
     throw new Error('Sessão expirada. Faça login novamente.');
@@ -292,9 +283,8 @@ const requestWithContactsMiddleware = async ({
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
-      client_id: CLIENTS_CLIENT_ID,
-      ...(includeJsonContentType ? { 'Content-Type': 'application/json' } : {}),
-      ...(extraHeaders || {})
+      client_id: backendClientId,
+      ...(includeJsonContentType ? { 'Content-Type': 'application/json' } : {})
     },
     body
   });
@@ -302,16 +292,23 @@ const requestWithContactsMiddleware = async ({
 
 const requestClients = async ({
   id,
-  page = 1,
-  perPage = CLIENTS_PER_PAGE
+  page = 1
 }: {
   id?: number;
   page?: number;
-  perPage?: number;
 }) => {
+  const body =
+    id == null
+      ? page > 1
+        ? { page }
+        : {}
+      : page > 1
+        ? { client_id: id, page }
+        : { client_id: id };
+
   const response = await requestWithContactsMiddleware({
     endpoint: CLIENTS_ENDPOINT,
-    body: JSON.stringify(id == null ? { page, per_page: perPage } : { id, page, per_page: perPage })
+    body: JSON.stringify(body)
   });
 
   const data = (await response.json().catch(() => null)) as
@@ -332,27 +329,24 @@ const requestClients = async ({
 
 export const getClients = async ({
   id,
-  page = 1,
-  perPage = CLIENTS_PER_PAGE
+  page = 1
 }: {
   id?: number;
   page?: number;
-  perPage?: number;
 } = {}): Promise<ClientListResult> => {
-  const records = await requestClients({ id, page, perPage });
+  const records = await requestClients({ id, page });
 
   return {
     items: records.map(mapClientSummary),
-    ...getPagination(records, page, perPage)
+    ...getPagination(records, page)
   };
 };
 
 export const getClientDetails = async (
   id: number,
-  page = 1,
-  perPage = CLIENTS_PER_PAGE
+  page = 1
 ): Promise<ClientDetailsResult> => {
-  const records = await requestClients({ id, page, perPage });
+  const records = await requestClients({ id, page });
   const clientRecord = records[0];
 
   if (!clientRecord) {
@@ -361,7 +355,7 @@ export const getClientDetails = async (
 
   return {
     client: mapClientDetails(clientRecord),
-    ...getPagination(records, page, perPage)
+    ...getPagination(records, page)
   };
 };
 
@@ -391,12 +385,10 @@ const stripDigits = (value: string) => value.replace(/\D/g, '');
 
 const pickFirstAvailableEndpoint = async ({
   endpoints,
-  body,
-  extraHeaders
+  body
 }: {
   endpoints: string[];
   body: BodyInit;
-  extraHeaders?: Record<string, string>;
 }) => {
   let lastResponse: Response | null = null;
   let lastError: Error | null = null;
@@ -405,8 +397,7 @@ const pickFirstAvailableEndpoint = async ({
     try {
       const response = await requestWithContactsMiddleware({
         endpoint,
-        body,
-        extraHeaders
+        body
       });
 
       if (response.status === 404) {
@@ -457,10 +448,7 @@ export const createClient = async (input: CreateClientInput): Promise<void> => {
       delivery_zip_code: stripDigits(input.deliveryZipCode).slice(0, 8),
       delivery_complement: input.deliveryComplement,
       is_active: input.isActive
-    }),
-    extraHeaders: {
-      client_secrect: CLIENTS_CLIENT_SECRET
-    }
+    })
   });
 
   const data = (await response.json().catch(() => null)) as
@@ -502,10 +490,7 @@ export const createSupplier = async (input: CreateSupplierInput): Promise<void> 
 
   const response = await requestWithContactsMiddleware({
     endpoint: CREATE_SUPPLIER_ENDPOINT,
-    body: requestBody,
-    extraHeaders: {
-      client_secrect: CLIENTS_CLIENT_SECRET
-    }
+    body: requestBody
   });
 
   const data = (await response.json().catch(() => null)) as
@@ -525,20 +510,12 @@ export const createSupplier = async (input: CreateSupplierInput): Promise<void> 
 };
 
 export const inactivateClient = async (id: number): Promise<void> => {
-  const response = await pickFirstAvailableEndpoint({
-    endpoints: INACTIVATE_CLIENT_ENDPOINTS,
+  const response = await requestWithContactsMiddleware({
+    endpoint: DEACTIVATE_CLIENT_ENDPOINT,
     body: JSON.stringify({
-      id,
-      is_active: false
-    }),
-    extraHeaders: {
-      client_secrect: CLIENTS_CLIENT_SECRET
-    }
+      client_id: id
+    })
   });
-
-  if (!response) {
-    throw new Error('Endpoint de inativação de cliente não encontrado.');
-  }
 
   const data = (await response.json().catch(() => null)) as
     | {
@@ -567,10 +544,8 @@ export const inactivateSupplier = async (id: string): Promise<void> => {
     body: JSON.stringify({
       id: parsedId,
       is_active: false
-    }),
-    extraHeaders: {
-      client_secrect: CLIENTS_CLIENT_SECRET
     }
+    )
   });
 
   if (!response) {

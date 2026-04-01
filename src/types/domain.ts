@@ -59,7 +59,7 @@ export interface Client {
   city: string;
   sellerId: string;
   sellerName?: string;
-  status: 'ativo' | 'risky' | 'inativo';
+  isActive: boolean;
 }
 
 export interface Seller {

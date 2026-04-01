@@ -56,6 +56,29 @@ const getDateDigits = (input: string) => input.replace(/\D/g, '').slice(0, 8);
 const getCnpjDigits = (input: string) => input.replace(/\D/g, '').slice(0, 14);
 const getCpfDigits = (input: string) => input.replace(/\D/g, '').slice(0, 11);
 
+export const isValidCpfBR = (input: string) => {
+  const digits = getCpfDigits(input);
+
+  if (digits.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(digits)) return false;
+
+  const calculateCheckDigit = (base: string, factor: number) => {
+    const total = base
+      .split('')
+      .reduce((sum, digit) => sum + Number(digit) * factor--, 0);
+    const remainder = (total * 10) % 11;
+    return remainder === 10 ? 0 : remainder;
+  };
+
+  const firstCheckDigit = calculateCheckDigit(digits.slice(0, 9), 10);
+  const secondCheckDigit = calculateCheckDigit(digits.slice(0, 10), 11);
+
+  return (
+    firstCheckDigit === Number(digits[9]) &&
+    secondCheckDigit === Number(digits[10])
+  );
+};
+
 export const formatDateInputBR = (input: string) => {
   const digits = getDateDigits(input);
 

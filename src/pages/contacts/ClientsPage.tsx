@@ -1,9 +1,8 @@
-import { ComponentProps, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Search, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import DataTable from '@/components/ui/DataTable';
-import StatusBadge from '@/components/ui/StatusBadge';
 import ModalShell from '@/components/ui/ModalShell';
 import {
   CepAddressResult,
@@ -22,13 +21,11 @@ import {
   formatDateInputBR,
   formatZipCodeBR,
   getZipCodeDigits,
+  isValidCpfBR,
   isValidDateInputBR,
   isoToDateInputBR,
   isValidPhoneBR
 } from '@/utils/format';
-
-type ClientStatus = Client['status'];
-type StatusTone = NonNullable<ComponentProps<typeof StatusBadge>['tone']>;
 
 interface ClientFormState {
   contactTypeName: string;
@@ -55,22 +52,9 @@ interface ClientFormState {
   deliveryState: string;
   deliveryZipCode: string;
   deliveryComplement: string;
-  status: ClientStatus;
   createdAt: string;
   updatedAt: string;
 }
-
-const statusTone: Record<ClientStatus, StatusTone> = {
-  ativo: 'success',
-  risky: 'warning',
-  inativo: 'danger'
-};
-
-const statusLabel: Record<ClientStatus, string> = {
-  ativo: 'Ativo',
-  risky: 'Risco',
-  inativo: 'Inativo'
-};
 
 const emptyFormState: ClientFormState = {
   contactTypeName: 'Cliente',
@@ -97,7 +81,6 @@ const emptyFormState: ClientFormState = {
   deliveryState: '',
   deliveryZipCode: '',
   deliveryComplement: '',
-  status: 'ativo',
   createdAt: '',
   updatedAt: ''
 };
@@ -106,6 +89,7 @@ const modalLabelClassName =
   'text-[11px] font-semibold tracking-[0.08em] text-[#b8c3d2] uppercase';
 const modalInputClassName =
   'w-full bg-[#0f1824] border border-[#2a3a4f] rounded-lg py-3 px-4 text-sm text-[#eef3f9] placeholder:text-[#8190a5] focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/70';
+const loadingSkeletonClassName = 'animate-pulse rounded-xl bg-white/[0.06]';
 
 const formatDateField = (value: string) => {
   if (!value) return '-';
@@ -118,6 +102,207 @@ const formatDateField = (value: string) => {
     timeStyle: 'short'
   }).format(parsedDate);
 };
+
+const SkeletonLabel = ({ width = 'w-24' }: { width?: string }) => (
+  <div className={`${loadingSkeletonClassName} h-3 ${width}`} />
+);
+
+const SkeletonInput = ({ className = '' }: { className?: string }) => (
+  <div className={`${loadingSkeletonClassName} h-12 w-full ${className}`.trim()} />
+);
+
+const ClientsTableSkeleton = () => (
+  <div className="space-y-4">
+    <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+      <div className="relative w-full md:max-w-md">
+        <div className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-white/[0.08]" />
+        <div className={`${loadingSkeletonClassName} h-[42px] w-full rounded-lg border border-white/5`} />
+      </div>
+      <div className={`${loadingSkeletonClassName} h-4 w-48`} />
+    </div>
+    <div className="overflow-hidden rounded-2xl border border-white/5">
+      <table className="min-w-full table-grid text-sm">
+        <thead className="bg-white/5">
+          <tr>
+            <th><SkeletonLabel width="w-16" /></th>
+            <th><SkeletonLabel width="w-16" /></th>
+            <th><SkeletonLabel width="w-14" /></th>
+            <th style={{ width: '90px' }} className="text-center"><SkeletonLabel width="w-8" /></th>
+            <th><SkeletonLabel width="w-20" /></th>
+            <th style={{ width: '120px' }} className="text-center"><SkeletonLabel width="w-14" /></th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-white/5">
+          {Array.from({ length: 6 }).map((_, rowIndex) => (
+            <tr key={rowIndex} className="transition-colors">
+              <td>
+                <div className="space-y-2">
+                  <div className={`${loadingSkeletonClassName} h-4 w-36`} />
+                  <div className={`${loadingSkeletonClassName} h-3 w-24`} />
+                </div>
+              </td>
+              <td><div className={`${loadingSkeletonClassName} h-4 w-28`} /></td>
+              <td><div className={`${loadingSkeletonClassName} h-4 w-24`} /></td>
+              <td className="text-center"><div className={`${loadingSkeletonClassName} mx-auto h-4 w-8`} /></td>
+              <td><div className={`${loadingSkeletonClassName} h-4 w-28`} /></td>
+              <td className="text-center">
+                <div className="flex items-center justify-center gap-2">
+                  <div className={`${loadingSkeletonClassName} h-8 w-8 rounded-lg`} />
+                  <div className={`${loadingSkeletonClassName} h-8 w-8 rounded-lg`} />
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className={`${loadingSkeletonClassName} h-4 w-72`} />
+      <div className="flex gap-2">
+        <div className={`${loadingSkeletonClassName} h-8 w-20 rounded-lg`} />
+        <div className={`${loadingSkeletonClassName} h-8 w-20 rounded-lg`} />
+      </div>
+    </div>
+  </div>
+);
+
+const ClientEditorSkeleton = () => (
+  <div className="space-y-6">
+    <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-text-secondary">
+      <div className={`${loadingSkeletonClassName} h-2.5 w-2.5 rounded-full`} />
+      Carregando dados do cliente...
+    </div>
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="space-y-2">
+        <SkeletonLabel width="w-24" />
+        <SkeletonInput />
+      </div>
+      <div className="space-y-2">
+        <SkeletonLabel width="w-20" />
+        <SkeletonInput />
+      </div>
+      <div className="space-y-2">
+        <SkeletonLabel width="w-24" />
+        <SkeletonInput />
+      </div>
+    </div>
+    <div className="space-y-3">
+      <div className={`${loadingSkeletonClassName} h-4 w-32`} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="space-y-2 lg:col-span-2">
+          <SkeletonLabel width="w-28" />
+          <SkeletonInput />
+        </div>
+        <div className="space-y-2">
+          <SkeletonLabel width="w-12" />
+          <SkeletonInput />
+        </div>
+        <div className="space-y-2">
+          <SkeletonLabel width="w-20" />
+          <SkeletonInput />
+        </div>
+        <div className="space-y-2 lg:col-span-2">
+          <SkeletonLabel width="w-14" />
+          <SkeletonInput />
+        </div>
+        <div className="space-y-2 lg:col-span-2">
+          <SkeletonLabel width="w-28" />
+          <SkeletonInput />
+        </div>
+      </div>
+    </div>
+    <div className="space-y-3">
+      <div className={`${loadingSkeletonClassName} h-4 w-36`} />
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 md:p-6">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="space-y-2 md:col-span-3">
+            <SkeletonLabel width="w-14" />
+            <div className="flex items-center gap-2">
+              <SkeletonInput />
+              <div className={`${loadingSkeletonClassName} h-[46px] w-[46px] shrink-0 rounded-lg`} />
+            </div>
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <SkeletonLabel width="w-16" />
+            <SkeletonInput />
+          </div>
+          <div className="space-y-2">
+            <SkeletonLabel width="w-8" />
+            <SkeletonInput />
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <SkeletonLabel width="w-12" />
+            <SkeletonInput />
+          </div>
+          <div className="space-y-2">
+            <SkeletonLabel width="w-14" />
+            <SkeletonInput />
+          </div>
+          <div className="space-y-2">
+            <SkeletonLabel width="w-16" />
+            <SkeletonInput />
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <SkeletonLabel width="w-24" />
+            <SkeletonInput />
+          </div>
+        </div>
+      </div>
+    </div>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={`${loadingSkeletonClassName} h-4 w-36`} />
+        <div className={`${loadingSkeletonClassName} h-8 w-48 rounded-lg`} />
+      </div>
+      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 md:p-6">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="space-y-2 md:col-span-3">
+            <SkeletonLabel width="w-14" />
+            <div className="flex items-center gap-2">
+              <SkeletonInput />
+              <div className={`${loadingSkeletonClassName} h-[46px] w-[46px] shrink-0 rounded-lg`} />
+            </div>
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <SkeletonLabel width="w-16" />
+            <SkeletonInput />
+          </div>
+          <div className="space-y-2">
+            <SkeletonLabel width="w-8" />
+            <SkeletonInput />
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <SkeletonLabel width="w-12" />
+            <SkeletonInput />
+          </div>
+          <div className="space-y-2">
+            <SkeletonLabel width="w-14" />
+            <SkeletonInput />
+          </div>
+          <div className="space-y-2">
+            <SkeletonLabel width="w-16" />
+            <SkeletonInput />
+          </div>
+          <div className="space-y-2 md:col-span-2">
+            <SkeletonLabel width="w-24" />
+            <SkeletonInput />
+          </div>
+        </div>
+      </div>
+    </div>
+    <div className="space-y-3">
+      <div className={`${loadingSkeletonClassName} h-4 w-24`} />
+      <div className="space-y-2">
+        <SkeletonLabel width="w-16" />
+        <div className={`${loadingSkeletonClassName} min-h-28 w-full rounded-xl`} />
+      </div>
+    </div>
+    <div className="flex items-center justify-end gap-3 pt-2">
+      <div className={`${loadingSkeletonClassName} h-11 w-28 rounded-lg`} />
+      <div className={`${loadingSkeletonClassName} h-11 w-36 rounded-lg`} />
+    </div>
+  </div>
+);
 
 const mapDetailsToFormState = (details: ClientDetails): ClientFormState => ({
   contactTypeName: details.contactTypeName || 'Cliente',
@@ -144,7 +329,6 @@ const mapDetailsToFormState = (details: ClientDetails): ClientFormState => ({
   deliveryState: details.deliveryState,
   deliveryZipCode: details.deliveryZipCode,
   deliveryComplement: details.deliveryComplement,
-  status: details.isActive ? 'ativo' : 'inativo',
   createdAt: details.createdAt,
   updatedAt: details.updatedAt
 });
@@ -183,8 +367,6 @@ const emptyCepLookupState: CepLookupState = {
   mainResolvedCep: '',
   deliveryResolvedCep: ''
 };
-
-const CLIENTS_PAGE_SIZE = 10;
 
 const normalizeForSearch = (value: string) =>
   value
@@ -251,7 +433,7 @@ const ClientsPage = () => {
     setLoading(true);
     setLoadingError(null);
 
-    Promise.all([getClients({ page: currentPage, perPage: CLIENTS_PAGE_SIZE }), getSellers()])
+    Promise.all([getClients({ page: currentPage }), getSellers()])
       .then(([clientsResult, sellersData]) => {
         if (!active) return;
         setClientList(clientsResult.items.map((client) => ({ ...client })));
@@ -294,7 +476,7 @@ const ClientsPage = () => {
   );
 
   const activeClientCount = useMemo(
-    () => clientList.filter((client) => client.status === 'ativo').length,
+    () => clientList.filter((client) => client.isActive).length,
     [clientList]
   );
 
@@ -304,7 +486,7 @@ const ClientsPage = () => {
   );
 
   const filteredClients = useMemo(() => {
-    const activeClients = clientList.filter((client) => client.status === 'ativo');
+    const activeClients = clientList.filter((client) => client.isActive);
     const term = searchQuery.trim();
     if (!term) return activeClients;
 
@@ -317,10 +499,7 @@ const ClientsPage = () => {
       .map((entry) => entry.client);
   }, [clientList, searchQuery]);
 
-  const visibleClients = useMemo(
-    () => filteredClients.slice(0, CLIENTS_PAGE_SIZE),
-    [filteredClients]
-  );
+  const visibleClients = useMemo(() => filteredClients, [filteredClients]);
 
   const openCreateModal = () => {
     setEditingClientId(null);
@@ -342,8 +521,7 @@ const ClientsPage = () => {
       fullName: client.name,
       phone: formatPhoneBR(client.phone),
       mainCity: client.city.split('/')[0] || '',
-      mainState: client.city.split('/')[1] || '',
-      status: client.status
+      mainState: client.city.split('/')[1] || ''
     };
 
     setEditingClientId(client.id);
@@ -361,7 +539,7 @@ const ClientsPage = () => {
     }
 
     try {
-      const detailsResult = await getClientDetails(parsedId, currentPage, CLIENTS_PAGE_SIZE);
+      const detailsResult = await getClientDetails(parsedId, currentPage);
       setCurrentPage(detailsResult.currentPage);
       setTotalPages(detailsResult.totalPages);
       setTotalCount(detailsResult.totalCount);
@@ -579,7 +757,6 @@ const ClientsPage = () => {
       deliveryState: formState.deliveryState.trim().toUpperCase(),
       deliveryZipCode: formState.deliveryZipCode.trim(),
       deliveryComplement: formState.deliveryComplement.trim(),
-      status: formState.status,
       createdAt: formState.createdAt,
       updatedAt: formState.updatedAt
     };
@@ -597,6 +774,11 @@ const ClientsPage = () => {
 
     if (!isValidPhoneBR(normalized.phone)) {
       setFormError('Telefone inválido. Use padrão com DDD, ex: (11) 99999-9999.');
+      return;
+    }
+
+    if (normalized.cpf && !isValidCpfBR(normalized.cpf)) {
+      setFormError('CPF inválido. Verifique os dígitos informados.');
       return;
     }
 
@@ -668,7 +850,7 @@ const ClientsPage = () => {
       });
 
       const [clientsResult, sellersData] = await Promise.all([
-        getClients({ page: currentPage, perPage: CLIENTS_PAGE_SIZE }),
+        getClients({ page: currentPage }),
         getSellers()
       ]);
 
@@ -707,25 +889,8 @@ const ClientsPage = () => {
     void (async () => {
       try {
         await inactivateClient(parsedId);
-
-        const [clientsResult, sellersData] = await Promise.all([
-          getClients({ page: currentPage, perPage: CLIENTS_PAGE_SIZE }),
-          getSellers()
-        ]);
-
-        setClientList(clientsResult.items.map((client) => ({ ...client })));
-        setCurrentPage(clientsResult.currentPage);
-        setTotalPages(clientsResult.totalPages);
-        setTotalCount(clientsResult.totalCount);
-        setSellerList(
-          clientsResult.items.reduce(
-            (nextList, client) =>
-              ensureSellerOption(nextList, client.sellerId, client.sellerName || ''),
-            sellersData.map((seller) => ({ ...seller }))
-          )
-        );
-
         setClientToDelete(null);
+        window.location.reload();
       } catch (error) {
         setDeleteClientError(
           error instanceof Error ? error.message : 'Falha ao excluir cliente.'
@@ -735,6 +900,12 @@ const ClientsPage = () => {
       }
     })();
   };
+
+  const cpfDigits = formState.cpf.replace(/\D/g, '');
+  const cpfValidationMessage =
+    cpfDigits.length === 11 && !isValidCpfBR(formState.cpf)
+      ? 'CPF inválido. Verifique os dígitos informados.'
+      : null;
 
   return (
     <div className="space-y-6">
@@ -755,7 +926,13 @@ const ClientsPage = () => {
 
       <SectionCard>
         {loading ? (
-          <p className="text-sm text-text-secondary">Carregando clientes...</p>
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-text-secondary">
+              <div className={`${loadingSkeletonClassName} h-2.5 w-2.5 rounded-full`} />
+              Carregando clientes...
+            </div>
+            <ClientsTableSkeleton />
+          </div>
         ) : loadingError ? (
           <p className="text-sm text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
             {loadingError}
@@ -773,9 +950,6 @@ const ClientsPage = () => {
                   className="w-full rounded-lg border border-[#2a3a4f] bg-[#0f1824] py-2.5 pl-10 pr-3 text-sm text-[#eef3f9] placeholder:text-[#8190a5] focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/70"
                 />
               </div>
-              <p className="text-xs text-text-secondary">
-                Exibindo até {CLIENTS_PAGE_SIZE} clientes por página.
-              </p>
             </div>
 
             <DataTable
@@ -803,16 +977,6 @@ const ClientsPage = () => {
                   key: 'sellerId',
                   header: 'Vendedor',
                   render: (row) => row.sellerName || '-'
-                },
-                {
-                  key: 'status',
-                  header: 'Status',
-                  render: (row) => (
-                    <StatusBadge
-                      label={statusLabel[row.status]}
-                      tone={statusTone[row.status]}
-                    />
-                  )
                 },
                 {
                   key: 'actions',
@@ -887,10 +1051,10 @@ const ClientsPage = () => {
         open={isEditorOpen}
         onClose={closeEditorModal}
         title={editingClientId ? 'Editar cliente' : 'Adicionar cliente'}
-        panelClassName="max-w-7xl"
+        panelClassName="max-w-[1400px]"
       >
         {editorLoading ? (
-          <p className="text-sm text-text-secondary">Carregando detalhes do cliente...</p>
+          <ClientEditorSkeleton />
         ) : (
           <form
             className="space-y-6"
@@ -926,29 +1090,19 @@ const ClientsPage = () => {
               </div>
 
               <div className="space-y-2">
-                <label className={modalLabelClassName}>Status</label>
+                <label className={modalLabelClassName}>Nascimento</label>
                 <input
                   type="text"
-                  value={statusLabel[formState.status]}
-                  readOnly
-                  className={`${modalInputClassName} opacity-85 cursor-default`}
+                  value={formState.birthDate}
+                  onChange={(event) =>
+                    updateFormField('birthDate', formatDateInputBR(event.target.value))
+                  }
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder="dd/mm/aaaa"
+                  className={modalInputClassName}
                 />
               </div>
-
-                <div className="space-y-2">
-                  <label className={modalLabelClassName}>Nascimento</label>
-                  <input
-                    type="text"
-                    value={formState.birthDate}
-                    onChange={(event) =>
-                      updateFormField('birthDate', formatDateInputBR(event.target.value))
-                    }
-                    inputMode="numeric"
-                    maxLength={10}
-                    placeholder="dd/mm/aaaa"
-                    className={modalInputClassName}
-                  />
-                </div>
             </div>
 
             <div className="space-y-3">
@@ -971,11 +1125,14 @@ const ClientsPage = () => {
                     type="text"
                     value={formState.cpf}
                     onChange={(event) => updateFormField('cpf', formatCpfBR(event.target.value))}
-                    className={modalInputClassName}
+                    className={`${modalInputClassName} ${cpfValidationMessage ? 'border-rose-500/70 focus:ring-rose-500/30 focus:border-rose-500' : ''}`}
                     inputMode="numeric"
                     maxLength={14}
                     placeholder="000.000.000-00"
                   />
+                  {cpfValidationMessage && (
+                    <p className="text-xs text-rose-300">{cpfValidationMessage}</p>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -1018,95 +1175,100 @@ const ClientsPage = () => {
 
             <div className="space-y-3">
               <h4 className="text-sm font-semibold text-[#e7eef8]">Endereço principal</h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <label className={modalLabelClassName}>CEP</label>
-                  <div className="flex items-center gap-2">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 md:p-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-2 md:col-span-3">
+                    <label className={modalLabelClassName}>CEP</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={formState.mainZipCode}
+                        onChange={(event) =>
+                          handleZipCodeChange('mainZipCode', 'main', event.target.value)
+                        }
+                        className={modalInputClassName}
+                        inputMode="numeric"
+                        maxLength={9}
+                        placeholder="00000-000"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void lookupAddressByCep('main', formState.mainZipCode);
+                        }}
+                        disabled={cepLookup.mainLoading || getZipCodeDigits(formState.mainZipCode).length !== 8}
+                        className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-lg border border-[#47637f] text-[#d8e2ee] transition-colors hover:bg-white/5 hover:border-[#6f93b7] disabled:cursor-not-allowed disabled:opacity-50"
+                        aria-label="Consultar CEP principal"
+                      >
+                        <Search className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {cepLookup.mainLoading && (
+                      <p className="text-xs text-primary">Buscando endereco pelo CEP...</p>
+                    )}
+                    {cepLookup.mainError && (
+                      <p className="text-xs text-rose-300">{cepLookup.mainError}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2 md:col-span-2">
+                    <label className={modalLabelClassName}>Cidade</label>
                     <input
                       type="text"
-                      value={formState.mainZipCode}
-                      onChange={(event) =>
-                        handleZipCodeChange('mainZipCode', 'main', event.target.value)
-                      }
+                      value={formState.mainCity}
+                      onChange={(event) => updateFormField('mainCity', event.target.value)}
                       className={modalInputClassName}
-                      inputMode="numeric"
-                      maxLength={9}
-                      placeholder="00000-000"
                     />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void lookupAddressByCep('main', formState.mainZipCode);
-                      }}
-                      disabled={cepLookup.mainLoading || getZipCodeDigits(formState.mainZipCode).length !== 8}
-                      className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-lg border border-[#47637f] text-[#d8e2ee] transition-colors hover:bg-white/5 hover:border-[#6f93b7] disabled:cursor-not-allowed disabled:opacity-50"
-                      aria-label="Consultar CEP principal"
-                    >
-                      <Search className="h-4 w-4" />
-                    </button>
                   </div>
-                  {cepLookup.mainLoading && (
-                    <p className="text-xs text-primary">Buscando endereco pelo CEP...</p>
-                  )}
-                  {cepLookup.mainError && (
-                    <p className="text-xs text-rose-300">{cepLookup.mainError}</p>
-                  )}
-                </div>
-                <div className="space-y-2 xl:col-span-2">
-                  <label className={modalLabelClassName}>Rua</label>
-                  <input
-                    type="text"
-                    value={formState.mainStreet}
-                    onChange={(event) => updateFormField('mainStreet', event.target.value)}
-                    className={modalInputClassName}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className={modalLabelClassName}>Numero</label>
-                  <input
-                    type="text"
-                    value={formState.mainNumber}
-                    onChange={(event) => updateFormField('mainNumber', event.target.value)}
-                    className={modalInputClassName}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className={modalLabelClassName}>Complemento</label>
-                  <input
-                    type="text"
-                    value={formState.mainComplement}
-                    onChange={(event) => updateFormField('mainComplement', event.target.value)}
-                    className={modalInputClassName}
-                  />
-                </div>
-                <div className="space-y-2 xl:col-span-2">
-                  <label className={modalLabelClassName}>Bairro</label>
-                  <input
-                    type="text"
-                    value={formState.mainNeighborhood}
-                    onChange={(event) => updateFormField('mainNeighborhood', event.target.value)}
-                    className={modalInputClassName}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className={modalLabelClassName}>Cidade</label>
-                  <input
-                    type="text"
-                    value={formState.mainCity}
-                    onChange={(event) => updateFormField('mainCity', event.target.value)}
-                    className={modalInputClassName}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className={modalLabelClassName}>UF</label>
-                  <input
-                    type="text"
-                    value={formState.mainState}
-                    onChange={(event) => updateFormField('mainState', event.target.value.toUpperCase())}
-                    maxLength={2}
-                    className={modalInputClassName}
-                    placeholder="SP"
-                  />
+                  <div className="space-y-2">
+                    <label className={modalLabelClassName}>UF</label>
+                    <input
+                      type="text"
+                      value={formState.mainState}
+                      onChange={(event) => updateFormField('mainState', event.target.value.toUpperCase())}
+                      maxLength={2}
+                      className={modalInputClassName}
+                      placeholder="SP"
+                    />
+                  </div>
+
+                  <div className="space-y-2 md:col-span-2">
+                    <label className={modalLabelClassName}>Rua</label>
+                    <input
+                      type="text"
+                      value={formState.mainStreet}
+                      onChange={(event) => updateFormField('mainStreet', event.target.value)}
+                      className={modalInputClassName}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className={modalLabelClassName}>Bairro</label>
+                    <input
+                      type="text"
+                      value={formState.mainNeighborhood}
+                      onChange={(event) => updateFormField('mainNeighborhood', event.target.value)}
+                      className={modalInputClassName}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className={modalLabelClassName}>Numero</label>
+                    <input
+                      type="text"
+                      value={formState.mainNumber}
+                      onChange={(event) => updateFormField('mainNumber', event.target.value)}
+                      className={modalInputClassName}
+                    />
+                  </div>
+                  <div className="space-y-2 md:col-span-2">
+                    <label className={modalLabelClassName}>Complemento</label>
+                    <input
+                      type="text"
+                      value={formState.mainComplement}
+                      onChange={(event) => updateFormField('mainComplement', event.target.value)}
+                      className={modalInputClassName}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -1122,98 +1284,103 @@ const ClientsPage = () => {
                   Usar mesmo endereço do principal
                 </button>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <label className={modalLabelClassName}>CEP</label>
-                  <div className="flex items-center gap-2">
+              <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 md:p-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-2 md:col-span-3">
+                    <label className={modalLabelClassName}>CEP</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={formState.deliveryZipCode}
+                        onChange={(event) =>
+                          handleZipCodeChange('deliveryZipCode', 'delivery', event.target.value)
+                        }
+                        className={modalInputClassName}
+                        inputMode="numeric"
+                        maxLength={9}
+                        placeholder="00000-000"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void lookupAddressByCep('delivery', formState.deliveryZipCode);
+                        }}
+                        disabled={
+                          cepLookup.deliveryLoading ||
+                          getZipCodeDigits(formState.deliveryZipCode).length !== 8
+                        }
+                        className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-lg border border-[#47637f] text-[#d8e2ee] transition-colors hover:bg-white/5 hover:border-[#6f93b7] disabled:cursor-not-allowed disabled:opacity-50"
+                        aria-label="Consultar CEP de entrega"
+                      >
+                        <Search className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {cepLookup.deliveryLoading && (
+                      <p className="text-xs text-primary">Buscando endereco pelo CEP...</p>
+                    )}
+                    {cepLookup.deliveryError && (
+                      <p className="text-xs text-rose-300">{cepLookup.deliveryError}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2 md:col-span-2">
+                    <label className={modalLabelClassName}>Cidade</label>
                     <input
                       type="text"
-                      value={formState.deliveryZipCode}
-                      onChange={(event) =>
-                        handleZipCodeChange('deliveryZipCode', 'delivery', event.target.value)
-                      }
+                      value={formState.deliveryCity}
+                      onChange={(event) => updateFormField('deliveryCity', event.target.value)}
                       className={modalInputClassName}
-                      inputMode="numeric"
-                      maxLength={9}
-                      placeholder="00000-000"
                     />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void lookupAddressByCep('delivery', formState.deliveryZipCode);
-                      }}
-                      disabled={
-                        cepLookup.deliveryLoading ||
-                        getZipCodeDigits(formState.deliveryZipCode).length !== 8
-                      }
-                      className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-lg border border-[#47637f] text-[#d8e2ee] transition-colors hover:bg-white/5 hover:border-[#6f93b7] disabled:cursor-not-allowed disabled:opacity-50"
-                      aria-label="Consultar CEP de entrega"
-                    >
-                      <Search className="h-4 w-4" />
-                    </button>
                   </div>
-                  {cepLookup.deliveryLoading && (
-                    <p className="text-xs text-primary">Buscando endereco pelo CEP...</p>
-                  )}
-                  {cepLookup.deliveryError && (
-                    <p className="text-xs text-rose-300">{cepLookup.deliveryError}</p>
-                  )}
-                </div>
-                <div className="space-y-2 xl:col-span-2">
-                  <label className={modalLabelClassName}>Rua</label>
-                  <input
-                    type="text"
-                    value={formState.deliveryStreet}
-                    onChange={(event) => updateFormField('deliveryStreet', event.target.value)}
-                    className={modalInputClassName}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className={modalLabelClassName}>Numero</label>
-                  <input
-                    type="text"
-                    value={formState.deliveryNumber}
-                    onChange={(event) => updateFormField('deliveryNumber', event.target.value)}
-                    className={modalInputClassName}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className={modalLabelClassName}>Complemento</label>
-                  <input
-                    type="text"
-                    value={formState.deliveryComplement}
-                    onChange={(event) => updateFormField('deliveryComplement', event.target.value)}
-                    className={modalInputClassName}
-                  />
-                </div>
-                <div className="space-y-2 xl:col-span-2">
-                  <label className={modalLabelClassName}>Bairro</label>
-                  <input
-                    type="text"
-                    value={formState.deliveryNeighborhood}
-                    onChange={(event) => updateFormField('deliveryNeighborhood', event.target.value)}
-                    className={modalInputClassName}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className={modalLabelClassName}>Cidade</label>
-                  <input
-                    type="text"
-                    value={formState.deliveryCity}
-                    onChange={(event) => updateFormField('deliveryCity', event.target.value)}
-                    className={modalInputClassName}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className={modalLabelClassName}>UF</label>
-                  <input
-                    type="text"
-                    value={formState.deliveryState}
-                    onChange={(event) => updateFormField('deliveryState', event.target.value.toUpperCase())}
-                    maxLength={2}
-                    className={modalInputClassName}
-                    placeholder="SP"
-                  />
+                  <div className="space-y-2">
+                    <label className={modalLabelClassName}>UF</label>
+                    <input
+                      type="text"
+                      value={formState.deliveryState}
+                      onChange={(event) => updateFormField('deliveryState', event.target.value.toUpperCase())}
+                      maxLength={2}
+                      className={modalInputClassName}
+                      placeholder="SP"
+                    />
+                  </div>
+
+                  <div className="space-y-2 md:col-span-2">
+                    <label className={modalLabelClassName}>Rua</label>
+                    <input
+                      type="text"
+                      value={formState.deliveryStreet}
+                      onChange={(event) => updateFormField('deliveryStreet', event.target.value)}
+                      className={modalInputClassName}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className={modalLabelClassName}>Bairro</label>
+                    <input
+                      type="text"
+                      value={formState.deliveryNeighborhood}
+                      onChange={(event) => updateFormField('deliveryNeighborhood', event.target.value)}
+                      className={modalInputClassName}
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className={modalLabelClassName}>Numero</label>
+                    <input
+                      type="text"
+                      value={formState.deliveryNumber}
+                      onChange={(event) => updateFormField('deliveryNumber', event.target.value)}
+                      className={modalInputClassName}
+                    />
+                  </div>
+                  <div className="space-y-2 md:col-span-2">
+                    <label className={modalLabelClassName}>Complemento</label>
+                    <input
+                      type="text"
+                      value={formState.deliveryComplement}
+                      onChange={(event) => updateFormField('deliveryComplement', event.target.value)}
+                      className={modalInputClassName}
+                    />
+                  </div>
                 </div>
               </div>
             </div>

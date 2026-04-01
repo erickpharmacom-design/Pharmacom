@@ -17,13 +17,14 @@ const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as s
 
 const backendHost = getEnv('VITE_BACKEND_HOST') || getEnv('BACKEND_HOST');
 const backendClientId = getEnv('VITE_BACKEND_CLIENT_ID') || getEnv('BACKEND_CLIENT_ID');
+const websiteBackendHost = backendHost ? `${backendHost.replace(/\/$/, '')}/website` : undefined;
 
 export async function login(email: string, password: string): Promise<LoginResult> {
-  if (!backendHost || !backendClientId) {
-    throw new Error('Configuração ausente: defina BACKEND_HOST e BACKEND_CLIENT_ID no .env');
+  if (!websiteBackendHost || !backendClientId) {
+    throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
   }
 
-  const response = await fetch(`${backendHost.replace(/\/$/, '')}/users/login`, {
+  const response = await fetch(`${websiteBackendHost}/users/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -51,11 +52,11 @@ export async function login(email: string, password: string): Promise<LoginResul
 }
 
 export async function logout(accessToken: string): Promise<LogoutResult> {
-  if (!backendHost || !backendClientId) {
-    throw new Error('Configuração ausente: defina BACKEND_HOST e BACKEND_CLIENT_ID no .env');
+  if (!websiteBackendHost || !backendClientId) {
+    throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
   }
 
-  const response = await fetch(`${backendHost.replace(/\/$/, '')}/users/logout`, {
+  const response = await fetch(`${websiteBackendHost}/users/logout`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

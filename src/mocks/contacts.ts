@@ -14,7 +14,7 @@ export const clients: Client[] = [
     city: 'São Paulo/SP',
     sellerId: '3',
     sellerName: 'Camila Souza',
-    status: 'ativo'
+    isActive: true
   },
   {
     id: 'cli-002',
@@ -23,7 +23,7 @@ export const clients: Client[] = [
     city: 'Rio de Janeiro/RJ',
     sellerId: '2',
     sellerName: 'Bruno Comercial',
-    status: 'ativo'
+    isActive: true
   },
   {
     id: 'cli-003',
@@ -32,7 +32,7 @@ export const clients: Client[] = [
     city: 'Belo Horizonte/MG',
     sellerId: '1',
     sellerName: 'Ana Comercial',
-    status: 'risky'
+    isActive: true
   }
 ];
 
