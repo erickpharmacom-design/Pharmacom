@@ -7,16 +7,23 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import ModalShell from '@/components/ui/ModalShell';
 import {
   CepAddressResult,
+  createClient,
   getAddressByCep,
   getClientDetails,
   getClients,
-  getSellers
+  getSellers,
+  inactivateClient
 } from '@/services/contacts.service';
 import { Client, ClientDetails, Seller } from '@/types/domain';
 import {
+  dateInputBRToIso,
+  formatCpfBR,
   formatPhoneBR,
+  formatDateInputBR,
   formatZipCodeBR,
   getZipCodeDigits,
+  isValidDateInputBR,
+  isoToDateInputBR,
   isValidPhoneBR
 } from '@/utils/format';
 
@@ -118,7 +125,7 @@ const mapDetailsToFormState = (details: ClientDetails): ClientFormState => ({
   sellerName: details.sellerName,
   fullName: details.fullName,
   cpf: details.cpf,
-  birthDate: details.birthDate,
+  birthDate: isoToDateInputBR(details.birthDate),
   email: details.email,
   phone: formatPhoneBR(details.phone),
   contactSource: details.contactSource,
@@ -177,6 +184,46 @@ const emptyCepLookupState: CepLookupState = {
   deliveryResolvedCep: ''
 };
 
+const CLIENTS_PAGE_SIZE = 10;
+
+const normalizeForSearch = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const getMatchScore = (client: Client, rawSearch: string) => {
+  const search = normalizeForSearch(rawSearch);
+  if (!search) return 1;
+
+  const fields = [client.name, client.phone, client.city, client.sellerName || ''].map(
+    normalizeForSearch
+  );
+
+  let bestScore = 0;
+
+  for (const field of fields) {
+    if (!field) continue;
+    if (field === search) bestScore = Math.max(bestScore, 120);
+    if (field.startsWith(search)) {
+      bestScore = Math.max(bestScore, 100 - Math.min(field.length - search.length, 20));
+    }
+
+    const index = field.indexOf(search);
+    if (index >= 0) {
+      bestScore = Math.max(bestScore, 80 - Math.min(index, 30));
+    }
+
+    const words = field.split(/\s+/).filter(Boolean);
+    if (words.some((word) => word.startsWith(search))) {
+      bestScore = Math.max(bestScore, 75);
+    }
+  }
+
+  return bestScore;
+};
+
 const ClientsPage = () => {
   const [clientList, setClientList] = useState<Client[]>([]);
   const [sellerList, setSellerList] = useState<Seller[]>([]);
@@ -185,22 +232,26 @@ const ClientsPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingClientId, setEditingClientId] = useState<string | null>(null);
   const [editorLoading, setEditorLoading] = useState(false);
+  const [savingClient, setSavingClient] = useState(false);
   const [formState, setFormState] = useState<ClientFormState>(emptyFormState);
   const [formError, setFormError] = useState<string | null>(null);
   const [cepLookup, setCepLookup] = useState<CepLookupState>(emptyCepLookupState);
 
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
+  const [deletingClient, setDeletingClient] = useState(false);
+  const [deleteClientError, setDeleteClientError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setLoadingError(null);
 
-    Promise.all([getClients({ page: currentPage }), getSellers()])
+    Promise.all([getClients({ page: currentPage, perPage: CLIENTS_PAGE_SIZE }), getSellers()])
       .then(([clientsResult, sellersData]) => {
         if (!active) return;
         setClientList(clientsResult.items.map((client) => ({ ...client })));
@@ -242,6 +293,35 @@ const ClientsPage = () => {
     [formState.sellerId, formState.sellerName, sellerList]
   );
 
+  const activeClientCount = useMemo(
+    () => clientList.filter((client) => client.status === 'ativo').length,
+    [clientList]
+  );
+
+  const resolvedTotalCount = useMemo(
+    () => Math.max(activeClientCount, 0),
+    [activeClientCount]
+  );
+
+  const filteredClients = useMemo(() => {
+    const activeClients = clientList.filter((client) => client.status === 'ativo');
+    const term = searchQuery.trim();
+    if (!term) return activeClients;
+
+    return activeClients
+      .map((client) => ({ client, score: getMatchScore(client, term) }))
+      .filter((entry) => entry.score > 0)
+      .sort(
+        (a, b) => b.score - a.score || a.client.name.localeCompare(b.client.name, 'pt-BR')
+      )
+      .map((entry) => entry.client);
+  }, [clientList, searchQuery]);
+
+  const visibleClients = useMemo(
+    () => filteredClients.slice(0, CLIENTS_PAGE_SIZE),
+    [filteredClients]
+  );
+
   const openCreateModal = () => {
     setEditingClientId(null);
     setFormError(null);
@@ -281,7 +361,7 @@ const ClientsPage = () => {
     }
 
     try {
-      const detailsResult = await getClientDetails(parsedId, currentPage);
+      const detailsResult = await getClientDetails(parsedId, currentPage, CLIENTS_PAGE_SIZE);
       setCurrentPage(detailsResult.currentPage);
       setTotalPages(detailsResult.totalPages);
       setTotalCount(detailsResult.totalCount);
@@ -455,14 +535,32 @@ const ClientsPage = () => {
     );
   };
 
-  const handleSaveClient = () => {
+  const copyMainAddressToDelivery = () => {
+    setFormState((current) => ({
+      ...current,
+      deliveryZipCode: current.mainZipCode,
+      deliveryStreet: current.mainStreet,
+      deliveryNumber: current.mainNumber,
+      deliveryNeighborhood: current.mainNeighborhood,
+      deliveryCity: current.mainCity,
+      deliveryState: current.mainState,
+      deliveryComplement: current.mainComplement
+    }));
+
+    setCepLookupPartial({
+      deliveryError: null,
+      deliveryResolvedCep: getZipCodeDigits(formState.mainZipCode)
+    });
+  };
+
+  const handleSaveClient = async () => {
     const normalized: ClientFormState = {
       contactTypeName: formState.contactTypeName,
       sellerId: formState.sellerId,
       sellerName: formState.sellerName,
       fullName: formState.fullName.trim(),
       cpf: formState.cpf.trim(),
-      birthDate: formState.birthDate,
+      birthDate: formState.birthDate ? dateInputBRToIso(formState.birthDate) : '',
       email: formState.email.trim(),
       phone: formatPhoneBR(formState.phone),
       contactSource: formState.contactSource.trim(),
@@ -498,17 +596,17 @@ const ClientsPage = () => {
     }
 
     if (!isValidPhoneBR(normalized.phone)) {
-      setFormError('Telefone invalido. Use padrao com DDD, ex: (11) 99999-9999.');
+      setFormError('Telefone inválido. Use padrão com DDD, ex: (11) 99999-9999.');
       return;
     }
 
     if (!/^[A-Z]{2}$/.test(normalized.mainState)) {
-      setFormError('UF invalida. Use 2 letras, ex: SP.');
+      setFormError('UF inválida. Use 2 letras, ex: SP.');
       return;
     }
 
     if (normalized.deliveryState && !/^[A-Z]{2}$/.test(normalized.deliveryState)) {
-      setFormError('UF de entrega invalida. Use 2 letras, ex: SP.');
+      setFormError('UF de entrega inválida. Use 2 letras, ex: SP.');
       return;
     }
 
@@ -516,29 +614,133 @@ const ClientsPage = () => {
       normalized.email &&
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized.email)
     ) {
-      setFormError('Email invalido.');
+      setFormError('Email inválido.');
       return;
     }
 
-    setFormError(
-      editingClientId
-        ? 'Edicao de clientes aguarda integracao do endpoint de atualizacao no backend.'
-        : 'Cadastro de clientes aguarda integracao do endpoint de criacao no backend.'
-    );
+    if (formState.birthDate && !isValidDateInputBR(formState.birthDate)) {
+      setFormError('Data de nascimento inválida. Use o formato dd/mm/aaaa.');
+      return;
+    }
+
+    if (editingClientId) {
+      setFormError(
+        'Edição de clientes aguarda integração do endpoint de atualização no backend.'
+      );
+      return;
+    }
+
+    const parsedSellerId = Number(normalized.sellerId);
+    if (!Number.isFinite(parsedSellerId)) {
+      setFormError('Vendedor inválido para criação do cliente.');
+      return;
+    }
+
+    setFormError(null);
+    setSavingClient(true);
+
+    try {
+      await createClient({
+        contactTypeId: 1,
+        sellerId: parsedSellerId,
+        fullName: normalized.fullName,
+        cpf: normalized.cpf,
+        birthDate: normalized.birthDate,
+        email: normalized.email,
+        phone: normalized.phone,
+        contactSource: normalized.contactSource,
+        notes: normalized.notes,
+        mainStreet: normalized.mainStreet,
+        mainNumber: normalized.mainNumber,
+        mainNeighborhood: normalized.mainNeighborhood,
+        mainCity: normalized.mainCity,
+        mainState: normalized.mainState,
+        mainZipCode: normalized.mainZipCode,
+        mainComplement: normalized.mainComplement,
+        deliveryStreet: normalized.deliveryStreet,
+        deliveryNumber: normalized.deliveryNumber,
+        deliveryNeighborhood: normalized.deliveryNeighborhood,
+        deliveryCity: normalized.deliveryCity,
+        deliveryState: normalized.deliveryState,
+        deliveryZipCode: normalized.deliveryZipCode,
+        deliveryComplement: normalized.deliveryComplement,
+        isActive: true
+      });
+
+      const [clientsResult, sellersData] = await Promise.all([
+        getClients({ page: currentPage, perPage: CLIENTS_PAGE_SIZE }),
+        getSellers()
+      ]);
+
+      setClientList(clientsResult.items.map((client) => ({ ...client })));
+      setCurrentPage(clientsResult.currentPage);
+      setTotalPages(clientsResult.totalPages);
+      setTotalCount(clientsResult.totalCount);
+      setSellerList(
+        clientsResult.items.reduce(
+          (nextList, client) =>
+            ensureSellerOption(nextList, client.sellerId, client.sellerName || ''),
+          sellersData.map((seller) => ({ ...seller }))
+        )
+      );
+
+      closeEditorModal();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Falha ao criar cliente.');
+    } finally {
+      setSavingClient(false);
+    }
   };
 
   const handleDeleteClient = () => {
-    if (!clientToDelete) return;
+    if (!clientToDelete || deletingClient) return;
 
-    setLoadingError('Exclusao de clientes aguarda integracao do endpoint de remocao no backend.');
-    setClientToDelete(null);
+    const parsedId = Number(clientToDelete.id);
+    if (!Number.isFinite(parsedId)) {
+      setDeleteClientError('ID de cliente inválido para inativação.');
+      return;
+    }
+
+    setDeleteClientError(null);
+    setDeletingClient(true);
+
+    void (async () => {
+      try {
+        await inactivateClient(parsedId);
+
+        const [clientsResult, sellersData] = await Promise.all([
+          getClients({ page: currentPage, perPage: CLIENTS_PAGE_SIZE }),
+          getSellers()
+        ]);
+
+        setClientList(clientsResult.items.map((client) => ({ ...client })));
+        setCurrentPage(clientsResult.currentPage);
+        setTotalPages(clientsResult.totalPages);
+        setTotalCount(clientsResult.totalCount);
+        setSellerList(
+          clientsResult.items.reduce(
+            (nextList, client) =>
+              ensureSellerOption(nextList, client.sellerId, client.sellerName || ''),
+            sellersData.map((seller) => ({ ...seller }))
+          )
+        );
+
+        setClientToDelete(null);
+      } catch (error) {
+        setDeleteClientError(
+          error instanceof Error ? error.message : 'Falha ao excluir cliente.'
+        );
+      } finally {
+        setDeletingClient(false);
+      }
+    })();
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Clientes"
-        description="Gestao de contatos comerciais"
+        description="Gestão de contatos comerciais"
         action={
           <button
             type="button"
@@ -560,8 +762,24 @@ const ClientsPage = () => {
           </p>
         ) : (
           <>
+            <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+              <div className="relative w-full md:max-w-md">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Pesquisar cliente, telefone, cidade ou vendedor..."
+                  className="w-full rounded-lg border border-[#2a3a4f] bg-[#0f1824] py-2.5 pl-10 pr-3 text-sm text-[#eef3f9] placeholder:text-[#8190a5] focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/70"
+                />
+              </div>
+              <p className="text-xs text-text-secondary">
+                Exibindo até {CLIENTS_PAGE_SIZE} clientes por página.
+              </p>
+            </div>
+
             <DataTable
-              data={clientList}
+              data={visibleClients}
               columns={[
                 { key: 'name', header: 'Cliente' },
                 {
@@ -598,7 +816,7 @@ const ClientsPage = () => {
                 },
                 {
                   key: 'actions',
-                  header: 'Acoes',
+                  header: 'Ações',
                   width: '120px',
                   align: 'center',
                   render: (row) => (
@@ -627,16 +845,39 @@ const ClientsPage = () => {
               ]}
             />
 
-            {!clientList.length && (
+            {!visibleClients.length && (
               <p className="text-sm text-text-secondary mt-4">
-                Nenhum cliente cadastrado.
+                Nenhum cliente encontrado para a pesquisa.
               </p>
             )}
 
             {!!clientList.length && (
-              <p className="mt-4 text-xs text-text-secondary">
-                Pagina {currentPage} de {Math.max(totalPages, 1)}. Total de clientes: {totalCount}.
-              </p>
+              <div className="mt-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <p className="text-xs text-text-secondary">
+                  Página {currentPage} de {Math.max(totalPages, 1)}. Total de clientes: {resolvedTotalCount}.
+                  {searchQuery.trim() ? ` Correspondências: ${filteredClients.length}.` : ''}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                    disabled={currentPage <= 1}
+                    className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-text-secondary transition-colors hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Anterior
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCurrentPage((page) => Math.min(Math.max(totalPages, 1), page + 1))
+                    }
+                    disabled={currentPage >= Math.max(totalPages, 1)}
+                    className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-text-secondary transition-colors hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Próxima
+                  </button>
+                </div>
+              </div>
             )}
           </>
         )}
@@ -646,7 +887,7 @@ const ClientsPage = () => {
         open={isEditorOpen}
         onClose={closeEditorModal}
         title={editingClientId ? 'Editar cliente' : 'Adicionar cliente'}
-        panelClassName="max-w-6xl"
+        panelClassName="max-w-7xl"
       >
         {editorLoading ? (
           <p className="text-sm text-text-secondary">Carregando detalhes do cliente...</p>
@@ -655,7 +896,7 @@ const ClientsPage = () => {
             className="space-y-6"
             onSubmit={(event) => {
               event.preventDefault();
-              handleSaveClient();
+              void handleSaveClient();
             }}
           >
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -676,7 +917,6 @@ const ClientsPage = () => {
                   onChange={(event) => handleSellerChange(event.target.value)}
                   className={modalInputClassName}
                 >
-                  <option value="">Selecione</option>
                   {sellerOptions.map((seller) => (
                     <option key={seller.id} value={seller.id}>
                       {seller.name}
@@ -687,28 +927,28 @@ const ClientsPage = () => {
 
               <div className="space-y-2">
                 <label className={modalLabelClassName}>Status</label>
-                <select
-                  value={formState.status}
-                  onChange={(event) => updateFormField('status', event.target.value as ClientStatus)}
-                  className={modalInputClassName}
-                >
-                  {Object.entries(statusLabel).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-2">
-                <label className={modalLabelClassName}>Nascimento</label>
                 <input
-                  type="date"
-                  value={formState.birthDate}
-                  onChange={(event) => updateFormField('birthDate', event.target.value)}
-                  className={modalInputClassName}
+                  type="text"
+                  value={statusLabel[formState.status]}
+                  readOnly
+                  className={`${modalInputClassName} opacity-85 cursor-default`}
                 />
               </div>
+
+                <div className="space-y-2">
+                  <label className={modalLabelClassName}>Nascimento</label>
+                  <input
+                    type="text"
+                    value={formState.birthDate}
+                    onChange={(event) =>
+                      updateFormField('birthDate', formatDateInputBR(event.target.value))
+                    }
+                    inputMode="numeric"
+                    maxLength={10}
+                    placeholder="dd/mm/aaaa"
+                    className={modalInputClassName}
+                  />
+                </div>
             </div>
 
             <div className="space-y-3">
@@ -730,10 +970,11 @@ const ClientsPage = () => {
                   <input
                     type="text"
                     value={formState.cpf}
-                    onChange={(event) => updateFormField('cpf', event.target.value)}
+                    onChange={(event) => updateFormField('cpf', formatCpfBR(event.target.value))}
                     className={modalInputClassName}
                     inputMode="numeric"
-                    placeholder="00000000000"
+                    maxLength={14}
+                    placeholder="000.000.000-00"
                   />
                 </div>
 
@@ -747,7 +988,7 @@ const ClientsPage = () => {
                     autoComplete="tel"
                     maxLength={19}
                     className={modalInputClassName}
-                    placeholder="(11) 99999-9999"
+                    placeholder="+99 9999999-9999"
                   />
                 </div>
 
@@ -769,14 +1010,14 @@ const ClientsPage = () => {
                     value={formState.contactSource}
                     onChange={(event) => updateFormField('contactSource', event.target.value)}
                     className={modalInputClassName}
-                    placeholder="Instagram, indicacao, site..."
+                    placeholder="Instagram, indicação, site..."
                   />
                 </div>
               </div>
             </div>
 
             <div className="space-y-3">
-              <h4 className="text-sm font-semibold text-[#e7eef8]">Endereco principal</h4>
+              <h4 className="text-sm font-semibold text-[#e7eef8]">Endereço principal</h4>
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 <div className="space-y-2">
                   <label className={modalLabelClassName}>CEP</label>
@@ -871,7 +1112,16 @@ const ClientsPage = () => {
             </div>
 
             <div className="space-y-3">
-              <h4 className="text-sm font-semibold text-[#e7eef8]">Endereco de entrega</h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold text-[#e7eef8]">Endereço de entrega</h4>
+                <button
+                  type="button"
+                  onClick={copyMainAddressToDelivery}
+                  className="rounded-lg border border-[#47637f] px-3 py-1.5 text-xs font-medium text-[#d8e2ee] transition-colors hover:border-[#6f93b7] hover:bg-white/5"
+                >
+                  Usar mesmo endereço do principal
+                </button>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 <div className="space-y-2">
                   <label className={modalLabelClassName}>CEP</label>
@@ -969,14 +1219,14 @@ const ClientsPage = () => {
             </div>
 
             <div className="space-y-3">
-              <h4 className="text-sm font-semibold text-[#e7eef8]">Observacoes</h4>
+              <h4 className="text-sm font-semibold text-[#e7eef8]">Observações</h4>
               <div className="space-y-2">
                 <label className={modalLabelClassName}>Notas</label>
                 <textarea
                   value={formState.notes}
                   onChange={(event) => updateFormField('notes', event.target.value)}
                   className={`${modalInputClassName} min-h-28 resize-y`}
-                  placeholder="Observacoes comerciais e operacionais"
+                  placeholder="Observações comerciais e operacionais"
                 />
               </div>
             </div>
@@ -1004,9 +1254,10 @@ const ClientsPage = () => {
               </button>
               <button
                 type="submit"
+                disabled={savingClient}
                 className="px-4 py-2 rounded-lg bg-primary text-background font-semibold hover:bg-primary-dark transition-colors"
               >
-                Salvar
+                {savingClient ? 'Salvando...' : 'Salvar'}
               </button>
             </div>
           </form>
@@ -1015,19 +1266,33 @@ const ClientsPage = () => {
 
       <ModalShell
         open={Boolean(clientToDelete)}
-        onClose={() => setClientToDelete(null)}
-        title="Confirmar exclusao"
+        onClose={() => {
+          if (deletingClient) return;
+          setClientToDelete(null);
+          setDeleteClientError(null);
+        }}
+        title="Confirmar Exclusão"
       >
         <p className="text-sm text-text-secondary">
-          Tem certeza que deseja excluir o cliente{' '}
+          Tem certeza que deseja inativar o cliente{' '}
           <span className="text-white font-medium">{clientToDelete?.name}</span>?
-          Essa acao nao pode ser desfeita.
         </p>
+
+        {deleteClientError && (
+          <p className="mt-4 text-sm text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
+            {deleteClientError}
+          </p>
+        )}
 
         <div className="flex items-center justify-end gap-3 mt-6">
           <button
             type="button"
-            onClick={() => setClientToDelete(null)}
+            onClick={() => {
+              if (deletingClient) return;
+              setClientToDelete(null);
+              setDeleteClientError(null);
+            }}
+            disabled={deletingClient}
             className="px-4 py-2 rounded-lg border border-white/15 text-text-secondary hover:text-white hover:border-white/30 transition-colors"
           >
             Cancelar
@@ -1035,9 +1300,10 @@ const ClientsPage = () => {
           <button
             type="button"
             onClick={handleDeleteClient}
+            disabled={deletingClient}
             className="px-4 py-2 rounded-lg bg-rose-500/90 text-white font-semibold hover:bg-rose-500 transition-colors"
           >
-            Excluir cliente
+            {deletingClient ? 'Excluindo...' : 'Excluir cliente'}
           </button>
         </div>
       </ModalShell>

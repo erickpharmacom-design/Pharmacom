@@ -34,6 +34,22 @@ export interface Supplier {
   state: string;
   contact: string;
   phone: string;
+  contactTypeId?: number;
+  companyName?: string;
+  tradeName?: string;
+  document?: string;
+  email?: string;
+  contactName?: string;
+  contactSource?: string;
+  notes?: string;
+  street?: string;
+  number?: string;
+  neighborhood?: string;
+  zipCode?: string;
+  complement?: string;
+  isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Client {

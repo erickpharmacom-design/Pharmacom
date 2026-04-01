@@ -58,7 +58,7 @@ const DashboardPage = () => {
         <div className="xl:col-span-2 space-y-6">
           <ChartCard
             title="Vendas ao longo do tempo"
-            subtitle="Volume em BRL (últimos 12 períodos)"
+            subtitle={`Volume em BRL (jan a dez de ${new Date().getFullYear()})`}
           />
           <SectionCard title="Últimos pedidos" subtitle="Visão rápida do pipeline">
             <DataTable
@@ -126,3 +126,4 @@ const DashboardPage = () => {
 };
 
 export default DashboardPage;
+

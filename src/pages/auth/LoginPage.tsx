@@ -13,6 +13,18 @@ import { useNavigate } from 'react-router-dom';
 import { login } from '@/services/auth.service';
 import pharmacomSportsLogo from '@/assets/brand/pharmacom-sports-logo.svg';
 
+const deriveNameFromEmail = (value: string) => {
+  const localPart = value.split('@')[0] || '';
+  const cleaned = localPart.replace(/[._-]+/g, ' ').trim();
+  if (!cleaned) return 'Usuário';
+
+  return cleaned
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+};
+
 const LoginPage = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -36,11 +48,13 @@ const LoginPage = () => {
           window.sessionStorage.setItem('pharmacom_refresh_token', result.refresh_token || '');
           window.sessionStorage.setItem('pharmacom_session_id', result.session_id || '');
           window.sessionStorage.setItem('pharmacom_user_id', result.user_id || '');
+          window.sessionStorage.setItem('pharmacom_user_email', email.trim());
+          window.sessionStorage.setItem('pharmacom_user_name', deriveNameFromEmail(email));
           navigate('/dashboard', { replace: true });
         }
       })
       .catch((err: Error) => {
-        setError(err.message || 'Login invalido.');
+        setError(err.message || 'Login inválido.');
       })
       .finally(() => setLoading(false));
   };

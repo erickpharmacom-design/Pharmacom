@@ -20,7 +20,7 @@ const backendClientId = getEnv('VITE_BACKEND_CLIENT_ID') || getEnv('BACKEND_CLIE
 
 export async function login(email: string, password: string): Promise<LoginResult> {
   if (!backendHost || !backendClientId) {
-    throw new Error('Configuracao ausente: defina BACKEND_HOST e BACKEND_CLIENT_ID no .env');
+    throw new Error('Configuração ausente: defina BACKEND_HOST e BACKEND_CLIENT_ID no .env');
   }
 
   const response = await fetch(`${backendHost.replace(/\/$/, '')}/users/login`, {
@@ -34,7 +34,7 @@ export async function login(email: string, password: string): Promise<LoginResul
 
   const data = await response.json();
   if (!response.ok || data?.success === false) {
-    throw new Error(data?.message || 'Login invalido.');
+    throw new Error(data?.message || 'Login inválido.');
   }
 
   const payload = Array.isArray(data?.payload) ? data.payload[0] : data?.payload;
@@ -52,7 +52,7 @@ export async function login(email: string, password: string): Promise<LoginResul
 
 export async function logout(accessToken: string): Promise<LogoutResult> {
   if (!backendHost || !backendClientId) {
-    throw new Error('Configuracao ausente: defina BACKEND_HOST e BACKEND_CLIENT_ID no .env');
+    throw new Error('Configuração ausente: defina BACKEND_HOST e BACKEND_CLIENT_ID no .env');
   }
 
   const response = await fetch(`${backendHost.replace(/\/$/, '')}/users/logout`, {

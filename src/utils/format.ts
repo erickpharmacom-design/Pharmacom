@@ -51,3 +51,77 @@ export const formatZipCodeBR = (input: string) => {
 
   return `${digits.slice(0, 5)}-${digits.slice(5)}`;
 };
+
+const getDateDigits = (input: string) => input.replace(/\D/g, '').slice(0, 8);
+const getCnpjDigits = (input: string) => input.replace(/\D/g, '').slice(0, 14);
+const getCpfDigits = (input: string) => input.replace(/\D/g, '').slice(0, 11);
+
+export const formatDateInputBR = (input: string) => {
+  const digits = getDateDigits(input);
+
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+};
+
+export const isValidDateInputBR = (input: string) => {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(input);
+  if (!match) return false;
+
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+
+  if (month < 1 || month > 12 || day < 1 || year < 1900) return false;
+
+  const maxDay = new Date(year, month, 0).getDate();
+  return day <= maxDay;
+};
+
+export const isoToDateInputBR = (value: string) => {
+  const normalized = value.trim();
+
+  const brMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(normalized);
+  if (brMatch) return normalized;
+
+  const isoDateMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(normalized);
+  if (isoDateMatch) {
+    return `${isoDateMatch[3]}/${isoDateMatch[2]}/${isoDateMatch[1]}`;
+  }
+
+  return formatDateInputBR(normalized);
+};
+
+export const dateInputBRToIso = (value: string) => {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
+  if (!match) return '';
+  return `${match[3]}-${match[2]}-${match[1]}`;
+};
+
+export const formatCnpjBR = (input: string) => {
+  const digits = getCnpjDigits(input);
+
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 5) return `${digits.slice(0, 2)}.${digits.slice(2)}`;
+  if (digits.length <= 8) {
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5)}`;
+  }
+  if (digits.length <= 12) {
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8)}`;
+  }
+
+  return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
+};
+
+export const formatCpfBR = (input: string) => {
+  const digits = getCpfDigits(input);
+
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+  if (digits.length <= 9) {
+    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+  }
+
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+};
