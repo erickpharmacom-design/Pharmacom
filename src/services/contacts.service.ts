@@ -159,12 +159,12 @@ const buildWebsiteUrl = (path: string) => `${websiteBackendHost}${path}`;
 
 const CLIENTS_ENDPOINT = buildWebsiteUrl('/clients/get_clients');
 const CREATE_CLIENT_ENDPOINT = buildWebsiteUrl('/clients/create_client');
+const CREATE_OR_UPDATE_CLIENT_ENDPOINT = buildWebsiteUrl('/clients/create_or_update_client');
 const CREATE_SUPPLIER_ENDPOINT = buildWebsiteUrl('/suppliers/create_supplier');
+const CREATE_OR_UPDATE_SUPPLIER_ENDPOINT = buildWebsiteUrl('/suppliers/create_or_update_supplier');
 const DEACTIVATE_CLIENT_ENDPOINT = buildWebsiteUrl('/clients/deactivate_client');
 const INACTIVATE_SUPPLIER_ENDPOINTS = [
-  buildWebsiteUrl('/suppliers/inactivate_supplier'),
-  buildWebsiteUrl('/suppliers/update_supplier'),
-  buildWebsiteUrl('/suppliers/delete_supplier')
+  buildWebsiteUrl('/suppliers/deactivate_supplier')
 ];
 const CEP_ENDPOINT = buildWebsiteUrl('/clients/get-address-by-cep');
 const SUPPLIERS_ENDPOINT = buildWebsiteUrl('/suppliers/get_suppliers');
@@ -292,19 +292,17 @@ const requestWithContactsMiddleware = async ({
 
 const requestClients = async ({
   id,
-  page = 1
+  page = 1,
+  perPage
 }: {
   id?: number;
   page?: number;
+  perPage?: number;
 }) => {
-  const body =
-    id == null
-      ? page > 1
-        ? { page }
-        : {}
-      : page > 1
-        ? { client_id: id, page }
-        : { client_id: id };
+  const body: Record<string, unknown> = {};
+  if (id != null) body.client_id = id;
+  if (page > 1) body.page = page;
+  if (perPage != null) body.per_page = perPage;
 
   const response = await requestWithContactsMiddleware({
     endpoint: CLIENTS_ENDPOINT,
@@ -329,12 +327,14 @@ const requestClients = async ({
 
 export const getClients = async ({
   id,
-  page = 1
+  page = 1,
+  perPage
 }: {
   id?: number;
   page?: number;
+  perPage?: number;
 } = {}): Promise<ClientListResult> => {
-  const records = await requestClients({ id, page });
+  const records = await requestClients({ id, page, perPage });
 
   return {
     items: records.map(mapClientSummary),
@@ -344,9 +344,10 @@ export const getClients = async ({
 
 export const getClientDetails = async (
   id: number,
-  page = 1
+  page = 1,
+  perPage?: number
 ): Promise<ClientDetailsResult> => {
-  const records = await requestClients({ id, page });
+  const records = await requestClients({ id, page, perPage });
   const clientRecord = records[0];
 
   if (!clientRecord) {
@@ -382,6 +383,51 @@ export const getAddressByCep = async (cep: string): Promise<CepAddressResult> =>
 };
 
 const stripDigits = (value: string) => value.replace(/\D/g, '');
+
+const buildClientPayload = (input: CreateClientInput) => ({
+  contact_type_id: input.contactTypeId,
+  seller_id: input.sellerId,
+  full_name: input.fullName,
+  cpf: stripDigits(input.cpf).slice(0, 11),
+  birth_date: input.birthDate,
+  email: input.email,
+  phone: stripDigits(input.phone),
+  contact_source: input.contactSource,
+  notes: input.notes,
+  main_street: input.mainStreet,
+  main_number: input.mainNumber,
+  main_neighborhood: input.mainNeighborhood,
+  main_city: input.mainCity,
+  main_state: input.mainState,
+  main_zip_code: stripDigits(input.mainZipCode).slice(0, 8),
+  main_complement: input.mainComplement,
+  delivery_street: input.deliveryStreet,
+  delivery_number: input.deliveryNumber,
+  delivery_neighborhood: input.deliveryNeighborhood,
+  delivery_city: input.deliveryCity,
+  delivery_state: input.deliveryState,
+  delivery_zip_code: stripDigits(input.deliveryZipCode).slice(0, 8),
+  delivery_complement: input.deliveryComplement
+});
+
+const buildSupplierPayload = (input: CreateSupplierInput) => ({
+  contact_type_id: input.contactTypeId,
+  company_name: input.companyName,
+  trade_name: input.tradeName,
+  document: stripDigits(input.document),
+  email: input.email,
+  phone: stripDigits(input.phone),
+  contact_name: input.contactName,
+  contact_source: input.contactSource,
+  notes: input.notes,
+  street: input.street,
+  number: input.number,
+  neighborhood: input.neighborhood,
+  city: input.city,
+  state: input.state,
+  zip_code: stripDigits(input.zipCode).slice(0, 8),
+  complement: input.complement
+});
 
 const pickFirstAvailableEndpoint = async ({
   endpoints,
@@ -424,29 +470,7 @@ export const createClient = async (input: CreateClientInput): Promise<void> => {
   const response = await requestWithContactsMiddleware({
     endpoint: CREATE_CLIENT_ENDPOINT,
     body: JSON.stringify({
-      contact_type_id: input.contactTypeId,
-      seller_id: input.sellerId,
-      full_name: input.fullName,
-      cpf: stripDigits(input.cpf).slice(0, 11),
-      birth_date: input.birthDate,
-      email: input.email,
-      phone: stripDigits(input.phone),
-      contact_source: input.contactSource,
-      notes: input.notes,
-      main_street: input.mainStreet,
-      main_number: input.mainNumber,
-      main_neighborhood: input.mainNeighborhood,
-      main_city: input.mainCity,
-      main_state: input.mainState,
-      main_zip_code: stripDigits(input.mainZipCode).slice(0, 8),
-      main_complement: input.mainComplement,
-      delivery_street: input.deliveryStreet,
-      delivery_number: input.deliveryNumber,
-      delivery_neighborhood: input.deliveryNeighborhood,
-      delivery_city: input.deliveryCity,
-      delivery_state: input.deliveryState,
-      delivery_zip_code: stripDigits(input.deliveryZipCode).slice(0, 8),
-      delivery_complement: input.deliveryComplement,
+      ...buildClientPayload(input),
       is_active: input.isActive
     })
   });
@@ -467,24 +491,37 @@ export const createClient = async (input: CreateClientInput): Promise<void> => {
   }
 };
 
+export const createOrUpdateClient = async (input: CreateClientInput): Promise<void> => {
+  const basePayload = buildClientPayload(input);
+  const response = await requestWithContactsMiddleware({
+    endpoint: CREATE_OR_UPDATE_CLIENT_ENDPOINT,
+    body: JSON.stringify({
+      ...basePayload,
+      contact_type_id: String(basePayload.contact_type_id),
+      seller_id: String(basePayload.seller_id),
+      is_active: true
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        message?: string;
+        payload?: Array<{ success?: boolean; message?: string }>;
+      }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    throw new Error(payload?.message || data?.message || 'Falha ao atualizar cliente.');
+  }
+};
+
 export const createSupplier = async (input: CreateSupplierInput): Promise<void> => {
   const requestBody = JSON.stringify({
-    contact_type_id: input.contactTypeId,
-    company_name: input.companyName,
-    trade_name: input.tradeName,
-    document: stripDigits(input.document),
-    email: input.email,
-    phone: stripDigits(input.phone),
-    contact_name: input.contactName,
-    contact_source: input.contactSource,
-    notes: input.notes,
-    street: input.street,
-    number: input.number,
-    neighborhood: input.neighborhood,
-    city: input.city,
-    state: input.state,
-    zip_code: stripDigits(input.zipCode).slice(0, 8),
-    complement: input.complement,
+    ...buildSupplierPayload(input),
     is_active: input.isActive
   });
 
@@ -506,6 +543,33 @@ export const createSupplier = async (input: CreateSupplierInput): Promise<void> 
 
   if (!response.ok || apiFailed) {
     throw new Error(payload?.message || data?.message || 'Falha ao criar fornecedor.');
+  }
+};
+
+export const createOrUpdateSupplier = async (input: CreateSupplierInput): Promise<void> => {
+  const basePayload = buildSupplierPayload(input);
+  const response = await requestWithContactsMiddleware({
+    endpoint: CREATE_OR_UPDATE_SUPPLIER_ENDPOINT,
+    body: JSON.stringify({
+      ...basePayload,
+      contact_type_id: String(basePayload.contact_type_id),
+      is_active: true
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        message?: string;
+        payload?: Array<{ success?: boolean; message?: string }>;
+      }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    throw new Error(payload?.message || data?.message || 'Falha ao atualizar fornecedor.');
   }
 };
 
@@ -542,8 +606,7 @@ export const inactivateSupplier = async (id: string): Promise<void> => {
   const response = await pickFirstAvailableEndpoint({
     endpoints: INACTIVATE_SUPPLIER_ENDPOINTS,
     body: JSON.stringify({
-      id: parsedId,
-      is_active: false
+      supplier_id: parsedId
     }
     )
   });

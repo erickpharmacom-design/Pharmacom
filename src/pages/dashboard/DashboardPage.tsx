@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import StatCard from '@/components/ui/StatCard';
@@ -9,14 +10,36 @@ import { stockMovements } from '@/mocks/inventory';
 import { products } from '@/mocks/products';
 import { formatCurrency, formatDateTime, formatShortDate } from '@/utils/format';
 import StatusBadge from '@/components/ui/StatusBadge';
+import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 
 const DashboardPage = () => {
+  const [pageLoading, setPageLoading] = useState(true);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPageLoading(false), 220);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const activeOrders = saleOrders.filter((o) => o.status !== 'finalizado' && o.status !== 'cancelado');
   const revenueToday = saleOrders
     .filter((o) => new Date(o.createdAt).toDateString() === new Date().toDateString())
     .reduce((acc, cur) => acc + cur.total, 0);
   const lowStock = products.filter((p) => p.stock < 30).length;
   const stockValue = products.reduce((acc, cur) => acc + cur.stock * cur.price * (1 - cur.margin), 0);
+
+  if (pageLoading) {
+    return (
+      <div className="space-y-8">
+        <PageHeader
+          title="Dashboard"
+          description="Cockpit operacional do hub Pharmacom Labs"
+        />
+        <SectionCard>
+          <ListPageSkeleton loadingLabel="Carregando dashboard..." />
+        </SectionCard>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">

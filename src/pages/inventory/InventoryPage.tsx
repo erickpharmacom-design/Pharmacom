@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import StatCard from '@/components/ui/StatCard';
@@ -9,13 +10,35 @@ import { stockBalances, stockMovements } from '@/mocks/inventory';
 import { products } from '@/mocks/products';
 import { formatCurrency, formatShortDate } from '@/utils/format';
 import { ArrowDownLeft, ArrowUpRight, Wrench } from 'lucide-react';
+import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 
 const InventoryPage = () => {
+  const [pageLoading, setPageLoading] = useState(true);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPageLoading(false), 220);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const critical = stockBalances.filter((s) => s.quantity < s.minThreshold);
   const totalStock = stockBalances.reduce((acc, cur) => acc + cur.quantity, 0);
   const estimatedValue = products.reduce((acc, cur) => acc + cur.stock * cur.price * (1 - cur.margin), 0);
 
   const productMap = Object.fromEntries(products.map((p) => [p.id, p]));
+
+  if (pageLoading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Estoque"
+          description="Controle de inventário com visão executiva"
+        />
+        <SectionCard>
+          <ListPageSkeleton loadingLabel="Carregando estoque..." />
+        </SectionCard>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

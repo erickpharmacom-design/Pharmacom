@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Search, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import DataTable from '@/components/ui/DataTable';
 import ModalShell from '@/components/ui/ModalShell';
+import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import {
   CepAddressResult,
   createSupplier,
+  createOrUpdateSupplier,
   getAddressByCep,
   getSuppliersMini,
   inactivateSupplier
@@ -17,6 +19,8 @@ import {
   formatPhoneBR,
   formatZipCodeBR,
   getZipCodeDigits,
+  isValidCnpjBR,
+  isValidZipCodeBR,
   isValidPhoneBR
 } from '@/utils/format';
 
@@ -48,6 +52,13 @@ interface CepLookupState {
   resolvedCep: string;
 }
 
+const contactSourceOptions = ['WhatsApp', 'Instagram', 'Facebook'] as const;
+const defaultContactSource = contactSourceOptions[0];
+const normalizeContactSource = (value: string) =>
+  contactSourceOptions.includes(value as (typeof contactSourceOptions)[number])
+    ? value
+    : defaultContactSource;
+
 const emptyFormState: SupplierFormState = {
   contactTypeId: 2,
   companyName: '',
@@ -56,7 +67,7 @@ const emptyFormState: SupplierFormState = {
   email: '',
   phone: '',
   contactName: '',
-  contactSource: '',
+  contactSource: defaultContactSource,
   notes: '',
   street: '',
   number: '',
@@ -70,12 +81,11 @@ const emptyFormState: SupplierFormState = {
   updatedAt: ''
 };
 
-const createSupplierId = () => `sup-${Date.now().toString(36)}`;
 const modalLabelClassName =
   'text-[11px] font-semibold tracking-[0.08em] text-[#b8c3d2] uppercase';
 const modalInputClassName =
   'w-full bg-[#0f1824] border border-[#2a3a4f] rounded-lg py-3 px-4 text-sm text-[#eef3f9] placeholder:text-[#8190a5] focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/70';
-const SUPPLIERS_PAGE_SIZE = 10;
+const SUPPLIERS_BATCH_SIZE = 20;
 const emptyCepLookupState: CepLookupState = {
   loading: false,
   error: null,
@@ -145,7 +155,7 @@ const toFormState = (supplier: Supplier): SupplierFormState => ({
   email: supplier.email || '',
   phone: formatPhoneBR(supplier.phone),
   contactName: supplier.contactName || supplier.contact || '',
-  contactSource: supplier.contactSource || '',
+  contactSource: normalizeContactSource(supplier.contactSource || ''),
   notes: supplier.notes || '',
   street: supplier.street || '',
   number: supplier.number || '',
@@ -163,7 +173,8 @@ const SuppliersPage = () => {
   const [supplierList, setSupplierList] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingError, setLoadingError] = useState<string | null>(null);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [visibleCount, setVisibleCount] = useState(SUPPLIERS_BATCH_SIZE);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -220,20 +231,40 @@ const SuppliersPage = () => {
 
   const totalCount = supplierList.filter((supplier) => supplier.isActive).length;
   const filteredCount = filteredSuppliers.length;
-  const totalPages = Math.max(1, Math.ceil(filteredCount / SUPPLIERS_PAGE_SIZE));
+  const hasMoreVisibleSuppliers = visibleCount < filteredCount;
 
   useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery]);
+    setVisibleCount(SUPPLIERS_BATCH_SIZE);
+  }, [searchQuery, supplierList]);
+
+  const loadMoreSuppliers = useCallback(async () => {
+    if (loading || loadingMore || !hasMoreVisibleSuppliers) return;
+    setLoadingMore(true);
+    setVisibleCount((current) => Math.min(current + SUPPLIERS_BATCH_SIZE, filteredCount));
+    setLoadingMore(false);
+  }, [filteredCount, hasMoreVisibleSuppliers, loading, loadingMore]);
 
   useEffect(() => {
-    setCurrentPage((page) => Math.min(page, totalPages));
-  }, [totalPages]);
+    const handleScroll = () => {
+      if (loading || loadingMore || !hasMoreVisibleSuppliers) return;
+      const nearBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 280;
 
-  const pagedSuppliers = useMemo(() => {
-    const start = (currentPage - 1) * SUPPLIERS_PAGE_SIZE;
-    return filteredSuppliers.slice(start, start + SUPPLIERS_PAGE_SIZE);
-  }, [currentPage, filteredSuppliers]);
+      if (nearBottom) {
+        void loadMoreSuppliers();
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+    };
+  }, [hasMoreVisibleSuppliers, loadMoreSuppliers, loading, loadingMore]);
+
+  const visibleSuppliers = useMemo(
+    () => filteredSuppliers.slice(0, visibleCount),
+    [filteredSuppliers, visibleCount]
+  );
 
   const updateFormField = <K extends keyof SupplierFormState>(
     key: K,
@@ -320,7 +351,7 @@ const SuppliersPage = () => {
       email: formState.email.trim(),
       phone: formatPhoneBR(formState.phone),
       contactName: formState.contactName.trim(),
-      contactSource: formState.contactSource.trim(),
+      contactSource: normalizeContactSource(formState.contactSource.trim()),
       notes: formState.notes.trim(),
       street: formState.street.trim(),
       number: formState.number.trim(),
@@ -349,6 +380,11 @@ const SuppliersPage = () => {
       return;
     }
 
+    if (!normalized.document || !isValidCnpjBR(normalized.document)) {
+      setFormError('CNPJ inválido. Use um CNPJ válido no formato 00.000.000/0000-00.');
+      return;
+    }
+
     if (normalized.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized.email)) {
       setFormError('Email inválido.');
       return;
@@ -359,38 +395,8 @@ const SuppliersPage = () => {
       return;
     }
 
-    const payload: Supplier = {
-      id: editingSupplierId || createSupplierId(),
-      name: normalized.tradeName || normalized.companyName,
-      companyName: normalized.companyName,
-      tradeName: normalized.tradeName,
-      document: normalized.document,
-      email: normalized.email,
-      phone: normalized.phone,
-      contactName: normalized.contactName,
-      contact: normalized.contactName,
-      contactSource: normalized.contactSource,
-      notes: normalized.notes,
-      street: normalized.street,
-      number: normalized.number,
-      neighborhood: normalized.neighborhood,
-      city: normalized.city,
-      state: normalized.state,
-      zipCode: normalized.zipCode,
-      complement: normalized.complement,
-      contactTypeId: normalized.contactTypeId,
-      isActive: normalized.isActive,
-      createdAt: normalized.createdAt,
-      updatedAt: normalized.updatedAt || new Date().toISOString()
-    };
-
-    if (editingSupplierId) {
-      setSupplierList((current) =>
-        current.map((supplier) =>
-          supplier.id === editingSupplierId ? { ...supplier, ...payload } : supplier
-        )
-      );
-      closeEditorModal();
+    if (normalized.zipCode && !isValidZipCodeBR(normalized.zipCode)) {
+      setFormError('CEP inválido. Use 8 dígitos no formato 00000-000.');
       return;
     }
 
@@ -398,7 +404,7 @@ const SuppliersPage = () => {
     setSavingSupplier(true);
 
     try {
-      await createSupplier({
+      const requestPayload = {
         contactTypeId: normalized.contactTypeId,
         companyName: normalized.companyName,
         tradeName: normalized.tradeName,
@@ -416,13 +422,25 @@ const SuppliersPage = () => {
         zipCode: normalized.zipCode,
         complement: normalized.complement,
         isActive: true
-      });
+      };
+
+      if (editingSupplierId) {
+        await createOrUpdateSupplier(requestPayload);
+      } else {
+        await createSupplier(requestPayload);
+      }
 
       const suppliersData = await getSuppliersMini();
       setSupplierList(suppliersData.map((supplier) => ({ ...supplier })));
       closeEditorModal();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Falha ao criar fornecedor.');
+      setFormError(
+        error instanceof Error
+          ? error.message
+          : editingSupplierId
+            ? 'Falha ao atualizar fornecedor.'
+            : 'Falha ao criar fornecedor.'
+      );
     } finally {
       setSavingSupplier(false);
     }
@@ -469,7 +487,7 @@ const SuppliersPage = () => {
 
       <SectionCard>
         {loading ? (
-          <p className="text-sm text-text-secondary">Carregando fornecedores...</p>
+          <ListPageSkeleton loadingLabel="Carregando fornecedores..." />
         ) : loadingError ? (
           <p className="text-sm text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
             {loadingError}
@@ -487,17 +505,14 @@ const SuppliersPage = () => {
                   className="w-full rounded-lg border border-[#2a3a4f] bg-[#0f1824] py-2.5 pl-10 pr-3 text-sm text-[#eef3f9] placeholder:text-[#8190a5] focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/70"
                 />
               </div>
-              <p className="text-xs text-text-secondary">
-                Exibindo até {SUPPLIERS_PAGE_SIZE} fornecedores por página.
-              </p>
             </div>
 
             <DataTable
-              data={pagedSuppliers}
+              data={visibleSuppliers}
               columns={[
                 {
                   key: 'companyName',
-                  header: 'Razao social',
+                  header: 'Razão social',
                   render: (row) => row.companyName || row.name
                 },
                 {
@@ -564,36 +579,26 @@ const SuppliersPage = () => {
               ]}
             />
 
-            {!pagedSuppliers.length && (
+            {!visibleSuppliers.length && (
               <p className="text-sm text-text-secondary mt-4">
                 Nenhum fornecedor encontrado para a pesquisa.
               </p>
             )}
 
             {!!supplierList.length && (
-              <div className="mt-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div className="mt-4 flex flex-col gap-2">
                 <p className="text-xs text-text-secondary">
-                  Página {currentPage} de {totalPages}. Total de fornecedores: {totalCount}.
+                  Mostrando {visibleSuppliers.length} fornecedores. Total ativos: {totalCount}.
                   {searchQuery.trim() ? ` Correspondências: ${filteredCount}.` : ''}
                 </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                    disabled={currentPage <= 1}
-                    className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-text-secondary transition-colors hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Anterior
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                    disabled={currentPage >= totalPages}
-                    className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-text-secondary transition-colors hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Próxima
-                  </button>
-                </div>
+                {hasMoreVisibleSuppliers && !searchQuery.trim() && (
+                  <p className="text-xs text-text-secondary">
+                    Role a página para carregar mais 20 fornecedores.
+                  </p>
+                )}
+                {loadingMore && (
+                  <p className="text-xs text-primary">Carregando mais fornecedores...</p>
+                )}
               </div>
             )}
           </>
@@ -634,13 +639,17 @@ const SuppliersPage = () => {
             </div>
             <div className="space-y-2 md:col-span-2">
               <label className={modalLabelClassName}>Origem do contato</label>
-              <input
-                type="text"
+              <select
                 value={formState.contactSource}
                 onChange={(event) => updateFormField('contactSource', event.target.value)}
                 className={modalInputClassName}
-                placeholder="site, indicação..."
-              />
+              >
+                {contactSourceOptions.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -648,7 +657,7 @@ const SuppliersPage = () => {
             <h4 className="text-sm font-semibold text-[#e7eef8]">Dados da empresa</h4>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               <div className="space-y-2 xl:col-span-2">
-                <label className={modalLabelClassName}>Razao social</label>
+                <label className={modalLabelClassName}>Razão social</label>
                 <input
                   type="text"
                   value={formState.companyName}
@@ -762,7 +771,7 @@ const SuppliersPage = () => {
                   </button>
                 </div>
                 {cepLookup.loading && (
-                  <p className="text-xs text-primary">Buscando endereco pelo CEP...</p>
+                  <p className="text-xs text-primary">Buscando endereço pelo CEP...</p>
                 )}
                 {cepLookup.error && (
                   <p className="text-xs text-rose-300">{cepLookup.error}</p>
@@ -778,7 +787,7 @@ const SuppliersPage = () => {
                 />
               </div>
               <div className="space-y-2">
-                <label className={modalLabelClassName}>Numero</label>
+                <label className={modalLabelClassName}>Número</label>
                 <input
                   type="text"
                   value={formState.number}
@@ -920,4 +929,6 @@ const SuppliersPage = () => {
 };
 
 export default SuppliersPage;
+
+
 

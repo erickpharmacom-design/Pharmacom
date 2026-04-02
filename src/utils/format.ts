@@ -52,6 +52,8 @@ export const formatZipCodeBR = (input: string) => {
   return `${digits.slice(0, 5)}-${digits.slice(5)}`;
 };
 
+export const isValidZipCodeBR = (input: string) => getZipCodeDigits(input).length === 8;
+
 const getDateDigits = (input: string) => input.replace(/\D/g, '').slice(0, 8);
 const getCnpjDigits = (input: string) => input.replace(/\D/g, '').slice(0, 14);
 const getCpfDigits = (input: string) => input.replace(/\D/g, '').slice(0, 11);
@@ -135,6 +137,29 @@ export const formatCnpjBR = (input: string) => {
   }
 
   return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
+};
+
+export const isValidCnpjBR = (input: string) => {
+  const digits = getCnpjDigits(input);
+
+  if (digits.length !== 14) return false;
+  if (/^(\d)\1{13}$/.test(digits)) return false;
+
+  const calculateCheckDigit = (base: string, weights: number[]) => {
+    const total = base
+      .split('')
+      .reduce((sum, digit, index) => sum + Number(digit) * weights[index], 0);
+    const remainder = total % 11;
+    return remainder < 2 ? 0 : 11 - remainder;
+  };
+
+  const firstCheckDigit = calculateCheckDigit(digits.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const secondCheckDigit = calculateCheckDigit(digits.slice(0, 13), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+
+  return (
+    firstCheckDigit === Number(digits[12]) &&
+    secondCheckDigit === Number(digits[13])
+  );
 };
 
 export const formatCpfBR = (input: string) => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -9,10 +9,17 @@ import { products, productGroups, suppliers } from '@/mocks/products';
 import { Product } from '@/types/domain';
 import { formatCurrency } from '@/utils/format';
 import { Plus, Filter } from 'lucide-react';
+import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 
 const ProductsPage = () => {
+  const [pageLoading, setPageLoading] = useState(true);
   const [selected, setSelected] = useState<Product | null>(null);
   const [groupFilter, setGroupFilter] = useState<string>('all');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPageLoading(false), 220);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const filtered = useMemo(() => {
     if (groupFilter === 'all') return products;
@@ -21,6 +28,25 @@ const ProductsPage = () => {
 
   const groupMap = Object.fromEntries(productGroups.map((g) => [g.id, g.name]));
   const supplierMap = Object.fromEntries(suppliers.map((s) => [s.id, s.name]));
+
+  if (pageLoading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Produtos"
+          description="Catálogo operacional com leitura rápida e ações claras"
+          action={
+            <button className="px-4 py-2 rounded-xl bg-primary text-background font-semibold hover:bg-primary-dark transition inline-flex items-center gap-2">
+              <Plus className="h-4 w-4" /> Novo produto
+            </button>
+          }
+        />
+        <SectionCard>
+          <ListPageSkeleton loadingLabel="Carregando produtos..." />
+        </SectionCard>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

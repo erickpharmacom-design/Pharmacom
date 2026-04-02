@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, Search, X } from 'lucide-react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pencil, Plus, RefreshCw, Search, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import DataTable from '@/components/ui/DataTable';
@@ -7,6 +7,7 @@ import ModalShell from '@/components/ui/ModalShell';
 import {
   CepAddressResult,
   createClient,
+  createOrUpdateClient,
   getAddressByCep,
   getClientDetails,
   getClients,
@@ -23,6 +24,7 @@ import {
   getZipCodeDigits,
   isValidCpfBR,
   isValidDateInputBR,
+  isValidZipCodeBR,
   isoToDateInputBR,
   isValidPhoneBR
 } from '@/utils/format';
@@ -56,6 +58,13 @@ interface ClientFormState {
   updatedAt: string;
 }
 
+const contactSourceOptions = ['WhatsApp', 'Instagram', 'Facebook'] as const;
+const defaultContactSource = contactSourceOptions[0];
+const normalizeContactSource = (value: string) =>
+  contactSourceOptions.includes(value as (typeof contactSourceOptions)[number])
+    ? value
+    : defaultContactSource;
+
 const emptyFormState: ClientFormState = {
   contactTypeName: 'Cliente',
   sellerId: '',
@@ -65,7 +74,7 @@ const emptyFormState: ClientFormState = {
   birthDate: '',
   email: '',
   phone: '',
-  contactSource: '',
+  contactSource: defaultContactSource,
   notes: '',
   mainStreet: '',
   mainNumber: '',
@@ -313,7 +322,7 @@ const mapDetailsToFormState = (details: ClientDetails): ClientFormState => ({
   birthDate: isoToDateInputBR(details.birthDate),
   email: details.email,
   phone: formatPhoneBR(details.phone),
-  contactSource: details.contactSource,
+  contactSource: normalizeContactSource(details.contactSource),
   notes: details.notes,
   mainStreet: details.mainStreet,
   mainNumber: details.mainNumber,
@@ -406,6 +415,8 @@ const getMatchScore = (client: Client, rawSearch: string) => {
   return bestScore;
 };
 
+const CLIENTS_PAGE_SIZE = 20;
+
 const ClientsPage = () => {
   const [clientList, setClientList] = useState<Client[]>([]);
   const [sellerList, setSellerList] = useState<Seller[]>([]);
@@ -414,6 +425,7 @@ const ClientsPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -427,13 +439,28 @@ const ClientsPage = () => {
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
   const [deletingClient, setDeletingClient] = useState(false);
   const [deleteClientError, setDeleteClientError] = useState<string | null>(null);
+  const hasMoreClients = currentPage < Math.max(totalPages, 1);
+
+  const appendUniqueClients = (current: Client[], incoming: Client[]) => {
+    if (!incoming.length) return current;
+    const seen = new Set(current.map((item) => item.id));
+    const merged = [...current];
+
+    for (const item of incoming) {
+      if (seen.has(item.id)) continue;
+      merged.push(item);
+      seen.add(item.id);
+    }
+
+    return merged;
+  };
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setLoadingError(null);
 
-    Promise.all([getClients({ page: currentPage }), getSellers()])
+    Promise.all([getClients({ page: 1, perPage: CLIENTS_PAGE_SIZE }), getSellers()])
       .then(([clientsResult, sellersData]) => {
         if (!active) return;
         setClientList(clientsResult.items.map((client) => ({ ...client })));
@@ -463,7 +490,50 @@ const ClientsPage = () => {
     return () => {
       active = false;
     };
-  }, [currentPage]);
+  }, []);
+
+  const loadMoreClients = useCallback(async () => {
+    if (loading || loadingMore || !hasMoreClients) return;
+
+    setLoadingMore(true);
+    try {
+      const nextPage = currentPage + 1;
+      const clientsResult = await getClients({ page: nextPage, perPage: CLIENTS_PAGE_SIZE });
+      setClientList((current) =>
+        appendUniqueClients(current, clientsResult.items.map((client) => ({ ...client })))
+      );
+      setCurrentPage(clientsResult.currentPage);
+      setTotalPages(clientsResult.totalPages);
+      setTotalCount(clientsResult.totalCount);
+      setSellerList((current) =>
+        clientsResult.items.reduce(
+          (nextList, client) => ensureSellerOption(nextList, client.sellerId, client.sellerName || ''),
+          current
+        )
+      );
+    } catch (error) {
+      setLoadingError(error instanceof Error ? error.message : 'Falha ao carregar mais clientes.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [currentPage, hasMoreClients, loading, loadingMore]);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      if (loading || loadingMore || !hasMoreClients) return;
+      const nearBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 280;
+
+      if (nearBottom) {
+        void loadMoreClients();
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+    };
+  }, [hasMoreClients, loadMoreClients, loading, loadingMore]);
 
   const sellerOptions = useMemo(
     () =>
@@ -481,8 +551,8 @@ const ClientsPage = () => {
   );
 
   const resolvedTotalCount = useMemo(
-    () => Math.max(activeClientCount, 0),
-    [activeClientCount]
+    () => Math.max(totalCount, activeClientCount, 0),
+    [activeClientCount, totalCount]
   );
 
   const filteredClients = useMemo(() => {
@@ -539,10 +609,7 @@ const ClientsPage = () => {
     }
 
     try {
-      const detailsResult = await getClientDetails(parsedId, currentPage);
-      setCurrentPage(detailsResult.currentPage);
-      setTotalPages(detailsResult.totalPages);
-      setTotalCount(detailsResult.totalCount);
+      const detailsResult = await getClientDetails(parsedId, 1, CLIENTS_PAGE_SIZE);
       setSellerList((current) =>
         ensureSellerOption(
           current,
@@ -741,7 +808,7 @@ const ClientsPage = () => {
       birthDate: formState.birthDate ? dateInputBRToIso(formState.birthDate) : '',
       email: formState.email.trim(),
       phone: formatPhoneBR(formState.phone),
-      contactSource: formState.contactSource.trim(),
+      contactSource: normalizeContactSource(formState.contactSource.trim()),
       notes: formState.notes.trim(),
       mainStreet: formState.mainStreet.trim(),
       mainNumber: formState.mainNumber.trim(),
@@ -805,10 +872,18 @@ const ClientsPage = () => {
       return;
     }
 
-    if (editingClientId) {
-      setFormError(
-        'Edição de clientes aguarda integração do endpoint de atualização no backend.'
-      );
+    if (normalized.mainZipCode && !isValidZipCodeBR(normalized.mainZipCode)) {
+      setFormError('CEP principal inválido. Use 8 dígitos no formato 00000-000.');
+      return;
+    }
+
+    if (normalized.deliveryZipCode && !isValidZipCodeBR(normalized.deliveryZipCode)) {
+      setFormError('CEP de entrega inválido. Use 8 dígitos no formato 00000-000.');
+      return;
+    }
+
+    if (editingClientId && !normalized.cpf) {
+      setFormError('CPF é obrigatório para atualizar cliente.');
       return;
     }
 
@@ -822,7 +897,7 @@ const ClientsPage = () => {
     setSavingClient(true);
 
     try {
-      await createClient({
+      const requestPayload = {
         contactTypeId: 1,
         sellerId: parsedSellerId,
         fullName: normalized.fullName,
@@ -847,10 +922,16 @@ const ClientsPage = () => {
         deliveryZipCode: normalized.deliveryZipCode,
         deliveryComplement: normalized.deliveryComplement,
         isActive: true
-      });
+      };
+
+      if (editingClientId) {
+        await createOrUpdateClient(requestPayload);
+      } else {
+        await createClient(requestPayload);
+      }
 
       const [clientsResult, sellersData] = await Promise.all([
-        getClients({ page: currentPage }),
+        getClients({ page: 1, perPage: CLIENTS_PAGE_SIZE }),
         getSellers()
       ]);
 
@@ -868,7 +949,13 @@ const ClientsPage = () => {
 
       closeEditorModal();
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Falha ao criar cliente.');
+      setFormError(
+        error instanceof Error
+          ? error.message
+          : editingClientId
+            ? 'Falha ao atualizar cliente.'
+            : 'Falha ao criar cliente.'
+      );
     } finally {
       setSavingClient(false);
     }
@@ -1016,31 +1103,19 @@ const ClientsPage = () => {
             )}
 
             {!!clientList.length && (
-              <div className="mt-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div className="mt-4 flex flex-col gap-2">
                 <p className="text-xs text-text-secondary">
-                  Página {currentPage} de {Math.max(totalPages, 1)}. Total de clientes: {resolvedTotalCount}.
+                  Mostrando {visibleClients.length} clientes. Total ativos: {resolvedTotalCount}.
                   {searchQuery.trim() ? ` Correspondências: ${filteredClients.length}.` : ''}
                 </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                    disabled={currentPage <= 1}
-                    className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-text-secondary transition-colors hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Anterior
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCurrentPage((page) => Math.min(Math.max(totalPages, 1), page + 1))
-                    }
-                    disabled={currentPage >= Math.max(totalPages, 1)}
-                    className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-text-secondary transition-colors hover:border-white/30 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Próxima
-                  </button>
-                </div>
+                {hasMoreClients && !searchQuery.trim() && (
+                  <p className="text-xs text-text-secondary">
+                    Role a página para carregar mais 20 clientes.
+                  </p>
+                )}
+                {loadingMore && (
+                  <p className="text-xs text-primary">Carregando mais clientes...</p>
+                )}
               </div>
             )}
           </>
@@ -1162,13 +1237,17 @@ const ClientsPage = () => {
 
                 <div className="space-y-2 lg:col-span-2">
                   <label className={modalLabelClassName}>Origem do contato</label>
-                  <input
-                    type="text"
+                  <select
                     value={formState.contactSource}
                     onChange={(event) => updateFormField('contactSource', event.target.value)}
                     className={modalInputClassName}
-                    placeholder="Instagram, indicação, site..."
-                  />
+                  >
+                    {contactSourceOptions.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
             </div>
@@ -1204,7 +1283,7 @@ const ClientsPage = () => {
                       </button>
                     </div>
                     {cepLookup.mainLoading && (
-                      <p className="text-xs text-primary">Buscando endereco pelo CEP...</p>
+                      <p className="text-xs text-primary">Buscando endereço pelo CEP...</p>
                     )}
                     {cepLookup.mainError && (
                       <p className="text-xs text-rose-300">{cepLookup.mainError}</p>
@@ -1252,7 +1331,7 @@ const ClientsPage = () => {
                   </div>
 
                   <div className="space-y-2">
-                    <label className={modalLabelClassName}>Numero</label>
+                    <label className={modalLabelClassName}>Número</label>
                     <input
                       type="text"
                       value={formState.mainNumber}
@@ -1279,9 +1358,11 @@ const ClientsPage = () => {
                 <button
                   type="button"
                   onClick={copyMainAddressToDelivery}
-                  className="rounded-lg border border-[#47637f] px-3 py-1.5 text-xs font-medium text-[#d8e2ee] transition-colors hover:border-[#6f93b7] hover:bg-white/5"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#47637f] text-[#d8e2ee] transition-colors hover:border-[#6f93b7] hover:bg-white/5"
+                  aria-label="Copiar endereço principal para entrega"
+                  title="Copiar endereço principal para entrega"
                 >
-                  Usar mesmo endereço do principal
+                  <RefreshCw className="h-4 w-4" />
                 </button>
               </div>
               <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 md:p-6">
@@ -1316,7 +1397,7 @@ const ClientsPage = () => {
                       </button>
                     </div>
                     {cepLookup.deliveryLoading && (
-                      <p className="text-xs text-primary">Buscando endereco pelo CEP...</p>
+                      <p className="text-xs text-primary">Buscando endereço pelo CEP...</p>
                     )}
                     {cepLookup.deliveryError && (
                       <p className="text-xs text-rose-300">{cepLookup.deliveryError}</p>
@@ -1364,7 +1445,7 @@ const ClientsPage = () => {
                   </div>
 
                   <div className="space-y-2">
-                    <label className={modalLabelClassName}>Numero</label>
+                    <label className={modalLabelClassName}>Número</label>
                     <input
                       type="text"
                       value={formState.deliveryNumber}
@@ -1479,3 +1560,4 @@ const ClientsPage = () => {
 };
 
 export default ClientsPage;
+
