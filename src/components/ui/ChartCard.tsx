@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import SectionCard from './SectionCard';
 import ModalShell from './ModalShell';
+import { formatCurrency } from '@/utils/format';
 
 interface ChartCardProps {
   title: string;
@@ -37,13 +38,13 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
   const fallbackLabels = defaultLabels.slice(0, series.length);
   const chartLabels = labels && labels.length === series.length ? labels : fallbackLabels;
   const maxValue = Math.max(...series, 1);
-  const minValue = Math.min(...series, 0);
   const totalValue = series.reduce((acc, value) => acc + value, 0);
   const averageValue = totalValue / Math.max(series.length, 1);
   const bestMonthIndex = series.reduce(
     (bestIdx, value, idx) => (value > series[bestIdx] ? idx : bestIdx),
     0
   );
+  const axisValues = [maxValue, maxValue * 0.66, maxValue * 0.33, 0];
 
   const [selectedMonthIndex, setSelectedMonthIndex] = useState(bestMonthIndex);
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
@@ -55,7 +56,8 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
   const currencyFormatter = new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
-    maximumFractionDigits: 0
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
   });
 
   const selectedSummary = useMemo(() => {
@@ -84,78 +86,84 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
           <div className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
             <p className="text-text-secondary">Total no ano</p>
             <p className="mt-1 text-sm font-semibold text-text-primary">
-              {compactFormatter.format(totalValue)}
+              {formatCurrency(totalValue)}
             </p>
           </div>
           <div className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
-            <p className="text-text-secondary">Media mensal</p>
+            <p className="text-text-secondary">Média mensal</p>
             <p className="mt-1 text-sm font-semibold text-text-primary">
-              {compactFormatter.format(averageValue)}
+              {formatCurrency(averageValue)}
             </p>
           </div>
           <div className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
-            <p className="text-text-secondary">Melhor mes</p>
+            <p className="text-text-secondary">Melhor mês</p>
             <p className="mt-1 text-sm font-semibold text-text-primary">
-              {chartLabels[bestMonthIndex]} ({compactFormatter.format(series[bestMonthIndex] || 0)})
+              {chartLabels[bestMonthIndex]} ({formatCurrency(series[bestMonthIndex] || 0)})
             </p>
           </div>
         </div>
 
         <div className="relative h-64 rounded-xl border border-white/10 bg-black/10 px-3 pb-3 pt-6">
-          <div className="pointer-events-none absolute inset-x-3 top-6 bottom-8 grid grid-rows-4">
-            {[0, 1, 2, 3].map((line) => (
-              <div key={line} className="border-b border-white/5" />
-            ))}
-          </div>
+          <div className="flex h-full gap-3">
+            <div className="flex h-full w-14 flex-col justify-between pb-8 text-left text-[10px] text-text-secondary">
+              {axisValues.map((tickValue, idx) => (
+                <span key={`${tickValue}-${idx}`} className="whitespace-nowrap">
+                  {compactFormatter.format(Math.round(tickValue))}
+                </span>
+              ))}
+            </div>
 
-          <div className="relative grid h-full grid-cols-12 items-end gap-2">
-            {series.map((value, idx) => {
-              const normalized = ((value - minValue) / Math.max(maxValue - minValue, 1)) * 100;
-              const height = Math.max(12, Math.round(normalized));
-              const selected = idx === selectedMonthIndex;
+            <div className="relative flex-1">
+              <div className="pointer-events-none absolute inset-0 bottom-8 grid grid-rows-4">
+                {[0, 1, 2, 3].map((line) => (
+                  <div key={line} className="border-b border-white/5" />
+                ))}
+              </div>
 
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => {
-                    setSelectedMonthIndex(idx);
-                    setIsSummaryOpen(true);
-                  }}
-                  className="group flex h-full flex-col items-center gap-2 focus:outline-none"
-                  aria-label={`Abrir resumo de ${chartLabels[idx]} com valor ${value}`}
-                >
-                  <p
-                    className={`text-[10px] transition-opacity duration-150 ${
-                      selected
-                        ? 'text-primary opacity-100'
-                        : 'text-primary/90 opacity-0 md:group-hover:opacity-100'
-                    }`}
-                  >
-                    {compactFormatter.format(value)}
-                  </p>
-                  <div className="flex h-40 w-full items-end">
-                    <div
-                      className={`w-full rounded-md border transition-all duration-200 ${
-                        selected
-                          ? 'border-primary/70 bg-gradient-to-t from-primary/45 to-primary/80 shadow-[0_0_0_1px_rgba(63,169,245,0.3)]'
-                          : 'border-primary/30 bg-gradient-to-t from-primary/20 to-primary/50 group-hover:from-primary/35 group-hover:to-primary/70'
-                      }`}
-                      style={{ height: `${height}%` }}
-                      aria-label={`${chartLabels[idx]}: ${value}`}
-                      role="img"
-                    />
-                  </div>
-                  <p
-                    className={`text-[11px] transition-colors ${
-                      selected ? 'text-white font-semibold' : 'text-text-secondary'
-                    }`}
-                  >
-                    {chartLabels[idx] || '-'}
-                  </p>
-                </button>
-              );
-            })}
+              <div
+                className="relative grid h-full items-end gap-3"
+                style={{ gridTemplateColumns: `repeat(${Math.max(series.length, 1)}, minmax(0, 1fr))` }}
+              >
+                {series.map((value, idx) => {
+                  const normalized = (value / maxValue) * 100;
+                  const height = Math.max(12, Math.round(normalized));
+                  const selected = idx === selectedMonthIndex;
+
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => {
+                        setSelectedMonthIndex(idx);
+                        setIsSummaryOpen(true);
+                      }}
+                      className="group flex h-full flex-col items-center justify-end gap-2 focus:outline-none"
+                      aria-label={`Abrir resumo de ${chartLabels[idx]} com valor ${value}`}
+                    >
+                      <div className="flex h-44 w-full items-end">
+                        <div
+                          className={`w-full rounded-md border transition-all duration-200 ${
+                            selected
+                              ? 'border-primary/70 bg-gradient-to-t from-primary/45 to-primary/80 shadow-[0_0_0_1px_rgba(63,169,245,0.3)]'
+                              : 'border-primary/30 bg-gradient-to-t from-primary/20 to-primary/50 group-hover:from-primary/35 group-hover:to-primary/70'
+                          }`}
+                          style={{ height: `${height}%` }}
+                          aria-label={`${chartLabels[idx]}: ${value}`}
+                          role="img"
+                        />
+                      </div>
+                      <p
+                        className={`text-[11px] transition-colors ${
+                          selected ? 'text-white font-semibold' : 'text-text-secondary'
+                        }`}
+                      >
+                        {chartLabels[idx] || '-'}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
 

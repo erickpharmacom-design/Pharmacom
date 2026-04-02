@@ -8,33 +8,47 @@ import SideDrawer from '@/components/ui/SideDrawer';
 import { products, productGroups, suppliers } from '@/mocks/products';
 import { Product } from '@/types/domain';
 import { formatCurrency } from '@/utils/format';
-import { Plus, Filter } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
+
+const normalizeSearch = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 
 const ProductsPage = () => {
   const [pageLoading, setPageLoading] = useState(true);
   const [selected, setSelected] = useState<Product | null>(null);
-  const [groupFilter, setGroupFilter] = useState<string>('all');
+  const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
     const timer = window.setTimeout(() => setPageLoading(false), 220);
     return () => window.clearTimeout(timer);
   }, []);
 
-  const filtered = useMemo(() => {
-    if (groupFilter === 'all') return products;
-    return products.filter((p) => p.groupId === groupFilter);
-  }, [groupFilter]);
-
   const groupMap = Object.fromEntries(productGroups.map((g) => [g.id, g.name]));
   const supplierMap = Object.fromEntries(suppliers.map((s) => [s.id, s.name]));
+  const filtered = useMemo(() => {
+    const normalizedSearch = normalizeSearch(searchTerm);
+
+    return products.filter((product) => {
+      if (!normalizedSearch) return true;
+
+      const supplierName = supplierMap[product.supplierId] ?? '';
+      const searchableFields = [product.name, product.code, supplierName];
+
+      return searchableFields.some((field) => normalizeSearch(field).includes(normalizedSearch));
+    });
+  }, [searchTerm, supplierMap]);
 
   if (pageLoading) {
     return (
       <div className="space-y-6">
         <PageHeader
           title="Produtos"
-          description="Catálogo operacional com leitura rápida e ações claras"
+          description="Controle completo do seu estoque"
           action={
             <button className="px-4 py-2 rounded-xl bg-primary text-background font-semibold hover:bg-primary-dark transition inline-flex items-center gap-2">
               <Plus className="h-4 w-4" /> Novo produto
@@ -52,7 +66,7 @@ const ProductsPage = () => {
     <div className="space-y-6">
       <PageHeader
         title="Produtos"
-        description="Catálogo operacional com leitura rápida e ações claras"
+        description="Controle completo do seu estoque"
         action={
           <button className="px-4 py-2 rounded-xl bg-primary text-background font-semibold hover:bg-primary-dark transition inline-flex items-center gap-2">
             <Plus className="h-4 w-4" /> Novo produto
@@ -63,24 +77,10 @@ const ProductsPage = () => {
       <SectionCard padded={false}>
         <div className="p-4 border-b border-white/5">
           <FilterBar
-            searchPlaceholder="Buscar produto, código ou fornecedor"
-            actions={
-              <button className="px-3 py-2 rounded-xl border border-white/10 text-sm text-text-secondary hover:border-primary/50 inline-flex items-center gap-2">
-                <Filter className="h-4 w-4" /> Filtros
-              </button>
-            }
-          >
-            <select
-              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm"
-              value={groupFilter}
-              onChange={(e) => setGroupFilter(e.target.value)}
-            >
-              <option value="all">Todos os grupos</option>
-              {productGroups.map((g) => (
-                <option key={g.id} value={g.id}>{g.name}</option>
-              ))}
-            </select>
-          </FilterBar>
+            searchPlaceholder="Buscar por nome, código ou fornecedor"
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+          />
         </div>
         <div className="p-4">
           <DataTable

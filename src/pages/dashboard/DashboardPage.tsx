@@ -12,6 +12,21 @@ import { formatCurrency, formatDateTime, formatShortDate } from '@/utils/format'
 import StatusBadge from '@/components/ui/StatusBadge';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 
+const dashboardSalesYear = 2026;
+const mockedMonthlySales: Record<number, number> = {
+  0: 52800,
+  1: 68400,
+  3: 21400
+};
+
+const monthLabelFormatter = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' });
+const salesMonthLabels = Array.from({ length: 12 }, (_, monthIndex) => {
+  const shortMonth = monthLabelFormatter
+    .format(new Date(Date.UTC(dashboardSalesYear, monthIndex, 1)))
+    .replace('.', '');
+  return shortMonth.charAt(0).toUpperCase() + shortMonth.slice(1);
+});
+
 const DashboardPage = () => {
   const [pageLoading, setPageLoading] = useState(true);
 
@@ -26,13 +41,29 @@ const DashboardPage = () => {
     .reduce((acc, cur) => acc + cur.total, 0);
   const lowStock = products.filter((p) => p.stock < 30).length;
   const stockValue = products.reduce((acc, cur) => acc + cur.stock * cur.price * (1 - cur.margin), 0);
+  const salesYear = saleOrders.length > 0 ? new Date(saleOrders[0].createdAt).getUTCFullYear() : dashboardSalesYear;
+  const currentMonthIndex = new Date().getUTCFullYear() === salesYear ? new Date().getUTCMonth() : 11;
+  const monthlyOrderTotals = Array.from({ length: 12 }, (_, monthIndex) =>
+    saleOrders.reduce((total, order) => {
+      const createdAt = new Date(order.createdAt);
+      if (createdAt.getUTCFullYear() !== salesYear || createdAt.getUTCMonth() !== monthIndex) {
+        return total;
+      }
+
+      return total + order.total;
+    }, 0)
+  );
+  const salesSeries = monthlyOrderTotals
+    .slice(0, currentMonthIndex + 1)
+    .map((total, monthIndex) => (total > 0 ? total : mockedMonthlySales[monthIndex] ?? 0));
+  const visibleSalesLabels = salesMonthLabels.slice(0, currentMonthIndex + 1);
 
   if (pageLoading) {
     return (
       <div className="space-y-8">
         <PageHeader
           title="Dashboard"
-          description="Cockpit operacional do hub Pharmacom Labs"
+          description= "Centro de controle da Pharmacom"
         />
         <SectionCard>
           <ListPageSkeleton loadingLabel="Carregando dashboard..." />
@@ -45,15 +76,19 @@ const DashboardPage = () => {
     <div className="space-y-8">
       <PageHeader
         title="Dashboard"
-        description="Cockpit operacional do hub Pharmacom Labs"
+        description="Centro de controle da Pharmacom"
       />
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <StatCard
+          label="Valor total em estoque"
+          value={formatCurrency(stockValue)}
+          tone="positive"
+        />
+        <StatCard
           label="Faturamento do dia"
           value={formatCurrency(revenueToday || 48200)}
-          helper="Meta diária: R$ 75k"
-          trend={{ value: '+8.2%', direction: 'up' }}
+          helper="Meta diária: R$ 75.000,00"
         />
         <StatCard
           label="Pedidos ativos"
@@ -66,14 +101,6 @@ const DashboardPage = () => {
           value={lowStock}
           helper="Abaixo do mínimo"
           tone="alert"
-          trend={{ value: '+3 hoje', direction: 'up' }}
-        />
-        <StatCard
-          label="Valor total em estoque"
-          value={formatCurrency(stockValue)}
-          helper="Custo médio ponderado"
-          trend={{ value: '+2.4% semana', direction: 'up' }}
-          tone="positive"
         />
       </div>
 
@@ -81,7 +108,8 @@ const DashboardPage = () => {
         <div className="xl:col-span-2 space-y-6">
           <ChartCard
             title="Vendas ao longo do tempo"
-            subtitle={`Volume em BRL (jan a dez de ${new Date().getFullYear()})`}
+            series={salesSeries}
+            labels={visibleSalesLabels}
           />
           <SectionCard title="Últimos pedidos" subtitle="Visão rápida do pipeline">
             <DataTable
@@ -149,4 +177,3 @@ const DashboardPage = () => {
 };
 
 export default DashboardPage;
-
