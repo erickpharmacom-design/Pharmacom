@@ -3,7 +3,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
 import DataTable from '@/components/ui/DataTable';
-import StatusBadge from '@/components/ui/StatusBadge';
+import StatCard from '@/components/ui/StatCard';
 import SideDrawer from '@/components/ui/SideDrawer';
 import { products, productGroups, suppliers } from '@/mocks/products';
 import { Product } from '@/types/domain';
@@ -18,6 +18,8 @@ const normalizeSearch = (value: string) =>
     .toLowerCase()
     .trim();
 
+const getProductCost = (price: number, margin: number) => price * (1 - margin);
+
 const ProductsPage = () => {
   const [pageLoading, setPageLoading] = useState(true);
   const [selected, setSelected] = useState<Product | null>(null);
@@ -30,6 +32,10 @@ const ProductsPage = () => {
 
   const groupMap = Object.fromEntries(productGroups.map((g) => [g.id, g.name]));
   const supplierMap = Object.fromEntries(suppliers.map((s) => [s.id, s.name]));
+  const estimatedStockValue = products.reduce(
+    (acc, product) => acc + product.stock * product.price * (1 - product.margin),
+    0
+  );
   const filtered = useMemo(() => {
     const normalizedSearch = normalizeSearch(searchTerm);
 
@@ -74,6 +80,14 @@ const ProductsPage = () => {
         }
       />
 
+      <div className="grid grid-cols-1 gap-4">
+        <StatCard
+          label="Valor total em produtos"
+          value={formatCurrency(estimatedStockValue)}
+          helper="Preço de custo"
+        />
+      </div>
+
       <SectionCard padded={false}>
         <div className="p-4 border-b border-white/5">
           <FilterBar
@@ -100,43 +114,20 @@ const ProductsPage = () => {
               },
               {
                 key: 'price',
-                header: 'Preço',
+                header: 'Preço de custo',
+                align: 'right',
+                render: (row) => formatCurrency(getProductCost(row.price, row.margin))
+              },
+              {
+                key: 'salePrice',
+                header: 'Preço de venda',
                 align: 'right',
                 render: (row) => formatCurrency(row.price)
               },
               {
-                key: 'margin',
-                header: 'Margem',
-                align: 'right',
-                render: (row) => `${Math.round(row.margin * 100)}%`
-              },
-              {
                 key: 'stock',
-                header: 'Estoque',
+                header: 'Quantidade',
                 align: 'right'
-              },
-              {
-                key: 'status',
-                header: 'Status',
-                render: (row) => (
-                  <StatusBadge
-                    label={row.status === 'ativo' ? 'Ativo' : 'Inativo'}
-                    tone={row.status === 'ativo' ? 'success' : 'danger'}
-                    subtle
-                  />
-                )
-              },
-              {
-                key: 'id',
-                header: 'Detalhe',
-                render: (row) => (
-                  <button
-                    className="text-primary text-sm hover:underline"
-                    onClick={() => setSelected(row)}
-                  >
-                    Ver
-                  </button>
-                )
               }
             ]}
           />
@@ -155,12 +146,12 @@ const ProductsPage = () => {
               <span className="font-medium">{selected.code}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-text-secondary">Preço</span>
-              <span className="font-medium">{formatCurrency(selected.price)}</span>
+              <span className="text-text-secondary">Preço de custo</span>
+              <span className="font-medium">{formatCurrency(getProductCost(selected.price, selected.margin))}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-text-secondary">Margem</span>
-              <span className="font-medium">{Math.round(selected.margin * 100)}%</span>
+              <span className="text-text-secondary">Preço de venda</span>
+              <span className="font-medium">{formatCurrency(selected.price)}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-text-secondary">Estoque</span>

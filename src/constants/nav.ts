@@ -17,10 +17,10 @@ export type NavItem = {
 
 export const navItems: NavItem[] = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-  { label: 'Produtos', path: '/products', icon: Box },
   { label: 'Estoque', path: '/inventory', icon: Warehouse },
-  { label: 'Pedidos de Venda', path: '/orders/sales', icon: ShoppingCart },
+  { label: 'Produtos', path: '/products', icon: Box },
   { label: 'Pedidos de Compra', path: '/orders/purchases', icon: Truck },
-  { label: 'Clientes', path: '/contacts/clients', icon: Users },
-  { label: 'Fornecedores', path: '/contacts/suppliers', icon: Building2 }
+  { label: 'Fornecedores', path: '/contacts/suppliers', icon: Building2 },
+  { label: 'Pedidos de Venda', path: '/orders/sales', icon: ShoppingCart },
+  { label: 'Clientes', path: '/contacts/clients', icon: Users }
 ];
