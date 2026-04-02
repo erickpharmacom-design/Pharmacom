@@ -1126,7 +1126,7 @@ const ClientsPage = () => {
         open={isEditorOpen}
         onClose={closeEditorModal}
         title={editingClientId ? 'Editar cliente' : 'Adicionar cliente'}
-        panelClassName="max-w-[1400px]"
+        size="desktop-form"
       >
         {editorLoading ? (
           <ClientEditorSkeleton />
@@ -1560,4 +1560,3 @@ const ClientsPage = () => {
 };
 
 export default ClientsPage;
-

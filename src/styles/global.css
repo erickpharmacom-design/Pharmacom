@@ -143,6 +143,17 @@ body {
   max-height: calc(100dvh - (var(--overlay-spacing) * 2));
 }
 
+.overlay-panel-desktop-form {
+  width: min(96vw, 84rem);
+}
+
+@media (min-width: 1024px) {
+  .overlay-panel-desktop-form {
+    width: min(94vw, 84rem);
+    min-width: min(72rem, calc(100vw - (var(--overlay-spacing) * 2)));
+  }
+}
+
 .overlay-panel-scroll {
   @apply min-h-0 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6;
 }

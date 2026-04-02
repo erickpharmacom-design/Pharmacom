@@ -609,7 +609,7 @@ const SuppliersPage = () => {
         open={isEditorOpen}
         onClose={closeEditorModal}
         title={editingSupplierId ? 'Editar fornecedor' : 'Adicionar fornecedor'}
-        panelClassName="max-w-7xl"
+        size="desktop-form"
       >
         <form
           className="space-y-6"
@@ -929,6 +929,5 @@ const SuppliersPage = () => {
 };
 
 export default SuppliersPage;
-
 
 
