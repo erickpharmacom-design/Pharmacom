@@ -34,6 +34,22 @@ export interface Supplier {
   state: string;
   contact: string;
   phone: string;
+  contactTypeId?: number;
+  companyName?: string;
+  tradeName?: string;
+  document?: string;
+  email?: string;
+  contactName?: string;
+  contactSource?: string;
+  notes?: string;
+  street?: string;
+  number?: string;
+  neighborhood?: string;
+  zipCode?: string;
+  complement?: string;
+  isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Client {
@@ -42,12 +58,45 @@ export interface Client {
   phone: string;
   city: string;
   sellerId: string;
-  status: 'ativo' | 'risky' | 'inativo';
+  sellerName?: string;
+  isActive: boolean;
 }
 
 export interface Seller {
   id: string;
   name: string;
+}
+
+export interface ClientDetails {
+  id: string;
+  contactTypeId: number;
+  contactTypeName: string;
+  sellerId: string;
+  sellerName: string;
+  fullName: string;
+  cpf: string;
+  birthDate: string;
+  email: string;
+  phone: string;
+  contactSource: string;
+  notes: string;
+  mainStreet: string;
+  mainNumber: string;
+  mainNeighborhood: string;
+  mainCity: string;
+  mainState: string;
+  mainZipCode: string;
+  mainComplement: string;
+  deliveryStreet: string;
+  deliveryNumber: string;
+  deliveryNeighborhood: string;
+  deliveryCity: string;
+  deliveryState: string;
+  deliveryZipCode: string;
+  deliveryComplement: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface StockBalance {

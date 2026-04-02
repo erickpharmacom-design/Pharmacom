@@ -1,32 +1,78 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
 import DataTable from '@/components/ui/DataTable';
-import StatusBadge from '@/components/ui/StatusBadge';
+import StatCard from '@/components/ui/StatCard';
 import SideDrawer from '@/components/ui/SideDrawer';
 import { products, productGroups, suppliers } from '@/mocks/products';
 import { Product } from '@/types/domain';
 import { formatCurrency } from '@/utils/format';
-import { Plus, Filter } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
+
+const normalizeSearch = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const getProductCost = (price: number, margin: number) => price * (1 - margin);
 
 const ProductsPage = () => {
+  const [pageLoading, setPageLoading] = useState(true);
   const [selected, setSelected] = useState<Product | null>(null);
-  const [groupFilter, setGroupFilter] = useState<string>('all');
+  const [searchTerm, setSearchTerm] = useState('');
 
-  const filtered = useMemo(() => {
-    if (groupFilter === 'all') return products;
-    return products.filter((p) => p.groupId === groupFilter);
-  }, [groupFilter]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPageLoading(false), 220);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const groupMap = Object.fromEntries(productGroups.map((g) => [g.id, g.name]));
   const supplierMap = Object.fromEntries(suppliers.map((s) => [s.id, s.name]));
+  const estimatedStockValue = products.reduce(
+    (acc, product) => acc + product.stock * product.price * (1 - product.margin),
+    0
+  );
+  const filtered = useMemo(() => {
+    const normalizedSearch = normalizeSearch(searchTerm);
+
+    return products.filter((product) => {
+      if (!normalizedSearch) return true;
+
+      const supplierName = supplierMap[product.supplierId] ?? '';
+      const searchableFields = [product.name, product.code, supplierName];
+
+      return searchableFields.some((field) => normalizeSearch(field).includes(normalizedSearch));
+    });
+  }, [searchTerm, supplierMap]);
+
+  if (pageLoading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Produtos"
+          description="Controle completo do seu estoque"
+          action={
+            <button className="px-4 py-2 rounded-xl bg-primary text-background font-semibold hover:bg-primary-dark transition inline-flex items-center gap-2">
+              <Plus className="h-4 w-4" /> Novo produto
+            </button>
+          }
+        />
+        <SectionCard>
+          <ListPageSkeleton loadingLabel="Carregando produtos..." />
+        </SectionCard>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Produtos"
-        description="Catálogo operacional com leitura rápida e ações claras"
+        description="Controle completo do seu estoque"
         action={
           <button className="px-4 py-2 rounded-xl bg-primary text-background font-semibold hover:bg-primary-dark transition inline-flex items-center gap-2">
             <Plus className="h-4 w-4" /> Novo produto
@@ -34,27 +80,21 @@ const ProductsPage = () => {
         }
       />
 
+      <div className="grid grid-cols-1 gap-4">
+        <StatCard
+          label="Valor total em produtos"
+          value={formatCurrency(estimatedStockValue)}
+          helper="Preço de custo"
+        />
+      </div>
+
       <SectionCard padded={false}>
         <div className="p-4 border-b border-white/5">
           <FilterBar
-            searchPlaceholder="Buscar produto, código ou fornecedor"
-            actions={
-              <button className="px-3 py-2 rounded-xl border border-white/10 text-sm text-text-secondary hover:border-primary/50 inline-flex items-center gap-2">
-                <Filter className="h-4 w-4" /> Filtros
-              </button>
-            }
-          >
-            <select
-              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm"
-              value={groupFilter}
-              onChange={(e) => setGroupFilter(e.target.value)}
-            >
-              <option value="all">Todos os grupos</option>
-              {productGroups.map((g) => (
-                <option key={g.id} value={g.id}>{g.name}</option>
-              ))}
-            </select>
-          </FilterBar>
+            searchPlaceholder="Buscar por nome, código ou fornecedor"
+            searchValue={searchTerm}
+            onSearchChange={setSearchTerm}
+          />
         </div>
         <div className="p-4">
           <DataTable
@@ -74,43 +114,20 @@ const ProductsPage = () => {
               },
               {
                 key: 'price',
-                header: 'Preço',
+                header: 'Preço de custo',
+                align: 'right',
+                render: (row) => formatCurrency(getProductCost(row.price, row.margin))
+              },
+              {
+                key: 'salePrice',
+                header: 'Preço de venda',
                 align: 'right',
                 render: (row) => formatCurrency(row.price)
               },
               {
-                key: 'margin',
-                header: 'Margem',
-                align: 'right',
-                render: (row) => `${Math.round(row.margin * 100)}%`
-              },
-              {
                 key: 'stock',
-                header: 'Estoque',
+                header: 'Quantidade',
                 align: 'right'
-              },
-              {
-                key: 'status',
-                header: 'Status',
-                render: (row) => (
-                  <StatusBadge
-                    label={row.status === 'ativo' ? 'Ativo' : 'Inativo'}
-                    tone={row.status === 'ativo' ? 'success' : 'danger'}
-                    subtle
-                  />
-                )
-              },
-              {
-                key: 'id',
-                header: 'Detalhe',
-                render: (row) => (
-                  <button
-                    className="text-primary text-sm hover:underline"
-                    onClick={() => setSelected(row)}
-                  >
-                    Ver
-                  </button>
-                )
               }
             ]}
           />
@@ -129,12 +146,12 @@ const ProductsPage = () => {
               <span className="font-medium">{selected.code}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-text-secondary">Preço</span>
-              <span className="font-medium">{formatCurrency(selected.price)}</span>
+              <span className="text-text-secondary">Preço de custo</span>
+              <span className="font-medium">{formatCurrency(getProductCost(selected.price, selected.margin))}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-text-secondary">Margem</span>
-              <span className="font-medium">{Math.round(selected.margin * 100)}%</span>
+              <span className="text-text-secondary">Preço de venda</span>
+              <span className="font-medium">{formatCurrency(selected.price)}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-text-secondary">Estoque</span>

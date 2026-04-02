@@ -3,11 +3,11 @@ import { InputHTMLAttributes } from 'react';
 
 const SearchInput = (props: InputHTMLAttributes<HTMLInputElement>) => {
   return (
-    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/5 border border-white/10 focus-within:border-primary/50 transition">
+    <div className="flex w-[19.5rem] max-w-full min-w-0 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 transition focus-within:border-primary/50 sm:w-[22rem]">
       <Search className="h-4 w-4 text-text-secondary" />
       <input
         {...props}
-        className="bg-transparent outline-none text-sm flex-1 placeholder:text-text-secondary"
+        className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-text-secondary"
       />
     </div>
   );

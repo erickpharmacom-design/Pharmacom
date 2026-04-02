@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import Tabs from '@/components/ui/Tabs';
@@ -7,6 +7,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import { saleOrders } from '@/mocks/orders';
 import { clients } from '@/mocks/contacts';
 import { formatCurrency, formatShortDate } from '@/utils/format';
+import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 
 const statusLabel: Record<string, string> = {
   draft: 'Rascunho',
@@ -29,13 +30,33 @@ const statusTone: Record<string, any> = {
 };
 
 const SalesOrdersPage = () => {
+  const [pageLoading, setPageLoading] = useState(true);
   const [status, setStatus] = useState<string>('all');
   const clientMap = useMemo(() => Object.fromEntries(clients.map((c) => [c.id, c.name])), []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPageLoading(false), 220);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const filtered = useMemo(() => {
     if (status === 'all') return saleOrders;
     return saleOrders.filter((o) => o.status === status);
   }, [status]);
+
+  if (pageLoading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Pedidos de venda"
+          description="Pipeline comercial com visão por status"
+        />
+        <SectionCard>
+          <ListPageSkeleton loadingLabel="Carregando pedidos de venda..." />
+        </SectionCard>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

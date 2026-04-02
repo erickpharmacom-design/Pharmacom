@@ -18,7 +18,7 @@ const CommandPalette = () => {
   if (!open) return null;
 
   return (
-    <div className="command-palette-backdrop" role="dialog" aria-modal>
+    <div className="command-palette-backdrop" role="dialog" aria-modal="true">
       <div className="command-palette-panel">
         <div className="flex items-center gap-3 mb-2 text-text-secondary">
           <Command className="h-5 w-5" />

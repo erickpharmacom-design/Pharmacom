@@ -11,6 +11,7 @@
   --color-text-primary: #FFFFFF;
   --color-text-secondary: #CFCFCF;
   --color-accent-metal: #BFC3C7;
+  --overlay-spacing: clamp(1rem, 2vw, 1.5rem);
 }
 
 html, body, #root {
@@ -18,10 +19,43 @@ html, body, #root {
 }
 
 body {
+  margin: 0;
   background-color: var(--color-background);
   color: var(--color-text-primary);
   font-family: 'Inter', 'Manrope', system-ui, -apple-system, sans-serif;
   @apply antialiased;
+}
+
+.technical-grid {
+  background-image:
+    linear-gradient(to right, rgba(63, 169, 245, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(63, 169, 245, 0.05) 1px, transparent 1px);
+  background-size: 50px 50px;
+}
+
+.command-card {
+  background: rgba(26, 26, 26, 0.8);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(63, 169, 245, 0.2);
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(63, 169, 245, 0.05);
+}
+
+.metallic-border {
+  position: relative;
+}
+
+.metallic-border::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(63, 169, 245, 0.5), transparent);
+}
+
+.glow-effect {
+  box-shadow: 0 0 15px rgba(63, 169, 245, 0.3);
 }
 
 .app-shell {
@@ -86,10 +120,29 @@ body {
 }
 
 .command-palette-backdrop {
-  @apply fixed inset-0 bg-black/60 backdrop-blur-md flex items-start justify-center pt-24 z-50;
+  @apply fixed inset-0 z-50 grid bg-black/60 backdrop-blur-md;
+  place-items: center;
+  padding: var(--overlay-spacing);
+  overscroll-behavior: contain;
 }
 
 .command-palette-panel {
-  @apply w-full max-w-3xl card-surface p-4 border border-white/10;
+  @apply w-full max-w-3xl overflow-y-auto card-surface p-4 border border-white/10;
+  max-height: calc(100dvh - (var(--overlay-spacing) * 2));
 }
 
+.overlay-backdrop {
+  @apply fixed inset-0 z-50 grid bg-black/65 backdrop-blur-sm;
+  place-items: center;
+  padding: var(--overlay-spacing);
+  overscroll-behavior: contain;
+}
+
+.overlay-panel {
+  @apply flex w-full min-h-0 flex-col overflow-hidden rounded-2xl shadow-[0_28px_70px_rgba(0,0,0,0.55)];
+  max-height: calc(100dvh - (var(--overlay-spacing) * 2));
+}
+
+.overlay-panel-scroll {
+  @apply min-h-0 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6;
+}

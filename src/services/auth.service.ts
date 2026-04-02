@@ -17,20 +17,14 @@ const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as s
 
 const backendHost = getEnv('VITE_BACKEND_HOST') || getEnv('BACKEND_HOST');
 const backendClientId = getEnv('VITE_BACKEND_CLIENT_ID') || getEnv('BACKEND_CLIENT_ID');
-
-if (!backendHost) {
-  console.warn('BACKEND_HOST/VITE_BACKEND_HOST is not defined');
-}
-if (!backendClientId) {
-  console.warn('BACKEND_CLIENT_ID/VITE_BACKEND_CLIENT_ID is not defined');
-}
+const websiteBackendHost = backendHost ? `${backendHost.replace(/\/$/, '')}/website` : undefined;
 
 export async function login(email: string, password: string): Promise<LoginResult> {
-  if (!backendHost || !backendClientId) {
-    throw new Error('Configuração ausente: defina BACKEND_HOST e BACKEND_CLIENT_ID no .env');
+  if (!websiteBackendHost || !backendClientId) {
+    throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
   }
 
-  const response = await fetch(`${backendHost.replace(/\/$/, '')}/users/login`, {
+  const response = await fetch(`${websiteBackendHost}/users/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -40,7 +34,6 @@ export async function login(email: string, password: string): Promise<LoginResul
   });
 
   const data = await response.json();
-
   if (!response.ok || data?.success === false) {
     throw new Error(data?.message || 'Login inválido.');
   }
@@ -59,11 +52,11 @@ export async function login(email: string, password: string): Promise<LoginResul
 }
 
 export async function logout(accessToken: string): Promise<LogoutResult> {
-  if (!backendHost || !backendClientId) {
-    throw new Error('Configuração ausente: defina BACKEND_HOST e BACKEND_CLIENT_ID no .env');
+  if (!websiteBackendHost || !backendClientId) {
+    throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
   }
 
-  const response = await fetch(`${backendHost.replace(/\/$/, '')}/users/logout`, {
+  const response = await fetch(`${websiteBackendHost}/users/logout`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -77,6 +70,7 @@ export async function logout(accessToken: string): Promise<LogoutResult> {
   if (!response.ok || data?.success === false) {
     throw new Error(data?.message || 'Falha ao realizar logout.');
   }
+
   return {
     success: Boolean(data?.success),
     message: data?.message || 'Logout realizado com sucesso.'

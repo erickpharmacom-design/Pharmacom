@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import DataTable from '@/components/ui/DataTable';
@@ -5,6 +6,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import { purchaseOrders } from '@/mocks/orders';
 import { suppliers } from '@/mocks/products';
 import { formatCurrency, formatShortDate } from '@/utils/format';
+import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 
 const statusTone: Record<string, any> = {
   draft: 'default',
@@ -21,7 +23,27 @@ const statusLabel: Record<string, string> = {
 };
 
 const PurchaseOrdersPage = () => {
+  const [pageLoading, setPageLoading] = useState(true);
   const supplierMap = Object.fromEntries(suppliers.map((s) => [s.id, s.name]));
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPageLoading(false), 220);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  if (pageLoading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Pedidos de compra"
+          description="Reposição e recebimento com clareza operacional"
+        />
+        <SectionCard>
+          <ListPageSkeleton loadingLabel="Carregando pedidos de compra..." />
+        </SectionCard>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
