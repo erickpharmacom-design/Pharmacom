@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
@@ -22,6 +22,8 @@ const movementReasonLabels: Record<StockMovement['type'], string> = {
   saida: 'Saída de estoque',
   ajuste: 'Ajuste de estoque'
 };
+const getProductCost = (product: Product) =>
+  Number.isFinite(product.costPrice) ? Number(product.costPrice) : product.price * (1 - product.margin);
 
 type PendingAdjustment = {
   movementType: StockMovement['type'];
@@ -34,6 +36,7 @@ type AdjustmentAction = 'add' | 'remove';
 
 const InventoryPage = () => {
   const [pageLoading, setPageLoading] = useState(true);
+  const [refreshingData, setRefreshingData] = useState(false);
   const [inventoryError, setInventoryError] = useState<string | null>(null);
   const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
   const [movements, setMovements] = useState<StockMovement[]>([]);
@@ -42,8 +45,12 @@ const InventoryPage = () => {
   const [adjustmentReason, setAdjustmentReason] = useState<StockMovement['type']>('entrada');
   const [pendingAdjustment, setPendingAdjustment] = useState<PendingAdjustment | null>(null);
   const [applyingAdjustment, setApplyingAdjustment] = useState(false);
+  const loadingRef = useRef(false);
 
-  const loadInventoryData = async () => {
+  const loadInventoryData = useCallback(async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    setRefreshingData(true);
     setInventoryError(null);
     try {
       const [productsResponse, movementsResponse] = await Promise.all([
@@ -59,31 +66,71 @@ const InventoryPage = () => {
           : 'Não foi possível carregar os dados de estoque.'
       );
     } finally {
+      loadingRef.current = false;
+      setRefreshingData(false);
       setPageLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     void loadInventoryData();
-  }, []);
+  }, [loadInventoryData]);
 
-  const balances = useMemo<StockBalance[]>(
-    () =>
-      catalogProducts.map((product) => ({
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      void loadInventoryData();
+    }, 10000);
+
+    const onFocus = () => {
+      void loadInventoryData();
+    };
+
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [loadInventoryData]);
+
+  const balances = useMemo<StockBalance[]>(() => {
+    const movementTotals = new Map<string, number>();
+
+    for (const movement of movements) {
+      const current = movementTotals.get(movement.productId) ?? 0;
+      const absoluteQuantity = Math.abs(movement.quantity);
+
+      if (movement.type === 'entrada') {
+        movementTotals.set(movement.productId, current + absoluteQuantity);
+        continue;
+      }
+      if (movement.type === 'saida') {
+        movementTotals.set(movement.productId, current - absoluteQuantity);
+        continue;
+      }
+      movementTotals.set(movement.productId, current + movement.quantity);
+    }
+
+    return catalogProducts.map((product) => {
+      const movementQuantity = movementTotals.get(product.id);
+      const stockFromProducts = Number.isFinite(product.stock) ? product.stock : 0;
+      const quantity =
+        movementQuantity != null ? Math.max(0, movementQuantity) : Math.max(0, stockFromProducts);
+
+      return {
         productId: product.id,
-        quantity: Number.isFinite(product.stock) ? product.stock : 0,
+        quantity,
         minThreshold: product.minimumStock ?? 0,
         warehouse: 'Principal'
-      })),
-    [catalogProducts]
-  );
+      };
+    });
+  }, [catalogProducts, movements]);
 
   const productMap = Object.fromEntries(catalogProducts.map((product) => [product.id, product]));
   const critical = balances.filter((stock) => stock.quantity < stock.minThreshold);
   const estimatedValue = balances.reduce((acc, balance) => {
     const product = productMap[balance.productId];
     if (!product) return acc;
-    return acc + balance.quantity * product.price * (1 - product.margin);
+    return acc + balance.quantity * getProductCost(product);
   }, 0);
 
   const openStockEditor = (balance: StockBalance) => {
@@ -200,9 +247,12 @@ const InventoryPage = () => {
           {inventoryError}
         </div>
       ) : null}
+      {refreshingData ? (
+        <div className="text-xs text-text-secondary">Atualizando dados do estoque...</div>
+      ) : null}
 
       <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2">
-        <StatCard label="Valor estimado" value={formatCurrency(estimatedValue)} />
+        <StatCard label="Valor em preço de custo" value={formatCurrency(estimatedValue)} />
         <StatCard label="Itens críticos" value={critical.length} helper="Abaixo do mínimo" tone="alert" />
       </div>
 
@@ -402,7 +452,7 @@ const InventoryPage = () => {
                 {applyingAdjustment ? (
                   <>
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-background/35 border-t-background" />
-                    Processando...
+                    Criando movimentação...
                   </>
                 ) : (
                   'Confirmar alteração'

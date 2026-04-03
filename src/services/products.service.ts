@@ -183,6 +183,7 @@ const extractProducts = (data: unknown): Product[] | null => {
       code,
       groupId,
       supplierId,
+      costPrice,
       price: salePrice,
       margin: salePrice > 0 ? (salePrice - costPrice) / salePrice : 0,
       stock,

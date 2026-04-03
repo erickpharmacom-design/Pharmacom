@@ -1,5 +1,5 @@
 ﻿
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
@@ -8,7 +8,7 @@ import DataTable from '@/components/ui/DataTable';
 import StatCard from '@/components/ui/StatCard';
 import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
-import { products, suppliers } from '@/mocks/products';
+import { products, suppliers as mockSuppliers } from '@/mocks/products';
 import {
   createProduct,
   createProductGroup,
@@ -16,7 +16,9 @@ import {
   getProductsCatalog,
   ProductGroupOption
 } from '@/services/products.service';
-import { Product } from '@/types/domain';
+import { getSuppliers as getSuppliersCatalog } from '@/services/contacts.service';
+import { getStockMovements } from '@/services/inventory.service';
+import { Product, Supplier } from '@/types/domain';
 import { formatCurrency } from '@/utils/format';
 
 const labelCls = 'text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]';
@@ -30,7 +32,8 @@ type FormState = {
 };
 
 const normalize = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-const getProductCost = (price: number, margin: number) => price * (1 - margin);
+const getProductCost = (product: Product) =>
+  Number.isFinite(product.costPrice) ? Number(product.costPrice) : product.price * (1 - product.margin);
 const parseMoney = (v: string) => (v.replace(/\D/g, '') ? Number(v.replace(/\D/g, '')) / 100 : 0);
 const formatMoney = (v: string) => {
   const d = v.replace(/\D/g, '');
@@ -59,6 +62,7 @@ const initial = (): FormState => ({
 
 const ProductsPage = () => {
   const [loading, setLoading] = useState(true);
+  const [refreshingProducts, setRefreshingProducts] = useState(false);
   const [search, setSearch] = useState('');
   const [list, setList] = useState<Product[]>(products);
   const [open, setOpen] = useState(false);
@@ -67,7 +71,7 @@ const ProductsPage = () => {
   const [autoPrice, setAutoPrice] = useState(true);
   const [customProductType, setCustomProductType] = useState(false);
   const [customUnitType, setCustomUnitType] = useState(false);
-  const [customSupplier, setCustomSupplier] = useState(false);
+  const [supplierOptions, setSupplierOptions] = useState<Supplier[]>(mockSuppliers);
   const [form, setForm] = useState<FormState>(initial);
   const [apiGroups, setApiGroups] = useState<ProductGroupOption[]>([]);
 
@@ -76,6 +80,7 @@ const ProductsPage = () => {
   const [groupDescription, setGroupDescription] = useState('');
   const [groupError, setGroupError] = useState<string | null>(null);
   const [groupSaving, setGroupSaving] = useState(false);
+  const loadingProductsRef = useRef(false);
 
   const loadGroups = useCallback(async () => {
     try {
@@ -88,31 +93,101 @@ const ProductsPage = () => {
     }
   }, []);
 
-  const loadProducts = useCallback(async () => {
+  const loadSuppliers = useCallback(async () => {
     try {
-      const apiProducts = await getProductsCatalog();
-      setList(apiProducts);
+      const suppliersResponse = await getSuppliersCatalog();
+      setSupplierOptions(suppliersResponse);
+      return suppliersResponse;
     } catch {
-      setList(products);
+      setSupplierOptions(mockSuppliers);
+      return mockSuppliers;
+    }
+  }, []);
+
+  const loadProducts = useCallback(async () => {
+    if (loadingProductsRef.current) return;
+    loadingProductsRef.current = true;
+    setRefreshingProducts(true);
+    try {
+      const [apiProducts, stockMovements] = await Promise.all([
+        getProductsCatalog(),
+        getStockMovements()
+      ]);
+
+      const movementTotals = new Map<string, number>();
+      stockMovements.forEach((movement) => {
+        const current = movementTotals.get(movement.productId) ?? 0;
+        const absoluteQuantity = Math.abs(movement.quantity);
+
+        if (movement.type === 'entrada') {
+          movementTotals.set(movement.productId, current + absoluteQuantity);
+          return;
+        }
+
+        if (movement.type === 'saida') {
+          movementTotals.set(movement.productId, current - absoluteQuantity);
+          return;
+        }
+
+        movementTotals.set(movement.productId, current + movement.quantity);
+      });
+
+      const syncedProducts = apiProducts.map((product) => {
+        const movementQuantity = movementTotals.get(product.id);
+        if (movementQuantity == null) {
+          return { ...product, stock: Math.max(0, product.stock) };
+        }
+        return { ...product, stock: Math.max(0, movementQuantity) };
+      });
+
+      setList(syncedProducts);
+    } catch {
+      setList((current) => (current.length > 0 ? current : products));
     } finally {
+      loadingProductsRef.current = false;
+      setRefreshingProducts(false);
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void Promise.all([loadGroups(), loadProducts()]);
-  }, [loadGroups, loadProducts]);
+    void Promise.all([loadGroups(), loadProducts(), loadSuppliers()]);
+  }, [loadGroups, loadProducts, loadSuppliers]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      void loadProducts();
+    }, 10000);
+
+    const onFocus = () => {
+      void loadProducts();
+    };
+
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [loadProducts]);
 
   const groupOptions = useMemo(() => apiGroups.map((g) => ({ id: String(g.id), name: g.name })), [apiGroups]);
   const groupMap = useMemo(() => Object.fromEntries(groupOptions.map((g) => [g.id, g.name])), [groupOptions]);
-  const supplierMap = useMemo(() => Object.fromEntries(suppliers.map((s) => [s.id, s.name])), []);
+  const supplierMap = useMemo(() => Object.fromEntries(supplierOptions.map((s) => [s.id, s.name])), [supplierOptions]);
 
   useEffect(() => {
     if (!open || form.groupId || groupOptions.length === 0) return;
     setForm((c) => ({ ...c, groupId: groupOptions[0].id }));
   }, [open, form.groupId, groupOptions]);
 
-  const stockValue = useMemo(() => list.reduce((acc, p) => acc + p.stock * p.price * (1 - p.margin), 0), [list]);
+  useEffect(() => {
+    if (!open || form.supplierId || supplierOptions.length === 0) return;
+    setForm((c) => ({ ...c, supplierId: supplierOptions[0].id }));
+  }, [open, form.supplierId, supplierOptions]);
+
+  const stockValue = useMemo(
+    () => list.reduce((acc, product) => acc + product.stock * product.price, 0),
+    [list]
+  );
   const filtered = useMemo(() => list.filter((p) => {
     const n = normalize(search); if (!n) return true;
     return [p.name, p.code, supplierMap[p.supplierId] ?? ''].some((f) => normalize(f).includes(n));
@@ -120,14 +195,22 @@ const ProductsPage = () => {
 
   const setField = <K extends keyof FormState>(k: K, v: FormState[K]) => { setForm((c) => ({ ...c, [k]: v })); setError(null); };
   const recalcSale = (cost: string, margin: string) => formatMoney(String((parseMoney(cost) * (1 + parseNum(margin) / 100)) * 100));
-  const closeModal = () => { setOpen(false); setForm(initial()); setError(null); setAutoPrice(true); setSaving(false); setCustomProductType(false); setCustomUnitType(false); setCustomSupplier(false); };
+  const closeModal = () => {
+    setOpen(false);
+    setForm(initial());
+    setError(null);
+    setAutoPrice(true);
+    setSaving(false);
+    setCustomProductType(false);
+    setCustomUnitType(false);
+  };
 
   const onCreate = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (saving) return;
     const code = form.code.trim().toUpperCase();
     const name = form.name.trim();
-    const supplierMatch = suppliers.find((s) => normalize(s.id) === normalize(form.supplierId) || normalize(s.name) === normalize(form.supplierId));
+    const supplierMatch = supplierOptions.find((s) => normalize(s.id) === normalize(form.supplierId) || normalize(s.name) === normalize(form.supplierId));
     const groupMatch = groupOptions.find((g) => normalize(g.id) === normalize(form.groupId) || normalize(g.name) === normalize(form.groupId));
     const supplierId = Number(supplierMatch?.id ?? form.supplierId);
     const groupId = Number(groupMatch?.id ?? form.groupId);
@@ -157,7 +240,7 @@ const ProductsPage = () => {
         image_url: form.imageUrl.trim() || null
       });
       const next = list.length + 1;
-      setList((c) => [{ id: `prd-${String(next).padStart(3, '0')}`, code, name, groupId: String(groupId), supplierId: String(supplierId), price: sale, margin: sale > 0 ? (sale - cost) / sale : 0, stock: Math.floor(min), status: form.isActive ? 'ativo' : 'inativo' }, ...c]);
+      setList((c) => [{ id: `prd-${String(next).padStart(3, '0')}`, code, name, groupId: String(groupId), supplierId: String(supplierId), costPrice: cost, price: sale, margin: sale > 0 ? (sale - cost) / sale : 0, stock: Math.floor(min), status: form.isActive ? 'ativo' : 'inativo' }, ...c]);
       await Promise.all([loadGroups(), loadProducts()]);
       closeModal();
     } catch (err) {
@@ -210,7 +293,10 @@ const ProductsPage = () => {
   return (
     <div className="space-y-6">
       <PageHeader title="Produtos" description="Controle completo do seu estoque" action={actionBtn} />
-      <div className="grid grid-cols-1 gap-4"><StatCard label="Valor total em produtos" value={formatCurrency(stockValue)} helper="Preço de custo" /></div>
+      {refreshingProducts && !loading ? (
+        <div className="text-xs text-text-secondary">Atualizando produtos...</div>
+      ) : null}
+      <div className="grid grid-cols-1 gap-4"><StatCard label="Valor total em produtos" value={formatCurrency(stockValue)} helper="Preço de venda" /></div>
 
       <SectionCard padded={false}>
         <div className="border-b border-white/5 p-4"><FilterBar searchPlaceholder="Buscar por nome, código ou fornecedor" searchValue={search} onSearchChange={setSearch} /></div>
@@ -219,7 +305,7 @@ const ProductsPage = () => {
           { key: 'code', header: 'Código' },
           { key: 'groupId', header: 'Grupo', render: (row) => groupMap[row.groupId] ?? row.groupId },
           { key: 'supplierId', header: 'Fornecedor', render: (row) => supplierMap[row.supplierId] ?? row.supplierId },
-          { key: 'price', header: 'Preço de custo', align: 'right', render: (row) => formatCurrency(getProductCost(row.price, row.margin)) },
+          { key: 'price', header: 'Preço de custo', align: 'right', render: (row) => formatCurrency(getProductCost(row)) },
           { key: 'salePrice', header: 'Preço de venda', align: 'right', render: (row) => formatCurrency(row.price) },
           { key: 'stock', header: 'Quantidade', align: 'right' }
         ]} /></div>
@@ -244,7 +330,7 @@ const ProductsPage = () => {
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-2"><span className={labelCls}>Tipo de produto</span>{customProductType ? <input className={inputCls} value={form.productType} onChange={(e) => setField('productType', e.target.value)} placeholder="Digite o tipo" /> : <div className="relative"><select className={selectCls} value={form.productType} onChange={(e) => { if (e.target.value === '__other__') { setCustomProductType(true); setField('productType', ''); return; } setField('productType', e.target.value); }}><option value="">Selecione</option><option value="normal">normal</option><option value="composto">composto</option><option value="kit">kit</option><option value="__other__">Outro</option></select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div>}</label>
                 <label className="space-y-2"><span className={labelCls}>Unidade de medida</span>{customUnitType ? <input className={inputCls} value={form.unitType} onChange={(e) => setField('unitType', e.target.value)} placeholder="Digite a unidade" /> : <div className="relative"><select className={selectCls} value={form.unitType} onChange={(e) => { if (e.target.value === '__other__') { setCustomUnitType(true); setField('unitType', ''); return; } setField('unitType', e.target.value); }}><option value="">Selecione</option><option value="UN">UN</option><option value="ML">ML</option><option value="MG">MG</option><option value="CX">CX</option><option value="FR">FR</option><option value="__other__">Outro</option></select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div>}</label>
-                <label className="space-y-2"><span className={labelCls}>Fornecedor *</span>{customSupplier ? <input className={inputCls} value={form.supplierId} onChange={(e) => setField('supplierId', e.target.value)} placeholder="Digite o fornecedor" /> : <div className="relative"><select className={selectCls} value={form.supplierId} onChange={(e) => { if (e.target.value === '__other__') { setCustomSupplier(true); setField('supplierId', ''); return; } setField('supplierId', e.target.value); }}><option value="">Selecione</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}<option value="__other__">Outro</option></select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div>}</label>
+                <label className="space-y-2"><span className={labelCls}>Fornecedor *</span><div className="relative"><select className={selectCls} value={form.supplierId} onChange={(e) => setField('supplierId', e.target.value)}><option value="">Selecione</option>{supplierOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div></label>
                 <label className="space-y-2"><span className={labelCls}>Grupo *</span><div className="flex items-center gap-2"><div className="relative flex-1"><select className={selectCls} value={form.groupId} onChange={(e) => setField('groupId', e.target.value)} disabled={groupOptions.length === 0}>{groupOptions.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div><button type="button" onClick={() => setOpenGroupModal(true)} className="shrink-0 rounded-lg border border-primary/45 bg-primary/15 px-3 py-3 text-xs font-semibold uppercase tracking-[0.06em] text-[#8fc8f8] transition hover:bg-primary/25">Novo grupo</button></div></label>
               </div>
             </div>
@@ -303,7 +389,7 @@ const ProductsPage = () => {
           ) : null}
           <div className="space-y-2"><span className={labelCls}>Nome do grupo *</span><input className={inputCls} value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="Ex.: Vitaminas" /></div>
           <div className="space-y-2"><span className={labelCls}>Descrição</span><textarea className={`${inputCls} min-h-[96px] resize-y`} value={groupDescription} onChange={(e) => setGroupDescription(e.target.value)} placeholder="Descrição opcional do grupo" /></div>
-          <div className="flex justify-end gap-3"><button type="button" onClick={() => { if (!groupSaving) { setOpenGroupModal(false); setGroupName(''); setGroupDescription(''); setGroupError(null); } }} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={groupSaving} className="min-w-[140px] rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{groupSaving ? 'Criando grupo...' : 'Criar grupo'}</button></div>
+          <div className="flex justify-end gap-3"><button type="button" onClick={() => { if (!groupSaving) { setOpenGroupModal(false); setGroupName(''); setGroupDescription(''); setGroupError(null); } }} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={groupSaving} className="min-w-[140px] rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{groupSaving ? 'Criando...' : 'Criar grupo'}</button></div>
         </form>
       </ModalShell>
     </div>
