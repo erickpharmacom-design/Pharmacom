@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { navItems } from '@/constants/nav';
-import { LogOut, MoreVertical } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import clsx from 'clsx';
 import pharmacomSportsLogo from '@/assets/brand/pharmacom-sports-logo.svg';
 import { useAuth } from '@/hooks/useAuth';
@@ -17,7 +17,7 @@ const AppSidebar = () => {
 
   const userLabel =
     (tokens.userName && tokens.userName.trim()) ||
-    (tokens.user ? `Usuario ${tokens.user}` : 'Usuario');
+    (tokens.user ? `Usuário ${tokens.user}` : 'Usuário');
   const userEmail = (tokens.userEmail && tokens.userEmail.trim()) || 'usuario@pharmacom.com.br';
   const userInitial = userLabel.charAt(0).toUpperCase();
 
@@ -120,7 +120,7 @@ const AppSidebar = () => {
               aria-expanded={accountMenuOpen}
               aria-haspopup="menu"
             >
-              <MoreVertical className="h-4 w-4" />
+              <LogOut className="h-4 w-4" />
             </button>
           </div>
 

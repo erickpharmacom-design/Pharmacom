@@ -146,3 +146,38 @@ body {
 .overlay-panel-scroll {
   @apply min-h-0 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6;
 }
+
+.overlay-panel input,
+.overlay-panel select,
+.overlay-panel textarea {
+  color-scheme: dark;
+}
+
+.overlay-panel input:-webkit-autofill,
+.overlay-panel input:-webkit-autofill:hover,
+.overlay-panel input:-webkit-autofill:focus,
+.overlay-panel textarea:-webkit-autofill,
+.overlay-panel select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px rgba(255, 255, 255, 0.04) inset;
+  -webkit-text-fill-color: #eef3f9;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+.themed-select {
+  color-scheme: dark;
+}
+
+.themed-select option {
+  background-color: #0f1824;
+  color: #eaf2fd;
+}
+
+.themed-select option:checked {
+  background: linear-gradient(#3fa9f5, #3fa9f5);
+  color: #081320;
+}
+
+.themed-select option:hover {
+  background-color: #1f5e8a;
+  color: #ffffff;
+}

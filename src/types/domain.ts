@@ -18,6 +18,7 @@ export interface Product {
   price: number;
   margin: number;
   stock: number;
+  minimumStock?: number;
   status: 'ativo' | 'inativo';
 }
 
