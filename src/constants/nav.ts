@@ -16,7 +16,7 @@ export type NavItem = {
 };
 
 export const navItems: NavItem[] = [
-  { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+  { label: 'Início', path: '/dashboard', icon: LayoutDashboard },
   { label: 'Estoque', path: '/inventory', icon: Warehouse },
   { label: 'Produtos', path: '/products', icon: Box },
   { label: 'Pedidos de Compra', path: '/orders/purchases', icon: Truck },

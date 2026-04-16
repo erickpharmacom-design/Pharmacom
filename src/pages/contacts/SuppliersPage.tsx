@@ -920,7 +920,7 @@ const SuppliersPage = () => {
             disabled={deletingSupplier}
             className="px-4 py-2 rounded-lg bg-rose-500/90 text-white font-semibold hover:bg-rose-500 transition-colors"
           >
-            {deletingSupplier ? 'Excluindo...' : 'Excluir cliente'}
+            {deletingSupplier ? 'Excluindo...' : 'Excluir fornecedor'}
           </button>
         </div>
       </ModalShell>

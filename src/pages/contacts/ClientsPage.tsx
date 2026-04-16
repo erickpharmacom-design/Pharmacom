@@ -357,6 +357,16 @@ const ensureSellerOption = (
   ];
 };
 
+const parseSellerId = (sellerId: string) => {
+  const parsed = Number(sellerId);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const pickDefaultSeller = (sellerList: Seller[]) => {
+  if (!sellerList.length) return null;
+  return sellerList.find((seller) => parseSellerId(seller.id) != null) || sellerList[0];
+};
+
 type AddressSection = 'main' | 'delivery';
 
 interface CepLookupState {
@@ -572,13 +582,14 @@ const ClientsPage = () => {
   const visibleClients = useMemo(() => filteredClients, [filteredClients]);
 
   const openCreateModal = () => {
+    const defaultSeller = pickDefaultSeller(sellerList);
     setEditingClientId(null);
     setFormError(null);
     setCepLookup(emptyCepLookupState);
     setFormState({
       ...emptyFormState,
-      sellerId: sellerList[0]?.id || '',
-      sellerName: sellerList[0]?.name || ''
+      sellerId: defaultSeller?.id || '',
+      sellerName: defaultSeller?.name || ''
     });
     setIsEditorOpen(true);
   };
@@ -887,8 +898,8 @@ const ClientsPage = () => {
       return;
     }
 
-    const parsedSellerId = Number(normalized.sellerId);
-    if (!Number.isFinite(parsedSellerId)) {
+    const parsedSellerId = parseSellerId(normalized.sellerId);
+    if (parsedSellerId == null) {
       setFormError('Vendedor inválido para criação do cliente.');
       return;
     }

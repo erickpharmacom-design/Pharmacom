@@ -15,9 +15,11 @@ export interface Product {
   code: string;
   groupId: string;
   supplierId: string;
+  costPrice?: number;
   price: number;
   margin: number;
   stock: number;
+  minimumStock?: number;
   status: 'ativo' | 'inativo';
 }
 

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pencil } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import StatCard from '@/components/ui/StatCard';
@@ -7,18 +8,23 @@ import Timeline from '@/components/ui/Timeline';
 import StatusBadge from '@/components/ui/StatusBadge';
 import ModalShell from '@/components/ui/ModalShell';
 import SideDrawer from '@/components/ui/SideDrawer';
-import { stockBalances, stockMovements } from '@/mocks/inventory';
-import { products } from '@/mocks/products';
-import { StockBalance, StockMovement } from '@/types/domain';
-import { formatCurrency, formatShortDate } from '@/utils/format';
-import { Pencil } from 'lucide-react';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
+import SearchInput from '@/components/ui/SearchInput';
+import { Product, StockBalance, StockMovement } from '@/types/domain';
+import { formatCurrency, formatShortDate } from '@/utils/format';
+import {
+  createStockMovement,
+  getStockMovements
+} from '@/services/inventory.service';
+import { getProductsCatalog } from '@/services/products.service';
 
 const movementReasonLabels: Record<StockMovement['type'], string> = {
   entrada: 'Entrada de estoque',
   saida: 'Saída de estoque',
   ajuste: 'Ajuste de estoque'
 };
+const getProductCost = (product: Product) =>
+  Number.isFinite(product.costPrice) ? Number(product.costPrice) : product.price * (1 - product.margin);
 
 type PendingAdjustment = {
   movementType: StockMovement['type'];
@@ -31,25 +37,115 @@ type AdjustmentAction = 'add' | 'remove';
 
 const InventoryPage = () => {
   const [pageLoading, setPageLoading] = useState(true);
-  const [balances, setBalances] = useState<StockBalance[]>(stockBalances);
-  const [movements, setMovements] = useState<StockMovement[]>(stockMovements);
+  const [refreshingData, setRefreshingData] = useState(false);
+  const [inventoryError, setInventoryError] = useState<string | null>(null);
+  const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
+  const [movements, setMovements] = useState<StockMovement[]>([]);
   const [selectedBalance, setSelectedBalance] = useState<StockBalance | null>(null);
   const [adjustmentQuantity, setAdjustmentQuantity] = useState('1');
   const [adjustmentReason, setAdjustmentReason] = useState<StockMovement['type']>('entrada');
   const [pendingAdjustment, setPendingAdjustment] = useState<PendingAdjustment | null>(null);
+  const [applyingAdjustment, setApplyingAdjustment] = useState(false);
+  const [balanceSearch, setBalanceSearch] = useState('');
+  const loadingRef = useRef(false);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setPageLoading(false), 220);
-    return () => window.clearTimeout(timer);
+  const loadInventoryData = useCallback(async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    setRefreshingData(true);
+    setInventoryError(null);
+    try {
+      const [productsResponse, movementsResponse] = await Promise.all([
+        getProductsCatalog(),
+        getStockMovements()
+      ]);
+      setCatalogProducts(productsResponse);
+      setMovements(movementsResponse);
+    } catch (error) {
+      setInventoryError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível carregar os dados de estoque.'
+      );
+    } finally {
+      loadingRef.current = false;
+      setRefreshingData(false);
+      setPageLoading(false);
+    }
   }, []);
 
-  const productMap = Object.fromEntries(products.map((p) => [p.id, p]));
+  useEffect(() => {
+    void loadInventoryData();
+  }, [loadInventoryData]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      void loadInventoryData();
+    }, 10000);
+
+    const onFocus = () => {
+      void loadInventoryData();
+    };
+
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [loadInventoryData]);
+
+  const balances = useMemo<StockBalance[]>(() => {
+    const movementTotals = new Map<string, number>();
+
+    for (const movement of movements) {
+      const current = movementTotals.get(movement.productId) ?? 0;
+      const absoluteQuantity = Math.abs(movement.quantity);
+
+      if (movement.type === 'entrada') {
+        movementTotals.set(movement.productId, current + absoluteQuantity);
+        continue;
+      }
+      if (movement.type === 'saida') {
+        movementTotals.set(movement.productId, current - absoluteQuantity);
+        continue;
+      }
+      movementTotals.set(movement.productId, current + movement.quantity);
+    }
+
+    return catalogProducts.map((product) => {
+      const movementQuantity = movementTotals.get(product.id);
+      const stockFromProducts = Number.isFinite(product.stock) ? product.stock : 0;
+      const quantity =
+        movementQuantity != null ? Math.max(0, movementQuantity) : Math.max(0, stockFromProducts);
+
+      return {
+        productId: product.id,
+        quantity,
+        minThreshold: product.minimumStock ?? 0,
+        warehouse: 'Principal'
+      };
+    });
+  }, [catalogProducts, movements]);
+
+  const productMap = Object.fromEntries(catalogProducts.map((product) => [product.id, product]));
+  const filteredBalances = useMemo(() => {
+    const query = balanceSearch.trim().toLowerCase();
+    if (!query) return balances;
+
+    return balances.filter((balance) => {
+      const product = productMap[balance.productId];
+      const name = (product?.name || '').toLowerCase();
+      const code = (product?.code || '').toLowerCase();
+      const id = String(balance.productId).toLowerCase();
+      return name.includes(query) || code.includes(query) || id.includes(query);
+    });
+  }, [balanceSearch, balances, productMap]);
+
   const critical = balances.filter((stock) => stock.quantity < stock.minThreshold);
   const estimatedValue = balances.reduce((acc, balance) => {
     const product = productMap[balance.productId];
     if (!product) return acc;
-
-    return acc + balance.quantity * product.price * (1 - product.margin);
+    return acc + balance.quantity * getProductCost(product);
   }, 0);
 
   const openStockEditor = (balance: StockBalance) => {
@@ -101,35 +197,44 @@ const InventoryPage = () => {
     });
   };
 
-  const applyStockAdjustment = () => {
-    if (!selectedBalance || !pendingAdjustment) return;
+  const applyStockAdjustment = async () => {
+    if (!selectedBalance || !pendingAdjustment || applyingAdjustment) return;
+    const productId = Number(selectedBalance.productId);
+    if (!Number.isInteger(productId)) {
+      setInventoryError('Produto inválido para movimentação.');
+      return;
+    }
 
-    const updatedBalance = { ...selectedBalance, quantity: pendingAdjustment.nextQuantity };
-
-    setBalances((current) =>
-      current.map((balance) =>
-        balance.productId === selectedBalance.productId && balance.warehouse === selectedBalance.warehouse
-          ? updatedBalance
-          : balance
-      )
-    );
-    setSelectedBalance(updatedBalance);
+    const movementTypeId =
+      pendingAdjustment.movementType === 'entrada'
+        ? 1
+        : pendingAdjustment.movementType === 'saida'
+          ? 2
+          : 3;
 
     const product = productMap[selectedBalance.productId];
-    setMovements((current) => [
-      {
-        id: `mov-${Date.now()}`,
-        productId: selectedBalance.productId,
-        type: pendingAdjustment.movementType,
+
+    try {
+      setApplyingAdjustment(true);
+      await createStockMovement({
+        productId,
+        movementTypeId,
         quantity: pendingAdjustment.movementQuantity,
         unitCost: product ? product.price * (1 - product.margin) : 0,
-        createdAt: new Date().toISOString(),
-        note: pendingAdjustment.reasonLabel
-      },
-      ...current
-    ]);
-
-    closeStockEditor();
+        notes: pendingAdjustment.reasonLabel,
+        movedAt: new Date().toISOString()
+      });
+      await loadInventoryData();
+      closeStockEditor();
+    } catch (error) {
+      setInventoryError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível criar movimentação de estoque.'
+      );
+    } finally {
+      setApplyingAdjustment(false);
+    }
   };
 
   if (pageLoading) {
@@ -152,15 +257,32 @@ const InventoryPage = () => {
         title="Estoque"
         description="Controle de inventário com visão executiva"
       />
+      {inventoryError ? (
+        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+          {inventoryError}
+        </div>
+      ) : null}
+      {refreshingData ? (
+        <div className="text-xs text-text-secondary">Atualizando dados do estoque...</div>
+      ) : null}
 
       <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2">
-        <StatCard label="Valor estimado" value={formatCurrency(estimatedValue)} />
+        <StatCard label="Valor em preço de custo" value={formatCurrency(estimatedValue)} />
         <StatCard label="Itens críticos" value={critical.length} helper="Abaixo do mínimo" tone="alert" />
       </div>
 
       <SectionCard title="Saldo atual" subtitle="Visão por item">
+        <div className="mb-3">
+          <SearchInput
+            placeholder="Buscar produto por nome ou código"
+            value={balanceSearch}
+            onChange={(event) => setBalanceSearch(event.target.value)}
+          />
+        </div>
         <DataTable
-          data={balances}
+          data={filteredBalances}
+          stickyHeader
+          maxBodyHeight="min(58vh, 34rem)"
           columns={[
             {
               key: 'productId',
@@ -201,19 +323,28 @@ const InventoryPage = () => {
             }
           ]}
         />
+        {filteredBalances.length === 0 ? (
+          <p className="mt-3 text-sm text-text-secondary">
+            Nenhum produto encontrado para essa busca.
+          </p>
+        ) : null}
       </SectionCard>
 
       <SectionCard title="Movimentações" subtitle="Eventos recentes">
         <Timeline
-          items={movements.map((mov) => ({
-            title: `${mov.type === 'entrada' ? 'Entrada' : mov.type === 'saida' ? 'Saída' : 'Ajuste'} • ${mov.quantity} un`,
-            description: `${productMap[mov.productId]?.name || ''} — ${mov.note || ''}`,
-            timestamp: `${formatShortDate(mov.createdAt)} · R$ ${mov.unitCost.toFixed(2)}`,
-            tone: mov.type === 'entrada' ? 'success' : mov.type === 'saida' ? 'warning' : 'info'
+          items={movements.map((movement) => ({
+            title: `${movement.type === 'entrada' ? 'Entrada' : movement.type === 'saida' ? 'Saída' : 'Ajuste'} • ${movement.quantity} un`,
+            description: `${productMap[movement.productId]?.name || ''} — ${movement.note || ''}`,
+            timestamp: `${formatShortDate(movement.createdAt)} · R$ ${movement.unitCost.toFixed(2)}`,
+            tone:
+              movement.type === 'entrada'
+                ? 'success'
+                : movement.type === 'saida'
+                  ? 'warning'
+                  : 'info'
           }))}
         />
       </SectionCard>
-
       <SideDrawer
         open={Boolean(selectedBalance)}
         onClose={closeStockEditor}
@@ -335,16 +466,25 @@ const InventoryPage = () => {
               <button
                 type="button"
                 onClick={() => setPendingAdjustment(null)}
-                className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-semibold text-white transition hover:border-white/20"
+                disabled={applyingAdjustment}
+                className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-semibold text-white transition hover:border-white/20 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Cancelar
               </button>
               <button
                 type="button"
-                onClick={applyStockAdjustment}
-                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background transition hover:bg-primary-dark"
+                onClick={() => void applyStockAdjustment()}
+                disabled={applyingAdjustment}
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-70"
               >
-                Confirmar alteração
+                {applyingAdjustment ? (
+                  <>
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-background/35 border-t-background" />
+                    Criando movimentação...
+                  </>
+                ) : (
+                  'Confirmar alteração'
+                )}
               </button>
             </div>
           </div>
@@ -355,3 +495,4 @@ const InventoryPage = () => {
 };
 
 export default InventoryPage;
+

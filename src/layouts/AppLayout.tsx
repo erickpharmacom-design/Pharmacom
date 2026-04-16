@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom';
 import AppSidebar from '@/components/ui/AppSidebar';
+import MobileBottomNav from '@/components/ui/MobileBottomNav';
 import CommandPalette from '@/components/ui/CommandPalette';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -21,11 +22,15 @@ const AppLayout = () => {
 
   return (
     <div className="app-shell">
-      <AppSidebar />
-      <div className="flex-1 flex flex-col min-h-screen">
-        <main className="flex-1 px-8 py-6 space-y-8 bg-background scroll-area">
+      <div className="hidden lg:block">
+        <AppSidebar />
+      </div>
+
+      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
+        <main className="scroll-area flex-1 space-y-6 bg-background px-4 pb-[calc(6.8rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:py-6 lg:space-y-8 lg:px-8 lg:py-6">
           <Outlet />
         </main>
+        <MobileBottomNav />
       </div>
       <CommandPalette />
     </div>
@@ -33,3 +38,5 @@ const AppLayout = () => {
 };
 
 export default AppLayout;
+
+
