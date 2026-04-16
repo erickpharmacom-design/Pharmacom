@@ -874,7 +874,7 @@ const ClientsPage = () => {
       normalized.email &&
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized.email)
     ) {
-      setFormError('Email inválido.');
+      setFormError('E-mail inválido.');
       return;
     }
 
@@ -1236,7 +1236,7 @@ const ClientsPage = () => {
                 </div>
 
                 <div className="space-y-2 lg:col-span-2">
-                  <label className={modalLabelClassName}>Email</label>
+                  <label className={modalLabelClassName}>E-mail</label>
                   <input
                     type="email"
                     value={formState.email}
