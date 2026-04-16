@@ -16,17 +16,17 @@ const dotTone: Record<NonNullable<TimelineItem['tone']>, string> = {
 };
 
 const Timeline = ({ items }: { items: TimelineItem[] }) => (
-  <ol className="relative border-l border-white/10 pl-4 space-y-5">
+  <ol className="relative space-y-5 border-l border-white/10 pl-4">
     {items.map((item, idx) => (
       <li key={idx} className="ml-2">
         <span
           className={clsx('absolute -left-[9px] mt-1 h-3 w-3 rounded-full', dotTone[item.tone || 'default'])}
         />
-        <div className="flex items-center justify-between">
-          <p className="font-medium text-sm">{item.title}</p>
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <p className="text-sm font-medium">{item.title}</p>
           <span className="text-xs text-text-secondary">{item.timestamp}</span>
         </div>
-        {item.description && <p className="text-sm text-text-secondary mt-1">{item.description}</p>}
+        {item.description && <p className="mt-1 text-sm text-text-secondary">{item.description}</p>}
       </li>
     ))}
   </ol>

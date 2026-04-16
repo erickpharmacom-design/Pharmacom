@@ -4,13 +4,14 @@
 
 :root {
   color-scheme: dark;
-  --color-primary: #3FA9F5;
-  --color-primary-dark: #1F5E8A;
-  --color-background: #0D1117;
-  --color-surface: #1A1A1A;
-  --color-text-primary: #FFFFFF;
-  --color-text-secondary: #CFCFCF;
-  --color-accent-metal: #BFC3C7;
+  --color-primary: #3fa9f5;
+  --color-primary-dark: #1f5e8a;
+  --color-background: #070d16;
+  --color-surface: #0d1624;
+  --color-surface-elevated: #111f32;
+  --color-text-primary: #f3f8ff;
+  --color-text-secondary: #aebed2;
+  --color-accent-metal: #bfc3c7;
   --overlay-spacing: clamp(1rem, 2vw, 1.5rem);
 }
 
@@ -20,9 +21,13 @@ html, body, #root {
 
 body {
   margin: 0;
+  background:
+    radial-gradient(1200px 720px at -10% -20%, rgba(63, 169, 245, 0.12), transparent 60%),
+    radial-gradient(900px 640px at 110% -10%, rgba(31, 94, 138, 0.18), transparent 58%),
+    linear-gradient(180deg, #060b14 0%, #070d16 38%, #060b13 100%);
   background-color: var(--color-background);
   color: var(--color-text-primary);
-  font-family: 'Inter', 'Manrope', system-ui, -apple-system, sans-serif;
+  font-family: 'Manrope', 'Inter', system-ui, -apple-system, sans-serif;
   @apply antialiased;
 }
 
@@ -60,6 +65,9 @@ body {
 
 .app-shell {
   @apply bg-background text-text-primary min-h-screen flex;
+  background:
+    linear-gradient(90deg, rgba(63, 169, 245, 0.03) 0%, rgba(63, 169, 245, 0) 24%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0));
 }
 
 .scroll-area {
@@ -81,9 +89,14 @@ body {
 }
 
 .card-surface {
-  background: radial-gradient(circle at 20% 20%, rgba(63,169,245,0.08), rgba(12,20,28,0.4)),
-              linear-gradient(145deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02));
-  @apply border border-white/5 rounded-2xl shadow-card;
+  background:
+    radial-gradient(circle at 14% 18%, rgba(63, 169, 245, 0.16), rgba(12, 20, 28, 0.2) 38%, transparent 80%),
+    linear-gradient(155deg, rgba(17, 31, 50, 0.86), rgba(11, 20, 34, 0.82));
+  @apply border rounded-2xl shadow-card;
+  border-color: rgba(111, 147, 183, 0.2);
+  box-shadow:
+    0 14px 40px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .glow-ring {
@@ -104,11 +117,15 @@ body {
 }
 
 .table-grid th {
-  @apply uppercase tracking-wide text-xs text-text-secondary/80 font-medium border-b border-white/5;
+  @apply uppercase tracking-[0.09em] text-[11px] text-text-secondary/85 font-semibold border-b border-white/5;
 }
 
 .table-grid tr:hover td {
-  background: rgba(255,255,255,0.02);
+  background: rgba(85, 194, 255, 0.05);
+}
+
+.table-grid tbody tr:nth-child(even) td {
+  background: rgba(255, 255, 255, 0.015);
 }
 
 .status-dot {
@@ -141,6 +158,61 @@ body {
 .overlay-panel {
   @apply flex w-full min-h-0 flex-col overflow-hidden rounded-2xl shadow-[0_28px_70px_rgba(0,0,0,0.55)];
   max-height: calc(100dvh - (var(--overlay-spacing) * 2));
+}
+
+.overlay-panel-desktop-form {
+  width: min(96vw, 84rem);
+}
+
+@media (min-width: 1024px) {
+  .overlay-panel-desktop-form {
+    width: min(94vw, 84rem);
+    min-width: min(72rem, calc(100vw - (var(--overlay-spacing) * 2)));
+  }
+}
+
+@media (max-width: 640px) {
+  .overlay-backdrop {
+    padding: 0;
+  }
+
+  .overlay-panel {
+    max-height: 100dvh;
+    height: 100dvh;
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 1023px) {
+  html,
+  body,
+  #root {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  #root::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+    background: transparent;
+  }
+
+  .app-shell,
+  .app-shell * {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .app-shell::-webkit-scrollbar,
+  .app-shell *::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+    background: transparent;
+  }
 }
 
 .overlay-panel-scroll {
@@ -181,3 +253,5 @@ body {
   background-color: #1f5e8a;
   color: #ffffff;
 }
+
+

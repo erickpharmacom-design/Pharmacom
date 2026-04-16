@@ -185,7 +185,7 @@ const ProductsPage = () => {
   }, [open, form.supplierId, supplierOptions]);
 
   const stockValue = useMemo(
-    () => list.reduce((acc, product) => acc + product.stock * product.price, 0),
+    () => list.reduce((acc, product) => acc + (Number.isFinite(product.price) ? product.price : 0), 0),
     [list]
   );
   const filtered = useMemo(() => list.filter((p) => {
@@ -296,11 +296,11 @@ const ProductsPage = () => {
       {refreshingProducts && !loading ? (
         <div className="text-xs text-text-secondary">Atualizando produtos...</div>
       ) : null}
-      <div className="grid grid-cols-1 gap-4"><StatCard label="Valor total em produtos" value={formatCurrency(stockValue)} helper="Preço de venda" /></div>
+      <div className="grid grid-cols-1 gap-4"><StatCard label="Valor total em produtos" value={formatCurrency(stockValue)} helper="Soma dos preços de venda" /></div>
 
       <SectionCard padded={false}>
         <div className="border-b border-white/5 p-4"><FilterBar searchPlaceholder="Buscar por nome, código ou fornecedor" searchValue={search} onSearchChange={setSearch} /></div>
-        <div className="p-4"><DataTable data={filtered} columns={[
+        <div className="p-4"><DataTable data={filtered} stickyHeader maxBodyHeight="min(58vh, 34rem)" columns={[
           { key: 'name', header: 'Produto' },
           { key: 'code', header: 'Código' },
           { key: 'groupId', header: 'Grupo', render: (row) => groupMap[row.groupId] ?? row.groupId },

@@ -8,6 +8,7 @@ interface ModalShellProps {
   onClose: () => void;
   children: ReactNode;
   panelClassName?: string;
+  size?: 'default' | 'desktop-form';
 }
 
 const ModalShell = ({
@@ -15,7 +16,8 @@ const ModalShell = ({
   title,
   onClose,
   children,
-  panelClassName
+  panelClassName,
+  size = 'default'
 }: ModalShellProps) => {
   useEffect(() => {
     if (!open) return;
@@ -36,6 +38,8 @@ const ModalShell = ({
 
   if (!open || typeof document === 'undefined') return null;
 
+  const sizeClassName = size === 'desktop-form' ? 'overlay-panel-desktop-form' : 'max-w-xl';
+
   return createPortal(
     <div
       className="overlay-backdrop z-[9999]"
@@ -43,9 +47,9 @@ const ModalShell = ({
         if (event.target === event.currentTarget) onClose();
       }}
       role="presentation"
-    >
-      <div
-        className={`overlay-panel max-w-xl border border-[#223347] bg-[rgba(17,27,42,0.96)] ${panelClassName || ''}`}
+      >
+        <div
+        className={`overlay-panel ${sizeClassName} border border-[#223347] bg-[rgba(17,27,42,0.96)] ${panelClassName || ''}`}
         role="dialog"
         aria-modal="true"
       >

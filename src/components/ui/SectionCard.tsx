@@ -14,12 +14,12 @@ const SectionCard = ({ title, subtitle, action, children, padded = true }: Secti
     <section className="card-surface">
       <div className={clsx('flex flex-col gap-3', padded ? 'p-4 md:p-6' : '')}>
         {(title || subtitle || action) && (
-          <div className="flex items-start justify-between gap-4 pb-1">
-            <div>
-              {title && <h2 className="text-lg font-semibold">{title}</h2>}
-              {subtitle && <p className="text-sm text-text-secondary mt-1">{subtitle}</p>}
+          <div className="flex flex-col gap-3 border-b border-white/5 pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <div className="min-w-0">
+              {title && <h2 className="text-lg font-semibold tracking-tight text-white">{title}</h2>}
+              {subtitle && <p className="mt-1 text-sm text-text-secondary">{subtitle}</p>}
             </div>
-            {action}
+            {action ? <div className="w-full sm:w-auto">{action}</div> : null}
           </div>
         )}
         {children}

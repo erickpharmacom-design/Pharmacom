@@ -18,11 +18,11 @@ const CREATE_PRODUCT_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/catalog/create-product`
   : DEFAULT_CREATE_PRODUCT_ENDPOINT;
 
-const DEFAULT_GET_PRODUCTS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/get-products';
-const GET_PRODUCTS_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/catalog/get-products`
-  : DEFAULT_GET_PRODUCTS_ENDPOINT;
+const DEFAULT_LIST_PRODUCTS_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/list_products';
+const LIST_PRODUCTS_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/catalog/list_products`
+  : DEFAULT_LIST_PRODUCTS_ENDPOINT;
 
 const DEFAULT_GET_PRODUCT_GROUPS_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/get_product_groups';
@@ -75,6 +75,35 @@ const getAccessToken = () => {
 };
 
 const parseNumberSafe = (value: unknown, fallback = 0) => {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : fallback;
+  }
+
+  if (typeof value === 'string') {
+    const normalized = value.trim();
+    if (!normalized) return fallback;
+
+    const raw = normalized.replace(/[^\d,.-]/g, '');
+    if (!raw) return fallback;
+
+    const hasComma = raw.includes(',');
+    const hasDot = raw.includes('.');
+
+    let candidate = raw;
+    if (hasComma && hasDot) {
+      candidate = raw.replace(/\./g, '').replace(',', '.');
+    } else if (hasComma) {
+      candidate = raw.replace(',', '.');
+    }
+
+    const parsed = Number(candidate);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+
+  if (typeof value === 'boolean' || value == null) {
+    return fallback;
+  }
+
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 };
@@ -100,7 +129,7 @@ const requestWithProductsMiddleware = async ({
   body: BodyInit;
 }) => {
   if (!backendClientId) {
-    throw new Error('Configuração ausente: defina VITE_BACKEND_CLIENT_ID no .env');
+    throw new Error('Configuracao do servico indisponivel. Tente novamente em instantes.');
   }
 
   const accessToken = getAccessToken();
@@ -165,10 +194,23 @@ const extractProducts = (data: unknown): Product[] | null => {
     const id = String(record.id ?? code);
     const groupId = String(record.group_id ?? record.groupId ?? '');
     const supplierId = String(record.supplier_id ?? record.supplierId ?? '');
-    const salePrice = parseNumberSafe(record.sale_price ?? record.price, 0);
-    const costPrice = parseNumberSafe(record.cost_price, 0);
+    const salePrice = parseNumberSafe(
+      record.sale_price ?? record.price ?? record.salePrice ?? record.p_sale_price,
+      0
+    );
+    const costPrice = parseNumberSafe(
+      record.cost_price ?? record.costPrice ?? record.p_cost_price,
+      0
+    );
     const stock = parseNumberSafe(
-      record.stock ?? record.quantity ?? record.current_stock ?? record.minimum_stock,
+      record.stock ??
+        record.quantity ??
+        record.current_stock ??
+        record.total_stock ??
+        record.available_stock ??
+        record.balance ??
+        record.qty ??
+        record.minimum_stock,
       0
     );
     const minimumStock = parseNumberSafe(record.minimum_stock, 0);
@@ -259,18 +301,45 @@ const parseCreatedProductGroupId = (data: unknown): number | null => {
 };
 
 export const getProductsCatalog = async (): Promise<Product[]> => {
-  const response = await requestWithProductsMiddleware({
-    endpoint: GET_PRODUCTS_ENDPOINT,
-    body: ''
-  });
-  const data = (await response.json().catch(() => null)) as unknown;
-  const items = extractProducts(data);
+  const PAGE_SIZE = 1000;
+  const MAX_BATCHES = 50;
 
-  if (!response.ok || !items) {
-    throw new Error(getErrorMessage(data) || 'Falha ao listar produtos.');
+  const requestBatch = async (offset: number) => {
+    const response = await requestWithProductsMiddleware({
+      endpoint: LIST_PRODUCTS_ENDPOINT,
+      body: JSON.stringify({
+        p_search: '',
+        p_group_id: null,
+        p_supplier_id: null,
+        p_is_active: null,
+        p_limit: PAGE_SIZE,
+        p_offset: offset
+      })
+    });
+    const data = (await response.json().catch(() => null)) as unknown;
+    const items = extractProducts(data);
+    return { response, data, items };
+  };
+
+  const allProducts = new Map<string, Product>();
+
+  for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
+    const nextBatch = await requestBatch(batch * PAGE_SIZE);
+    if (!nextBatch.response.ok || !nextBatch.items) {
+      throw new Error(getErrorMessage(nextBatch.data) || 'Falha ao listar produtos.');
+    }
+    if (nextBatch.items.length === 0) break;
+
+    let hasNew = false;
+    nextBatch.items.forEach((item) => {
+      if (!allProducts.has(item.id)) hasNew = true;
+      allProducts.set(item.id, item);
+    });
+
+    if (!hasNew || nextBatch.items.length < PAGE_SIZE) break;
   }
 
-  return items;
+  return Array.from(allProducts.values());
 };
 
 export const getProductGroupsCatalog = async ({
@@ -356,3 +425,4 @@ export const createProduct = async (input: CreateProductInput): Promise<void> =>
     throw new Error(getErrorMessage(data) || 'Falha ao criar produto no catálogo.');
   }
 };
+

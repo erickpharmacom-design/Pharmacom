@@ -9,6 +9,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import ModalShell from '@/components/ui/ModalShell';
 import SideDrawer from '@/components/ui/SideDrawer';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
+import SearchInput from '@/components/ui/SearchInput';
 import { Product, StockBalance, StockMovement } from '@/types/domain';
 import { formatCurrency, formatShortDate } from '@/utils/format';
 import {
@@ -45,6 +46,7 @@ const InventoryPage = () => {
   const [adjustmentReason, setAdjustmentReason] = useState<StockMovement['type']>('entrada');
   const [pendingAdjustment, setPendingAdjustment] = useState<PendingAdjustment | null>(null);
   const [applyingAdjustment, setApplyingAdjustment] = useState(false);
+  const [balanceSearch, setBalanceSearch] = useState('');
   const loadingRef = useRef(false);
 
   const loadInventoryData = useCallback(async () => {
@@ -126,6 +128,19 @@ const InventoryPage = () => {
   }, [catalogProducts, movements]);
 
   const productMap = Object.fromEntries(catalogProducts.map((product) => [product.id, product]));
+  const filteredBalances = useMemo(() => {
+    const query = balanceSearch.trim().toLowerCase();
+    if (!query) return balances;
+
+    return balances.filter((balance) => {
+      const product = productMap[balance.productId];
+      const name = (product?.name || '').toLowerCase();
+      const code = (product?.code || '').toLowerCase();
+      const id = String(balance.productId).toLowerCase();
+      return name.includes(query) || code.includes(query) || id.includes(query);
+    });
+  }, [balanceSearch, balances, productMap]);
+
   const critical = balances.filter((stock) => stock.quantity < stock.minThreshold);
   const estimatedValue = balances.reduce((acc, balance) => {
     const product = productMap[balance.productId];
@@ -257,8 +272,17 @@ const InventoryPage = () => {
       </div>
 
       <SectionCard title="Saldo atual" subtitle="Visão por item">
+        <div className="mb-3">
+          <SearchInput
+            placeholder="Buscar produto por nome ou código"
+            value={balanceSearch}
+            onChange={(event) => setBalanceSearch(event.target.value)}
+          />
+        </div>
         <DataTable
-          data={balances}
+          data={filteredBalances}
+          stickyHeader
+          maxBodyHeight="min(58vh, 34rem)"
           columns={[
             {
               key: 'productId',
@@ -299,6 +323,11 @@ const InventoryPage = () => {
             }
           ]}
         />
+        {filteredBalances.length === 0 ? (
+          <p className="mt-3 text-sm text-text-secondary">
+            Nenhum produto encontrado para essa busca.
+          </p>
+        ) : null}
       </SectionCard>
 
       <SectionCard title="Movimentações" subtitle="Eventos recentes">
@@ -316,7 +345,6 @@ const InventoryPage = () => {
           }))}
         />
       </SectionCard>
-
       <SideDrawer
         open={Boolean(selectedBalance)}
         onClose={closeStockEditor}
@@ -467,3 +495,4 @@ const InventoryPage = () => {
 };
 
 export default InventoryPage;
+

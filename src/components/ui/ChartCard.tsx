@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import SectionCard from './SectionCard';
 import { formatCurrency } from '@/utils/format';
 
@@ -152,8 +152,8 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
 
   return (
     <SectionCard title={title} subtitle={subtitle}>
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+      <div className="space-y-4 sm:space-y-5">
+        <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
           <div className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
             <p className="text-text-secondary">Total no ano</p>
             <p className="mt-1 text-base font-semibold text-text-primary">
@@ -176,8 +176,8 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-[#0B1220] to-[#080E18] px-4 pb-4 pt-6">
-          <div className="relative flex h-64 gap-4">
+        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-[#0B1220] to-[#080E18] px-3 pb-3 pt-4 sm:px-4 sm:pb-4 sm:pt-6">
+          <div className="relative flex h-52 gap-3 sm:h-64 sm:gap-4">
             <div className="flex h-full w-14 flex-col justify-between pb-8 text-left text-[10px] text-text-secondary/80">
               {axisValues.map((tickValue, idx) => (
                 <span key={`${tickValue}-${idx}`} className="whitespace-nowrap">
@@ -318,7 +318,10 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
           </div>
         </div>
 
-        <p className="text-xs text-text-secondary">
+        <p className="text-xs text-text-secondary sm:hidden">
+          Toque nos pontos da linha para ver os valores do período.
+        </p>
+        <p className="hidden text-xs text-text-secondary sm:block">
           Passe o mouse sobre a linha para destacar os valores do período.
         </p>
 
@@ -347,3 +350,4 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
 };
 
 export default ChartCard;
+

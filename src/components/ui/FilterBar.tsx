@@ -10,7 +10,7 @@ interface FilterBarProps {
 }
 
 const FilterBar = ({ searchPlaceholder, searchValue, onSearchChange, actions, children }: FilterBarProps) => (
-  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+  <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-[#0d1828]/72 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
     <div className="flex min-w-0 flex-wrap items-center gap-3">
       <SearchInput
         placeholder={searchPlaceholder || 'Buscar'}
@@ -19,7 +19,7 @@ const FilterBar = ({ searchPlaceholder, searchValue, onSearchChange, actions, ch
       />
       {children}
     </div>
-    {actions && <div className="flex items-center gap-2">{actions}</div>}
+    {actions && <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:justify-start">{actions}</div>}
   </div>
 );
 

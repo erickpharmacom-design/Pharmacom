@@ -609,7 +609,7 @@ const SuppliersPage = () => {
         open={isEditorOpen}
         onClose={closeEditorModal}
         title={editingSupplierId ? 'Editar fornecedor' : 'Adicionar fornecedor'}
-        panelClassName="max-w-7xl"
+        size="desktop-form"
       >
         <form
           className="space-y-6"
@@ -920,7 +920,7 @@ const SuppliersPage = () => {
             disabled={deletingSupplier}
             className="px-4 py-2 rounded-lg bg-rose-500/90 text-white font-semibold hover:bg-rose-500 transition-colors"
           >
-            {deletingSupplier ? 'Excluindo...' : 'Excluir cliente'}
+            {deletingSupplier ? 'Excluindo...' : 'Excluir fornecedor'}
           </button>
         </div>
       </ModalShell>
@@ -929,6 +929,5 @@ const SuppliersPage = () => {
 };
 
 export default SuppliersPage;
-
 
 

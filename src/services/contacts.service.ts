@@ -1,4 +1,3 @@
-import { sellers } from '@/mocks/contacts';
 import { Client, ClientDetails, Seller, Supplier } from '@/types/domain';
 
 const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
@@ -78,6 +77,15 @@ interface SuppliersApiRecord {
   is_active?: boolean;
   created_at?: string | null;
   updated_at?: string | null;
+}
+
+interface SellersApiRecord {
+  id?: string | number;
+  seller_id?: string | number;
+  name?: string | null;
+  seller_name?: string | null;
+  full_name?: string | null;
+  is_active?: boolean | null;
 }
 
 export interface ClientListResult {
@@ -168,6 +176,7 @@ const INACTIVATE_SUPPLIER_ENDPOINTS = [
 ];
 const CEP_ENDPOINT = buildWebsiteUrl('/clients/get-address-by-cep');
 const SUPPLIERS_ENDPOINT = buildWebsiteUrl('/suppliers/get_suppliers');
+const SELLERS_ENDPOINT = buildWebsiteUrl('/sellers/get_sellers');
 const ACCESS_KEY = 'pharmacom_access_token';
 
 interface CepApiResponse {
@@ -181,6 +190,15 @@ interface CepApiResponse {
     localidade?: string | null;
     uf?: string | null;
   };
+}
+
+interface CepPayloadAddress {
+  cep?: string | null;
+  logradouro?: string | null;
+  complemento?: string | null;
+  bairro?: string | null;
+  localidade?: string | null;
+  uf?: string | null;
 }
 
 const normalizeText = (value: string | null | undefined) => value ?? '';
@@ -260,6 +278,41 @@ const getErrorMessage = (data: unknown) => {
   return typeof message === 'string' ? message : undefined;
 };
 
+const parseCepAddress = (data: unknown): CepPayloadAddress | null => {
+  if (!data || typeof data !== 'object') return null;
+  const source = data as Record<string, unknown>;
+
+  const directReturn =
+    source.return && typeof source.return === 'object'
+      ? (source.return as Record<string, unknown>)
+      : null;
+  if (directReturn) {
+    return {
+      cep: typeof directReturn.cep === 'string' ? directReturn.cep : null,
+      logradouro:
+        typeof directReturn.logradouro === 'string' ? directReturn.logradouro : null,
+      complemento:
+        typeof directReturn.complemento === 'string' ? directReturn.complemento : null,
+      bairro: typeof directReturn.bairro === 'string' ? directReturn.bairro : null,
+      localidade:
+        typeof directReturn.localidade === 'string' ? directReturn.localidade : null,
+      uf: typeof directReturn.uf === 'string' ? directReturn.uf : null
+    };
+  }
+
+  if (source.body && typeof source.body === 'object') {
+    const bodyAddress = parseCepAddress({ return: source.body });
+    if (bodyAddress) return bodyAddress;
+  }
+
+  if (Array.isArray(source.payload) && source.payload[0] && typeof source.payload[0] === 'object') {
+    const payloadAddress = parseCepAddress({ return: source.payload[0] });
+    if (payloadAddress) return payloadAddress;
+  }
+
+  return null;
+};
+
 const requestWithContactsMiddleware = async ({
   endpoint,
   body,
@@ -272,7 +325,7 @@ const requestWithContactsMiddleware = async ({
   const accessToken = getAccessToken();
 
   if (!websiteBackendHost || !backendClientId) {
-    throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
+    throw new Error('Configuração do serviço indisponível. Tente novamente em instantes.');
   }
 
   if (!accessToken) {
@@ -361,25 +414,46 @@ export const getClientDetails = async (
 };
 
 export const getAddressByCep = async (cep: string): Promise<CepAddressResult> => {
-  const response = await requestWithContactsMiddleware({
-    endpoint: CEP_ENDPOINT,
-    body: JSON.stringify({ cep })
-  });
-
-  const data = (await response.json().catch(() => null)) as CepApiResponse | null;
-
-  if (!response.ok || !data?.success || !data.return) {
-    throw new Error(data?.message || 'Falha ao buscar CEP.');
+  const normalizedCep = cep.replace(/\D/g, '').slice(0, 8);
+  if (normalizedCep.length !== 8) {
+    throw new Error('CEP inválido. Informe 8 dígitos.');
   }
 
-  return {
-    zipCode: normalizeText(data.return.cep),
-    street: normalizeText(data.return.logradouro),
-    complement: normalizeText(data.return.complemento),
-    neighborhood: normalizeText(data.return.bairro),
-    city: normalizeText(data.return.localidade),
-    state: normalizeText(data.return.uf)
-  };
+  const requestBodies = [
+    JSON.stringify({ cep: normalizedCep }),
+    JSON.stringify({ zip_code: normalizedCep }),
+    JSON.stringify({ cep: normalizedCep, zip_code: normalizedCep })
+  ];
+
+  let lastErrorMessage: string | undefined;
+  for (const body of requestBodies) {
+    const response = await requestWithContactsMiddleware({
+      endpoint: CEP_ENDPOINT,
+      body
+    });
+
+    const data = (await response.json().catch(() => null)) as CepApiResponse | null;
+    const parsedAddress = parseCepAddress(data);
+    const isSuccess = data?.success !== false;
+
+    if (response.ok && isSuccess && parsedAddress) {
+      return {
+        zipCode: normalizeText(parsedAddress.cep),
+        street: normalizeText(parsedAddress.logradouro),
+        complement: normalizeText(parsedAddress.complemento),
+        neighborhood: normalizeText(parsedAddress.bairro),
+        city: normalizeText(parsedAddress.localidade),
+        state: normalizeText(parsedAddress.uf)
+      };
+    }
+
+    lastErrorMessage = getErrorMessage(data) || lastErrorMessage;
+    if (response.status !== 400 && response.status !== 422) {
+      break;
+    }
+  }
+
+  throw new Error(lastErrorMessage || 'Falha ao buscar CEP.');
 };
 
 const stripDigits = (value: string) => value.replace(/\D/g, '');
@@ -467,10 +541,13 @@ const pickFirstAvailableEndpoint = async ({
 };
 
 export const createClient = async (input: CreateClientInput): Promise<void> => {
+  const basePayload = buildClientPayload(input);
   const response = await requestWithContactsMiddleware({
     endpoint: CREATE_CLIENT_ENDPOINT,
     body: JSON.stringify({
-      ...buildClientPayload(input),
+      ...basePayload,
+      contact_type_id: String(basePayload.contact_type_id),
+      seller_id: String(basePayload.seller_id),
       is_active: input.isActive
     })
   });
@@ -631,7 +708,86 @@ export const inactivateSupplier = async (id: string): Promise<void> => {
   }
 };
 
-export const getSellers = async (): Promise<Seller[]> => sellers;
+const toSeller = (record: SellersApiRecord): Seller | null => {
+  const id = normalizeUnknownText(record.id ?? record.seller_id).trim();
+  const name = normalizeText(record.name ?? record.seller_name ?? record.full_name).trim();
+
+  if (!id || !name) {
+    return null;
+  }
+
+  return {
+    id,
+    name
+  };
+};
+
+const extractSellersList = (data: unknown): SellersApiRecord[] | null => {
+  if (Array.isArray(data)) return data as SellersApiRecord[];
+  if (!data || typeof data !== 'object') return null;
+
+  const source = data as Record<string, unknown>;
+  const body = source.body;
+  if (Array.isArray(body)) return body as SellersApiRecord[];
+
+  const returned = source.return;
+  if (Array.isArray(returned)) return returned as SellersApiRecord[];
+  if (returned && typeof returned === 'object') {
+    const returnedValue = returned as Record<string, unknown>;
+    if (Array.isArray(returnedValue.sellers)) {
+      return returnedValue.sellers as SellersApiRecord[];
+    }
+    if (Array.isArray(returnedValue.items)) {
+      return returnedValue.items as SellersApiRecord[];
+    }
+  }
+
+  const payload = source.payload;
+  if (Array.isArray(payload)) return payload as SellersApiRecord[];
+  if (payload && typeof payload === 'object') {
+    const payloadValue = payload as Record<string, unknown>;
+    if (Array.isArray(payloadValue.sellers)) {
+      return payloadValue.sellers as SellersApiRecord[];
+    }
+    if (Array.isArray(payloadValue.items)) {
+      return payloadValue.items as SellersApiRecord[];
+    }
+  }
+
+  return null;
+};
+
+export const getSellers = async (): Promise<Seller[]> => {
+  const response = await requestWithContactsMiddleware({
+    endpoint: SELLERS_ENDPOINT,
+    body: JSON.stringify({
+      p_id: null,
+      p_name: null,
+      p_email: null,
+      p_phone: null,
+      p_is_active: null,
+      p_limit: 50,
+      p_offset: 0
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as unknown;
+  const sellersList = extractSellersList(data);
+
+  if (!response.ok || !sellersList) {
+    throw new Error(getErrorMessage(data) || 'Falha ao listar vendedores.');
+  }
+
+  const normalizedSellers = sellersList
+    .map((record) => toSeller(record))
+    .filter((seller): seller is Seller => seller != null);
+
+  if (!normalizedSellers.length) {
+    throw new Error('Nenhum vendedor disponível para seleção.');
+  }
+
+  return normalizedSellers;
+};
 
 const toSupplier = (record: SuppliersApiRecord, index: number): Supplier => {
   const companyName = normalizeText(record.company_name);
