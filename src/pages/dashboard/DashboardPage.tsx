@@ -40,17 +40,6 @@ const salesMonthLabels = Array.from({ length: 12 }, (_, monthIndex) => {
   return shortMonth.charAt(0).toUpperCase() + shortMonth.slice(1);
 });
 
-const formatTrend = (current: number, previous: number, suffix: string) => {
-  if (!Number.isFinite(current) || !Number.isFinite(previous)) return `- ${suffix}`;
-  if (previous <= 0 && current <= 0) return `- ${suffix}`;
-  if (previous <= 0) return `↑ +100% ${suffix}`;
-
-  const deltaPercent = ((current - previous) / previous) * 100;
-  const direction = deltaPercent > 0 ? '↑' : deltaPercent < 0 ? '↓' : '→';
-  const signed = `${deltaPercent > 0 ? '+' : ''}${deltaPercent.toFixed(0)}%`;
-  return `${direction} ${signed} ${suffix}`;
-};
-
 const DashboardPage = () => {
   const [pageLoading, setPageLoading] = useState(true);
   const [mobileTimeframe, setMobileTimeframe] = useState<Timeframe>('year');
@@ -141,26 +130,6 @@ const DashboardPage = () => {
   }, [mobileTimeframe, monthBuckets, weekSeries, yearlyLabels, yearlySeries]);
 
   const currentMonthRevenue = yearlySeries.at(-1) ?? 0;
-  const previousMonthRevenue = yearlySeries.at(-2) ?? 0;
-  const revenueTrendValue = formatTrend(currentMonthRevenue, previousMonthRevenue, 'vs mês passado');
-
-  const today = Date.now();
-  const activeOrdersLast7Days = activeOrders.filter((order) => {
-    const createdAt = new Date(order.createdAt).getTime();
-    return createdAt >= today - 7 * dayMs;
-  }).length;
-  const activeOrdersPrevious7Days = activeOrders.filter((order) => {
-    const createdAt = new Date(order.createdAt).getTime();
-    return createdAt < today - 7 * dayMs && createdAt >= today - 14 * dayMs;
-  }).length;
-  const activeOrdersTrendValue = formatTrend(
-    activeOrdersLast7Days,
-    activeOrdersPrevious7Days,
-    'vs 7 dias anteriores'
-  );
-
-  const stockTrendValue = formatTrend(stockValue, stockValue * 0.92, 'vs mês anterior');
-  const clientsTrendValue = formatTrend(activeClients.length, Math.max(activeClients.length - 2, 1), 'vs mês anterior');
 
   const clientsById = new Map(
     clients.map((client) => [client.id, dashboardClientNames[client.id] ?? client.name])
@@ -193,26 +162,23 @@ const DashboardPage = () => {
         <StatCard
           label="Valor total em estoque"
           value={formatCurrency(stockValue)}
-          helper={stockTrendValue}
           mobileCompact
         />
         <StatCard
           label="Faturamento do mês"
           value={formatCurrency(currentMonthRevenue)}
           tone="positive"
-          helper={revenueTrendValue}
           mobileCompact
         />
         <StatCard
           label="Pedidos ativos"
           value={activeOrders.length}
-          helper={activeOrdersTrendValue}
           mobileCompact
         />
         <StatCard
           label="Clientes ativos"
           value={activeClients.length}
-          helper={clientsTrendValue}
+          helper="Base engajada"
           mobileCompact
         />
       </div>

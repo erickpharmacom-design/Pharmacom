@@ -388,9 +388,10 @@ export const getClients = async ({
   perPage?: number;
 } = {}): Promise<ClientListResult> => {
   const records = await requestClients({ id, page, perPage });
+  const activeRecords = records.filter((record) => record.is_active !== false);
 
   return {
-    items: records.map(mapClientSummary),
+    items: activeRecords.map(mapClientSummary),
     ...getPagination(records, page)
   };
 };
@@ -758,29 +759,49 @@ const extractSellersList = (data: unknown): SellersApiRecord[] | null => {
 };
 
 export const getSellers = async (): Promise<Seller[]> => {
-  const response = await requestWithContactsMiddleware({
-    endpoint: SELLERS_ENDPOINT,
-    body: JSON.stringify({
-      p_id: null,
-      p_name: null,
-      p_email: null,
-      p_phone: null,
-      p_is_active: null,
-      p_limit: 50,
-      p_offset: 0
-    })
-  });
+  const PAGE_SIZE = 50;
+  const MAX_PAGES = 100;
+  const allSellers = new Map<string, Seller>();
 
-  const data = (await response.json().catch(() => null)) as unknown;
-  const sellersList = extractSellersList(data);
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const response = await requestWithContactsMiddleware({
+      endpoint: SELLERS_ENDPOINT,
+      body: JSON.stringify({
+        p_id: null,
+        p_name: null,
+        p_email: null,
+        p_phone: null,
+        p_is_active: null,
+        p_limit: PAGE_SIZE,
+        p_offset: page
+      })
+    });
 
-  if (!response.ok || !sellersList) {
-    throw new Error(getErrorMessage(data) || 'Falha ao listar vendedores.');
+    const data = (await response.json().catch(() => null)) as unknown;
+    const sellersList = extractSellersList(data);
+
+    if (!response.ok || !sellersList) {
+      throw new Error(getErrorMessage(data) || 'Falha ao listar vendedores.');
+    }
+
+    if (sellersList.length === 0) {
+      break;
+    }
+
+    sellersList
+      .filter((record) => record.is_active !== false)
+      .map((record) => toSeller(record))
+      .filter((seller): seller is Seller => seller != null)
+      .forEach((seller) => {
+        allSellers.set(seller.id, seller);
+      });
+
+    if (sellersList.length < PAGE_SIZE) {
+      break;
+    }
   }
 
-  const normalizedSellers = sellersList
-    .map((record) => toSeller(record))
-    .filter((seller): seller is Seller => seller != null);
+  const normalizedSellers = Array.from(allSellers.values());
 
   if (!normalizedSellers.length) {
     throw new Error('Nenhum vendedor disponível para seleção.');
@@ -872,7 +893,9 @@ export const getSuppliers = async (): Promise<Supplier[]> => {
     throw new Error(getErrorMessage(data) || 'Falha ao listar fornecedores.');
   }
 
-  return suppliers.map(toSupplier);
+  return suppliers
+    .map(toSupplier)
+    .filter((supplier) => supplier.isActive !== false);
 };
 
 export const getSuppliersMini = getSuppliers;

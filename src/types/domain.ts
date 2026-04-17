@@ -14,6 +14,7 @@ export interface Product {
   name: string;
   code: string;
   groupId: string;
+  groupName?: string;
   supplierId: string;
   costPrice?: number;
   price: number;

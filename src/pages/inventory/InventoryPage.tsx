@@ -4,7 +4,6 @@ import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import StatCard from '@/components/ui/StatCard';
 import DataTable from '@/components/ui/DataTable';
-import Timeline from '@/components/ui/Timeline';
 import StatusBadge from '@/components/ui/StatusBadge';
 import ModalShell from '@/components/ui/ModalShell';
 import SideDrawer from '@/components/ui/SideDrawer';
@@ -25,6 +24,11 @@ const movementReasonLabels: Record<StockMovement['type'], string> = {
 };
 const getProductCost = (product: Product) =>
   Number.isFinite(product.costPrice) ? Number(product.costPrice) : product.price * (1 - product.margin);
+
+const parseSafeNumber = (value: unknown, fallback = 0) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
 
 type PendingAdjustment = {
   movementType: StockMovement['type'];
@@ -98,30 +102,37 @@ const InventoryPage = () => {
     const movementTotals = new Map<string, number>();
 
     for (const movement of movements) {
-      const current = movementTotals.get(movement.productId) ?? 0;
+      const movementProductId = String(movement.productId).trim();
+      const current = movementTotals.get(movementProductId) ?? 0;
       const absoluteQuantity = Math.abs(movement.quantity);
 
       if (movement.type === 'entrada') {
-        movementTotals.set(movement.productId, current + absoluteQuantity);
+        movementTotals.set(movementProductId, current + absoluteQuantity);
         continue;
       }
       if (movement.type === 'saida') {
-        movementTotals.set(movement.productId, current - absoluteQuantity);
+        movementTotals.set(movementProductId, current - absoluteQuantity);
         continue;
       }
-      movementTotals.set(movement.productId, current + movement.quantity);
+      movementTotals.set(movementProductId, current + movement.quantity);
     }
 
     return catalogProducts.map((product) => {
-      const movementQuantity = movementTotals.get(product.id);
-      const stockFromProducts = Number.isFinite(product.stock) ? product.stock : 0;
+      const productId = String(product.id).trim();
+      const movementQuantity = movementTotals.get(productId);
+      const stockFromProducts = Math.max(0, parseSafeNumber(product.stock, 0));
+      const resolvedFromMovements = movementQuantity != null ? Math.max(0, movementQuantity) : null;
       const quantity =
-        movementQuantity != null ? Math.max(0, movementQuantity) : Math.max(0, stockFromProducts);
+        stockFromProducts > 0
+          ? stockFromProducts
+          : resolvedFromMovements != null
+            ? resolvedFromMovements
+            : 0;
 
       return {
-        productId: product.id,
+        productId,
         quantity,
-        minThreshold: product.minimumStock ?? 0,
+        minThreshold: Math.max(0, parseSafeNumber(product.minimumStock, 0)),
         warehouse: 'Principal'
       };
     });
@@ -147,7 +158,6 @@ const InventoryPage = () => {
     if (!product) return acc;
     return acc + balance.quantity * getProductCost(product);
   }, 0);
-
   const openStockEditor = (balance: StockBalance) => {
     setSelectedBalance(balance);
     setAdjustmentQuantity('1');
@@ -272,6 +282,14 @@ const InventoryPage = () => {
       </div>
 
       <SectionCard title="Saldo atual" subtitle="Visão por item">
+        <div className="mb-3 flex flex-wrap gap-2">
+          <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-text-secondary">
+            Produtos: <strong className="text-white">{filteredBalances.length}</strong>
+          </span>
+          <span className="rounded-full border border-rose-400/25 bg-rose-500/10 px-3 py-1 text-xs text-rose-200">
+            Críticos: <strong>{critical.length}</strong>
+          </span>
+        </div>
         <div className="mb-3">
           <SearchInput
             placeholder="Buscar produto por nome ou código"
@@ -310,6 +328,7 @@ const InventoryPage = () => {
               header: '',
               align: 'center',
               width: '72px',
+              stickyRight: true,
               render: (row) => (
                 <button
                   type="button"
@@ -330,21 +349,6 @@ const InventoryPage = () => {
         ) : null}
       </SectionCard>
 
-      <SectionCard title="Movimentações" subtitle="Eventos recentes">
-        <Timeline
-          items={movements.map((movement) => ({
-            title: `${movement.type === 'entrada' ? 'Entrada' : movement.type === 'saida' ? 'Saída' : 'Ajuste'} • ${movement.quantity} un`,
-            description: `${productMap[movement.productId]?.name || ''} — ${movement.note || ''}`,
-            timestamp: `${formatShortDate(movement.createdAt)} · R$ ${movement.unitCost.toFixed(2)}`,
-            tone:
-              movement.type === 'entrada'
-                ? 'success'
-                : movement.type === 'saida'
-                  ? 'warning'
-                  : 'info'
-          }))}
-        />
-      </SectionCard>
       <SideDrawer
         open={Boolean(selectedBalance)}
         onClose={closeStockEditor}

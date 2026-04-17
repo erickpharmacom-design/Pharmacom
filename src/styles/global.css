@@ -128,6 +128,31 @@ body {
   background: rgba(255, 255, 255, 0.015);
 }
 
+.table-scroll-area {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(63, 169, 245, 0.95) rgba(255, 255, 255, 0.08);
+}
+
+.table-scroll-area::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.table-scroll-area::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.table-scroll-area::-webkit-scrollbar-thumb {
+  background-color: rgba(63, 169, 245, 0.95);
+  border-radius: 999px;
+}
+
+.table-scroll-area::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 .status-dot {
   @apply inline-block w-2 h-2 rounded-full mr-2 align-middle;
 }

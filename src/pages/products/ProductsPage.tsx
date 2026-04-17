@@ -1,6 +1,6 @@
 ﻿
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Plus } from 'lucide-react';
+import { ChevronDown, Pencil, Plus } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -13,8 +13,9 @@ import {
   createProduct,
   createProductGroup,
   getProductGroupsCatalog,
-  getProductsCatalog,
-  ProductGroupOption
+  getProductsCatalogPage,
+  ProductGroupOption,
+  updateProduct
 } from '@/services/products.service';
 import { getSuppliers as getSuppliersCatalog } from '@/services/contacts.service';
 import { getStockMovements } from '@/services/inventory.service';
@@ -53,6 +54,11 @@ const normalizePercent = (v: string) => {
   const dec = c.slice(i + 1).replace(/,/g, '').slice(0, 2);
   return `${int},${dec}`;
 };
+const formatPercentInput = (value: number) =>
+  new Intl.NumberFormat('pt-BR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(Number.isFinite(value) ? value : 0);
 
 const initial = (): FormState => ({
   code: '', barcode: '', name: '', productType: '', unitType: '', isService: false,
@@ -61,11 +67,16 @@ const initial = (): FormState => ({
 });
 
 const ProductsPage = () => {
+  const PRODUCTS_PAGE_SIZE = 120;
   const [loading, setLoading] = useState(true);
   const [refreshingProducts, setRefreshingProducts] = useState(false);
+  const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
+  const [hasMoreProducts, setHasMoreProducts] = useState(true);
   const [search, setSearch] = useState('');
   const [list, setList] = useState<Product[]>(products);
+  const [nextProductsPage, setNextProductsPage] = useState(0);
   const [open, setOpen] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [autoPrice, setAutoPrice] = useState(true);
@@ -81,6 +92,7 @@ const ProductsPage = () => {
   const [groupError, setGroupError] = useState<string | null>(null);
   const [groupSaving, setGroupSaving] = useState(false);
   const loadingProductsRef = useRef(false);
+  const stockTotalsRef = useRef<Map<string, number>>(new Map());
 
   const loadGroups = useCallback(async () => {
     try {
@@ -104,63 +116,100 @@ const ProductsPage = () => {
     }
   }, []);
 
-  const loadProducts = useCallback(async () => {
+  const loadProducts = useCallback(async ({ reset = false }: { reset?: boolean } = {}) => {
     if (loadingProductsRef.current) return;
+    if (!reset && !hasMoreProducts) return;
+
     loadingProductsRef.current = true;
-    setRefreshingProducts(true);
+    if (reset) {
+      setRefreshingProducts(true);
+    } else {
+      setLoadingMoreProducts(true);
+    }
+
     try {
-      const [apiProducts, stockMovements] = await Promise.all([
-        getProductsCatalog(),
-        getStockMovements()
-      ]);
+      if (reset || stockTotalsRef.current.size === 0) {
+        const stockMovements = await getStockMovements();
+        const movementTotals = new Map<string, number>();
+        stockMovements.forEach((movement) => {
+          const current = movementTotals.get(movement.productId) ?? 0;
+          const absoluteQuantity = Math.abs(movement.quantity);
 
-      const movementTotals = new Map<string, number>();
-      stockMovements.forEach((movement) => {
-        const current = movementTotals.get(movement.productId) ?? 0;
-        const absoluteQuantity = Math.abs(movement.quantity);
+          if (movement.type === 'entrada') {
+            movementTotals.set(movement.productId, current + absoluteQuantity);
+            return;
+          }
 
-        if (movement.type === 'entrada') {
-          movementTotals.set(movement.productId, current + absoluteQuantity);
-          return;
-        }
+          if (movement.type === 'saida') {
+            movementTotals.set(movement.productId, current - absoluteQuantity);
+            return;
+          }
 
-        if (movement.type === 'saida') {
-          movementTotals.set(movement.productId, current - absoluteQuantity);
-          return;
-        }
+          movementTotals.set(movement.productId, current + movement.quantity);
+        });
+        stockTotalsRef.current = movementTotals;
+      }
 
-        movementTotals.set(movement.productId, current + movement.quantity);
+      const pageToLoad = reset ? 0 : nextProductsPage;
+      const response = await getProductsCatalogPage({
+        offset: pageToLoad,
+        limit: PRODUCTS_PAGE_SIZE
       });
 
-      const syncedProducts = apiProducts.map((product) => {
-        const movementQuantity = movementTotals.get(product.id);
+      const syncedProducts = response.items.map((product) => {
+        const movementQuantity = stockTotalsRef.current.get(product.id);
         if (movementQuantity == null) {
           return { ...product, stock: Math.max(0, product.stock) };
         }
         return { ...product, stock: Math.max(0, movementQuantity) };
       });
 
-      setList(syncedProducts);
+      if (reset) {
+        setList(syncedProducts);
+      } else {
+        setList((current) => {
+          const byId = new Map(current.map((item) => [item.id, item]));
+          syncedProducts.forEach((item) => byId.set(item.id, item));
+          return Array.from(byId.values());
+        });
+      }
+
+      const received = syncedProducts.length;
+      const hasMore = received > 0;
+      setHasMoreProducts(hasMore);
+      setNextProductsPage(pageToLoad + 1);
     } catch {
-      setList((current) => (current.length > 0 ? current : products));
+      if (reset) {
+        setList((current) => (current.length > 0 ? current : products));
+      }
+      setHasMoreProducts(false);
     } finally {
       loadingProductsRef.current = false;
+      setLoadingMoreProducts(false);
       setRefreshingProducts(false);
       setLoading(false);
     }
-  }, []);
+  }, [PRODUCTS_PAGE_SIZE, hasMoreProducts, nextProductsPage]);
 
   useEffect(() => {
-    void Promise.all([loadGroups(), loadProducts(), loadSuppliers()]);
+    void Promise.all([
+      loadGroups(),
+      loadProducts({ reset: true }),
+      loadSuppliers()
+    ]);
   }, [loadGroups, loadProducts, loadSuppliers]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
-      void loadProducts();
-    }, 10000);
+      setHasMoreProducts(true);
+      setNextProductsPage(0);
+      void loadProducts({ reset: true });
+    }, 60000);
 
     const onFocus = () => {
-      void loadProducts();
+      setHasMoreProducts(true);
+      setNextProductsPage(0);
+      void loadProducts({ reset: true });
     };
 
     window.addEventListener('focus', onFocus);
@@ -170,8 +219,24 @@ const ProductsPage = () => {
     };
   }, [loadProducts]);
 
-  const groupOptions = useMemo(() => apiGroups.map((g) => ({ id: String(g.id), name: g.name })), [apiGroups]);
-  const groupMap = useMemo(() => Object.fromEntries(groupOptions.map((g) => [g.id, g.name])), [groupOptions]);
+  const groupOptions = useMemo(() => apiGroups.map((g) => ({ id: String(g.id).trim(), name: g.name })), [apiGroups]);
+  const activeSupplierOptions = useMemo(
+    () => supplierOptions.filter((supplier) => supplier.isActive !== false),
+    [supplierOptions]
+  );
+  const groupMap = useMemo(() => {
+    const entries: Record<string, string> = {};
+    for (const group of groupOptions) {
+      const normalizedId = String(group.id).trim();
+      if (!normalizedId) continue;
+      entries[normalizedId] = group.name;
+      const numericId = Number(normalizedId);
+      if (Number.isFinite(numericId)) {
+        entries[String(numericId)] = group.name;
+      }
+    }
+    return entries;
+  }, [groupOptions]);
   const supplierMap = useMemo(() => Object.fromEntries(supplierOptions.map((s) => [s.id, s.name])), [supplierOptions]);
 
   useEffect(() => {
@@ -180,9 +245,9 @@ const ProductsPage = () => {
   }, [open, form.groupId, groupOptions]);
 
   useEffect(() => {
-    if (!open || form.supplierId || supplierOptions.length === 0) return;
-    setForm((c) => ({ ...c, supplierId: supplierOptions[0].id }));
-  }, [open, form.supplierId, supplierOptions]);
+    if (!open || form.supplierId || activeSupplierOptions.length === 0) return;
+    setForm((c) => ({ ...c, supplierId: activeSupplierOptions[0].id }));
+  }, [open, form.supplierId, activeSupplierOptions]);
 
   const stockValue = useMemo(
     () => list.reduce((acc, product) => acc + (Number.isFinite(product.price) ? product.price : 0), 0),
@@ -197,6 +262,7 @@ const ProductsPage = () => {
   const recalcSale = (cost: string, margin: string) => formatMoney(String((parseMoney(cost) * (1 + parseNum(margin) / 100)) * 100));
   const closeModal = () => {
     setOpen(false);
+    setEditingProductId(null);
     setForm(initial());
     setError(null);
     setAutoPrice(true);
@@ -205,12 +271,44 @@ const ProductsPage = () => {
     setCustomUnitType(false);
   };
 
+  const openCreateModal = () => {
+    closeModal();
+    setOpen(true);
+  };
+
+  const openEditModal = (product: Product) => {
+    setEditingProductId(product.id);
+    setOpen(true);
+    setError(null);
+    setSaving(false);
+    setCustomProductType(false);
+    setCustomUnitType(false);
+    setAutoPrice(false);
+    setForm({
+      code: product.code || '',
+      barcode: '',
+      name: product.name || '',
+      productType: '',
+      unitType: '',
+      isService: false,
+      costPrice: formatMoney(String(Math.round(getProductCost(product) * 100))),
+      marginPercent: formatPercentInput((product.margin || 0) * 100),
+      salePrice: formatMoney(String(Math.round((product.price || 0) * 100))),
+      minimumStock: String(Number.isFinite(product.minimumStock) ? product.minimumStock : product.stock ?? 0),
+      notes: '',
+      isActive: product.status !== 'inativo',
+      supplierId: product.supplierId || '',
+      groupId: product.groupId || '',
+      imageUrl: ''
+    });
+  };
+
   const onCreate = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (saving) return;
     const code = form.code.trim().toUpperCase();
     const name = form.name.trim();
-    const supplierMatch = supplierOptions.find((s) => normalize(s.id) === normalize(form.supplierId) || normalize(s.name) === normalize(form.supplierId));
+    const supplierMatch = activeSupplierOptions.find((s) => normalize(s.id) === normalize(form.supplierId) || normalize(s.name) === normalize(form.supplierId));
     const groupMatch = groupOptions.find((g) => normalize(g.id) === normalize(form.groupId) || normalize(g.name) === normalize(form.groupId));
     const supplierId = Number(supplierMatch?.id ?? form.supplierId);
     const groupId = Number(groupMatch?.id ?? form.groupId);
@@ -222,30 +320,48 @@ const ProductsPage = () => {
     setSaving(true);
     try {
       const cost = parseMoney(form.costPrice); const sale = parseMoney(form.salePrice); const min = Number(form.minimumStock || '0');
-      await createProduct({
-        code,
-        barcode: form.barcode.trim() || null,
-        name,
-        product_type: form.productType.trim() || 'normal',
-        unit_type: form.unitType.trim() || null,
-        is_service: form.isService,
-        cost_price: cost.toFixed(2),
-        margin_percent: parseNum(form.marginPercent).toFixed(2),
-        sale_price: sale.toFixed(2),
-        minimum_stock: min.toFixed(3),
-        notes: form.notes.trim() || null,
-        is_active: form.isActive,
-        supplier_id: supplierId,
-        group_id: groupId,
-        image_url: form.imageUrl.trim() || null
-      });
+      if (editingProductId) {
+        const parsedProductId = Number(editingProductId);
+        if (!Number.isInteger(parsedProductId)) {
+          throw new Error('ID de produto inválido para edição.');
+        }
+
+        await updateProduct({
+          id: parsedProductId,
+          code,
+          name,
+          cost_price: cost,
+          margin_percent: parseNum(form.marginPercent),
+          supplier_id: supplierId,
+          group_id: groupId
+        });
+      } else {
+        await createProduct({
+          code,
+          name,
+          cost_price: cost,
+          margin_percent: parseNum(form.marginPercent),
+          supplier_id: supplierId,
+          group_id: groupId
+        });
+      }
       const next = list.length + 1;
-      setList((c) => [{ id: `prd-${String(next).padStart(3, '0')}`, code, name, groupId: String(groupId), supplierId: String(supplierId), costPrice: cost, price: sale, margin: sale > 0 ? (sale - cost) / sale : 0, stock: Math.floor(min), status: form.isActive ? 'ativo' : 'inativo' }, ...c]);
-      await Promise.all([loadGroups(), loadProducts()]);
+      if (!editingProductId) {
+        setList((c) => [{ id: `prd-${String(next).padStart(3, '0')}`, code, name, groupId: String(groupId), groupName: groupMatch?.name || undefined, supplierId: String(supplierId), costPrice: cost, price: sale, margin: sale > 0 ? (sale - cost) / sale : 0, stock: Math.floor(min), status: form.isActive ? 'ativo' : 'inativo' }, ...c]);
+      }
+      setHasMoreProducts(true);
+      setNextProductsPage(0);
+      await Promise.all([loadGroups(), loadProducts({ reset: true })]);
       closeModal();
     } catch (err) {
       setSaving(false);
-      setError(err instanceof Error ? err.message : 'Não foi possível criar o produto.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : editingProductId
+            ? 'Não foi possível atualizar o produto.'
+            : 'Não foi possível criar o produto.'
+      );
     }
   };
   const onCreateGroup = async (e: FormEvent<HTMLFormElement>) => {
@@ -283,36 +399,75 @@ const ProductsPage = () => {
   };
 
   const actionBtn = (
-    <button type="button" onClick={() => { closeModal(); setOpen(true); }} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-semibold text-background transition hover:bg-primary-dark">
+    <button type="button" onClick={openCreateModal} className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-semibold text-background transition hover:bg-primary-dark">
       <Plus className="h-4 w-4" /> Novo produto
     </button>
   );
 
-  if (loading) return <div className="space-y-6"><PageHeader title="Produtos" description="Controle completo do seu estoque" action={actionBtn} /><SectionCard><ListPageSkeleton loadingLabel="Carregando produtos..." /></SectionCard></div>;
+  if (loading) return <div className="space-y-6"><PageHeader title="Produtos" description="Controle completo do seu estoque" /><SectionCard><ListPageSkeleton loadingLabel="Carregando produtos..." /></SectionCard></div>;
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Produtos" description="Controle completo do seu estoque" action={actionBtn} />
+      <PageHeader title="Produtos" description="Controle completo do seu estoque" />
       {refreshingProducts && !loading ? (
         <div className="text-xs text-text-secondary">Atualizando produtos...</div>
       ) : null}
       <div className="grid grid-cols-1 gap-4"><StatCard label="Valor total em produtos" value={formatCurrency(stockValue)} helper="Soma dos preços de venda" /></div>
 
       <SectionCard padded={false}>
-        <div className="border-b border-white/5 p-4"><FilterBar searchPlaceholder="Buscar por nome, código ou fornecedor" searchValue={search} onSearchChange={setSearch} /></div>
-        <div className="p-4"><DataTable data={filtered} stickyHeader maxBodyHeight="min(58vh, 34rem)" columns={[
+        <div className="border-b border-white/5 p-4"><FilterBar searchPlaceholder="Buscar por nome, código ou fornecedor" searchValue={search} onSearchChange={setSearch} actions={actionBtn} /></div>
+        <div className="p-4"><DataTable data={filtered} stickyHeader maxBodyHeight="min(58vh, 34rem)" allowHorizontalScroll={false} onReachEnd={() => { if (!search.trim()) void loadProducts(); }} columns={[
           { key: 'name', header: 'Produto' },
           { key: 'code', header: 'Código' },
-          { key: 'groupId', header: 'Grupo', render: (row) => groupMap[row.groupId] ?? row.groupId },
+          {
+            key: 'groupId',
+            header: 'Grupo',
+            render: (row) => {
+              const rawGroupId = String(row.groupId ?? '').trim();
+              const normalizedNumericId = Number(rawGroupId);
+              const normalizedGroupId = Number.isFinite(normalizedNumericId)
+                ? String(normalizedNumericId)
+                : rawGroupId;
+              return (
+                row.groupName ||
+                groupMap[rawGroupId] ||
+                groupMap[normalizedGroupId] ||
+                rawGroupId
+              );
+            }
+          },
           { key: 'supplierId', header: 'Fornecedor', render: (row) => supplierMap[row.supplierId] ?? row.supplierId },
-          { key: 'price', header: 'Preço de custo', align: 'right', render: (row) => formatCurrency(getProductCost(row)) },
           { key: 'salePrice', header: 'Preço de venda', align: 'right', render: (row) => formatCurrency(row.price) },
-          { key: 'stock', header: 'Quantidade', align: 'right' }
-        ]} /></div>
+          { key: 'stock', header: 'Quantidade', align: 'right' },
+          {
+            key: 'actions',
+            header: '',
+            align: 'center',
+            width: '80px',
+            stickyRight: true,
+            render: (row) => (
+              <button
+                type="button"
+                onClick={() => openEditModal(row)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-text-secondary transition hover:border-primary/50 hover:text-primary"
+                aria-label={`Editar ${row.name}`}
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+            )
+          }
+        ]} />
+          {!search.trim() && loadingMoreProducts ? (
+            <div className="pt-3 text-center text-xs text-text-secondary">Carregando mais produtos...</div>
+          ) : null}
+          {!search.trim() && !hasMoreProducts ? (
+            <div className="pt-3 text-center text-xs text-text-secondary">Todos os produtos foram carregados.</div>
+          ) : null}
+        </div>
       </SectionCard>
 
-      <ModalShell open={open} onClose={closeModal} title="Criar produto" panelClassName="h-[96dvh] w-[96vw] max-w-[96vw] border-[#223347] bg-[rgba(8,14,24,0.97)]">
-        <form onSubmit={onCreate} className="space-y-8 pb-24 lg:pb-4">
+      <ModalShell open={open} onClose={closeModal} title={editingProductId ? 'Editar produto' : 'Criar produto'} panelClassName="h-[96dvh] w-[96vw] max-w-[96vw] border-[#223347] bg-[rgba(8,14,24,0.97)]">
+        <form onSubmit={onCreate} className="space-y-8">
           {error ? <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">{error}</div> : null}
 
           <section className="space-y-8">
@@ -330,7 +485,7 @@ const ProductsPage = () => {
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-2"><span className={labelCls}>Tipo de produto</span>{customProductType ? <input className={inputCls} value={form.productType} onChange={(e) => setField('productType', e.target.value)} placeholder="Digite o tipo" /> : <div className="relative"><select className={selectCls} value={form.productType} onChange={(e) => { if (e.target.value === '__other__') { setCustomProductType(true); setField('productType', ''); return; } setField('productType', e.target.value); }}><option value="">Selecione</option><option value="normal">normal</option><option value="composto">composto</option><option value="kit">kit</option><option value="__other__">Outro</option></select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div>}</label>
                 <label className="space-y-2"><span className={labelCls}>Unidade de medida</span>{customUnitType ? <input className={inputCls} value={form.unitType} onChange={(e) => setField('unitType', e.target.value)} placeholder="Digite a unidade" /> : <div className="relative"><select className={selectCls} value={form.unitType} onChange={(e) => { if (e.target.value === '__other__') { setCustomUnitType(true); setField('unitType', ''); return; } setField('unitType', e.target.value); }}><option value="">Selecione</option><option value="UN">UN</option><option value="ML">ML</option><option value="MG">MG</option><option value="CX">CX</option><option value="FR">FR</option><option value="__other__">Outro</option></select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div>}</label>
-                <label className="space-y-2"><span className={labelCls}>Fornecedor *</span><div className="relative"><select className={selectCls} value={form.supplierId} onChange={(e) => setField('supplierId', e.target.value)}><option value="">Selecione</option>{supplierOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div></label>
+                <label className="space-y-2"><span className={labelCls}>Fornecedor *</span><div className="relative"><select className={selectCls} value={form.supplierId} onChange={(e) => setField('supplierId', e.target.value)}><option value="">Selecione</option>{activeSupplierOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div></label>
                 <label className="space-y-2"><span className={labelCls}>Grupo *</span><div className="flex items-center gap-2"><div className="relative flex-1"><select className={selectCls} value={form.groupId} onChange={(e) => setField('groupId', e.target.value)} disabled={groupOptions.length === 0}>{groupOptions.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div><button type="button" onClick={() => setOpenGroupModal(true)} className="shrink-0 rounded-lg border border-primary/45 bg-primary/15 px-3 py-3 text-xs font-semibold uppercase tracking-[0.06em] text-[#8fc8f8] transition hover:bg-primary/25">Novo grupo</button></div></label>
               </div>
             </div>
@@ -370,7 +525,7 @@ const ProductsPage = () => {
             </div>
           </section>
 
-          <div className="sticky bottom-0 z-20 border-t border-white/10 bg-[rgba(8,14,24,0.96)] px-0 py-3 backdrop-blur-sm sm:static"><div className="flex flex-wrap justify-end gap-3"><button type="button" onClick={closeModal} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={saving} className="min-w-[170px] rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{saving ? 'Criando produto...' : 'Criar produto'}</button></div></div>
+          <div className="border-t border-white/10 pt-3"><div className="flex flex-wrap justify-end gap-3"><button type="button" onClick={closeModal} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={saving} className="min-w-[170px] rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{saving ? (editingProductId ? 'Salvando alterações...' : 'Criando produto...') : (editingProductId ? 'Salvar alterações' : 'Criar produto')}</button></div></div>
         </form>
       </ModalShell>
 
