@@ -42,30 +42,56 @@ const DEFAULT_CREATE_PRODUCT_GROUP_ENDPOINT =
 const CREATE_PRODUCT_GROUP_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/catalog/create_product_group`
   : DEFAULT_CREATE_PRODUCT_GROUP_ENDPOINT;
+const DEFAULT_CREATE_BRAND_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/create_brand';
+const CREATE_BRAND_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/catalog/create_brand`
+  : DEFAULT_CREATE_BRAND_ENDPOINT;
+const DEFAULT_LIST_ACTIVE_BRANDS_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/list_active_brands';
+const LIST_ACTIVE_BRANDS_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/catalog/list_active_brands`
+  : DEFAULT_LIST_ACTIVE_BRANDS_ENDPOINT;
 
 export interface CreateProductInput {
   code: string;
   name: string;
+  description?: string | null;
+  brand?: string | null;
+  barcode?: string | null;
+  product_type?: string | null;
+  unit_type?: string | null;
+  is_service?: boolean;
   cost_price: number;
+  sale_price?: number;
   margin_percent: number;
+  minimum_stock?: number;
   supplier_id: number;
   group_id: number;
+  notes?: string | null;
+  image_url?: string | null;
+  is_active?: boolean;
 }
 
 export interface UpdateProductInput {
   id: number;
   code: string;
   name: string;
+  description?: string | null;
+  brand?: string | null;
   barcode?: string | null;
   product_type?: string | null;
   unit_type?: string | null;
   is_service?: boolean;
   cost_price: number;
+  sale_price?: number;
   margin_percent: number;
+  minimum_stock?: number;
   supplier_id: number | null;
   group_id: number;
   notes?: string | null;
   image_url?: string | null;
+  is_active?: boolean;
 }
 
 export interface ProductGroupOption {
@@ -81,6 +107,13 @@ export interface CreateProductGroupInput {
   isActive?: boolean;
 }
 
+export interface CreateBrandInput {
+  name: string;
+  description?: string;
+  logo_url?: string | null;
+  is_active?: boolean;
+}
+
 interface GetProductsCatalogPageInput {
   page?: number;
   offset?: number;
@@ -91,13 +124,17 @@ type ProductsPageResponse = { items: Product[] };
 
 const PRODUCTS_PAGE_CACHE_TTL_MS = 5000;
 const PRODUCTS_CATALOG_CACHE_TTL_MS = 10000;
+const BRANDS_CACHE_TTL_MS = 60000;
 
 let productsCatalogCache: { value: Product[]; expiresAt: number } | null = null;
 let productsCatalogInFlight: Promise<Product[]> | null = null;
 const productsPageCache = new Map<string, { value: ProductsPageResponse; expiresAt: number }>();
 const productsPageInFlight = new Map<string, Promise<ProductsPageResponse>>();
+let activeBrandsCache: { value: string[]; expiresAt: number } | null = null;
+let activeBrandsInFlight: Promise<string[]> | null = null;
 
 const cloneProducts = (items: Product[]) => items.map((item) => ({ ...item }));
+const cloneBrands = (items: string[]) => [...items];
 const cloneProductsPage = (response: ProductsPageResponse): ProductsPageResponse => ({
   items: cloneProducts(response.items)
 });
@@ -107,6 +144,8 @@ const clearProductsCatalogCache = () => {
   productsCatalogInFlight = null;
   productsPageCache.clear();
   productsPageInFlight.clear();
+  activeBrandsCache = null;
+  activeBrandsInFlight = null;
 };
 
 const getAccessToken = () => {
@@ -235,6 +274,75 @@ const extractProductGroups = (data: unknown): ProductGroupOption[] | null => {
   return null;
 };
 
+const extractActiveBrands = (data: unknown): string[] | null => {
+  const normalizeBrand = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+  const results = new Set<string>();
+
+  const readBrandFromRecord = (record: Record<string, unknown>) => {
+    const direct =
+      normalizeBrand(record.brand) ||
+      normalizeBrand(record.brand_name) ||
+      normalizeBrand(record.marca) ||
+      normalizeBrand(record.name) ||
+      normalizeBrand(record.label) ||
+      normalizeBrand(record.title) ||
+      normalizeBrand(record.brandLabel) ||
+      normalizeBrand(record.brand_title);
+    const isActive = typeof record.is_active === 'boolean' ? record.is_active : true;
+    const isDeleted = typeof record.is_deleted === 'boolean' ? record.is_deleted : false;
+    if (direct && isActive && !isDeleted) return direct;
+
+    const keys = Object.keys(record);
+    const hasBrandHint = keys.some((key) => {
+      const lowered = key.toLowerCase();
+      return lowered.includes('brand') || lowered.includes('marca');
+    });
+
+    if (hasBrandHint) {
+      return (
+        (isActive && !isDeleted ? normalizeBrand(record.name) : '') ||
+        (isActive && !isDeleted ? normalizeBrand(record.label) : '') ||
+        (isActive && !isDeleted ? normalizeBrand(record.title) : '')
+      );
+    }
+
+    // Dedicated list endpoints sometimes return compact records like { id, name }.
+    if (keys.length <= 3) {
+      return (
+        (isActive && !isDeleted ? normalizeBrand(record.name) : '') ||
+        (isActive && !isDeleted ? normalizeBrand(record.label) : '')
+      );
+    }
+
+    return '';
+  };
+
+  const visit = (node: unknown, depth = 0) => {
+    if (depth > 8 || node == null) return;
+
+    if (Array.isArray(node)) {
+      node.forEach((item) => visit(item, depth + 1));
+      return;
+    }
+
+    if (typeof node !== 'object') return;
+    const objectNode = node as Record<string, unknown>;
+    const brand = readBrandFromRecord(objectNode);
+    if (brand) results.add(brand);
+
+    Object.values(objectNode).forEach((value) => {
+      if (value && (Array.isArray(value) || typeof value === 'object')) {
+        visit(value, depth + 1);
+      }
+    });
+  };
+
+  visit(data);
+
+  if (results.size === 0) return null;
+  return Array.from(results);
+};
+
 const extractProducts = (data: unknown): Product[] | null => {
   const mapRecordToProduct = (record: Record<string, unknown>, index: number): Product | null => {
     const groupObject =
@@ -277,12 +385,30 @@ const extractProducts = (data: unknown): Product[] | null => {
                         ? record.category.trim()
                         : '';
     const supplierId = String(record.supplier_id ?? record.supplierId ?? '');
+    const brand =
+      typeof record.brand === 'string'
+        ? record.brand.trim()
+        : typeof record.brand_name === 'string'
+          ? record.brand_name.trim()
+          : typeof record.marca === 'string'
+            ? record.marca.trim()
+            : '';
     const barcode =
       typeof record.barcode === 'string'
         ? record.barcode.trim()
         : typeof record.bar_code === 'string'
           ? record.bar_code.trim()
           : '';
+    const description =
+      typeof record.description === 'string'
+        ? record.description.trim()
+        : typeof record.product_description === 'string'
+          ? record.product_description.trim()
+          : typeof record.descricao === 'string'
+            ? record.descricao.trim()
+            : typeof record.desc === 'string'
+              ? record.desc.trim()
+              : '';
     const productType =
       typeof record.product_type === 'string'
         ? record.product_type.trim()
@@ -368,6 +494,8 @@ const extractProducts = (data: unknown): Product[] | null => {
       id,
       name,
       code,
+      description: description || undefined,
+      brand: brand || undefined,
       barcode: barcode || undefined,
       productType: productType || undefined,
       unitType: unitType || undefined,
@@ -676,6 +804,69 @@ export const getProductGroupsCatalog = async ({
   return Array.from(allGroups.values());
 };
 
+export const getActiveBrandsCatalog = async ({
+  force = false,
+  limit = 1000,
+  page = 1
+}: {
+  force?: boolean;
+  limit?: number;
+  page?: number;
+} = {}): Promise<string[]> => {
+  if (!force) {
+    const cached = activeBrandsCache;
+    if (cached && cached.expiresAt > Date.now()) {
+      return cloneBrands(cached.value);
+    }
+  }
+
+  if (activeBrandsInFlight) {
+    const ongoing = await activeBrandsInFlight;
+    return cloneBrands(ongoing);
+  }
+
+  const safeLimit = Math.max(1, Math.trunc(limit));
+  const safePage = Math.max(1, Math.trunc(page));
+
+  const brandsPromise = (async () => {
+    const response = await requestWithProductsMiddleware({
+      endpoint: LIST_ACTIVE_BRANDS_ENDPOINT,
+      body: JSON.stringify({
+        p_limit: safeLimit,
+        p_page: safePage
+      })
+    });
+
+    const data = (await response.json().catch(() => null)) as unknown;
+    const brands = extractActiveBrands(data);
+
+    if (!response.ok || !brands) {
+      throw new Error(getErrorMessage(data) || 'Falha ao listar marcas ativas.');
+    }
+
+    const normalizedBrands = brands
+      .map((brand) => brand.trim())
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+
+    activeBrandsCache = {
+      value: cloneBrands(normalizedBrands),
+      expiresAt: Date.now() + BRANDS_CACHE_TTL_MS
+    };
+
+    return normalizedBrands;
+  })();
+
+  activeBrandsInFlight = brandsPromise;
+
+  try {
+    const result = await brandsPromise;
+    return cloneBrands(result);
+  } finally {
+    activeBrandsInFlight = null;
+  }
+};
+
 export const createProductGroup = async (
   input: CreateProductGroupInput
 ): Promise<number> => {
@@ -702,6 +893,36 @@ export const createProductGroup = async (
   return createdId;
 };
 
+export const createBrand = async (input: CreateBrandInput): Promise<void> => {
+  const response = await requestWithProductsMiddleware({
+    endpoint: CREATE_BRAND_ENDPOINT,
+    body: JSON.stringify({
+      name: input.name.trim(),
+      description: input.description?.trim() || null,
+      logo_url: input.logo_url ?? null,
+      is_active: input.is_active ?? true
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        message?: string;
+        payload?: Array<{ success?: boolean; message?: string }>;
+      }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    throw new Error(getErrorMessage(data) || 'Falha ao criar marca.');
+  }
+
+  activeBrandsCache = null;
+  activeBrandsInFlight = null;
+};
+
 export const createProduct = async (input: CreateProductInput): Promise<void> => {
   if (!Number.isFinite(input.supplier_id) || !Number.isInteger(input.supplier_id)) {
     throw new Error('Fornecedor invÃ¡lido. Selecione um fornecedor existente.');
@@ -716,10 +937,21 @@ export const createProduct = async (input: CreateProductInput): Promise<void> =>
     body: JSON.stringify({
       code: input.code.trim(),
       name: input.name.trim(),
+      description: input.description ?? null,
+      brand: input.brand ?? null,
+      barcode: input.barcode ?? null,
+      product_type: input.product_type ?? null,
+      unit_type: input.unit_type ?? null,
+      is_service: input.is_service ?? false,
       cost_price: input.cost_price,
+      sale_price: input.sale_price ?? null,
       margin_percent: input.margin_percent,
+      minimum_stock: input.minimum_stock ?? null,
       group_id: input.group_id,
-      supplier_id: input.supplier_id
+      supplier_id: input.supplier_id,
+      notes: input.notes ?? null,
+      image_url: input.image_url ?? null,
+      is_active: input.is_active ?? true
     })
   });
 
@@ -764,16 +996,21 @@ export const updateProduct = async (input: UpdateProductInput): Promise<void> =>
       id: input.id,
       code: input.code.trim(),
       name: input.name.trim(),
+      description: input.description ?? null,
+      brand: input.brand ?? null,
       barcode: input.barcode ?? null,
       product_type: input.product_type ?? null,
       unit_type: input.unit_type ?? null,
       is_service: input.is_service ?? false,
       cost_price: input.cost_price,
+      sale_price: input.sale_price ?? null,
       margin_percent: input.margin_percent,
+      minimum_stock: input.minimum_stock ?? null,
       group_id: input.group_id,
       supplier_id: input.supplier_id,
       notes: input.notes ?? null,
-      image_url: input.image_url ?? null
+      image_url: input.image_url ?? null,
+      is_active: input.is_active ?? true
     })
   });
 

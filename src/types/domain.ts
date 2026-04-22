@@ -13,6 +13,8 @@ export interface Product {
   id: string;
   name: string;
   code: string;
+  description?: string;
+  brand?: string;
   barcode?: string;
   productType?: string;
   unitType?: string;

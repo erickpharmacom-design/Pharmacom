@@ -162,22 +162,26 @@ const DashboardPage = () => {
         <StatCard
           label="Valor total em estoque"
           value={formatCurrency(stockValue)}
+          helper="Baseado no custo atual dos itens"
           mobileCompact
         />
         <StatCard
           label="Faturamento do mês"
           value={formatCurrency(currentMonthRevenue)}
           tone="positive"
+          helper="Receita acumulada no mês corrente"
           mobileCompact
         />
         <StatCard
           label="Pedidos ativos"
           value={activeOrders.length}
+          helper="Pedidos em aberto no pipeline"
           mobileCompact
         />
         <StatCard
           label="Clientes ativos"
           value={activeClients.length}
+          helper="Clientes com cadastro ativo"
           mobileCompact
         />
       </div>
@@ -231,6 +235,7 @@ const DashboardPage = () => {
               <StatCard
                 label="Total vendido"
                 value={formatCurrency(timeframeData.series.reduce((acc, cur) => acc + cur, 0))}
+                helper="Somatório no período selecionado"
                 mobileCompact
               />
             </SectionCard>

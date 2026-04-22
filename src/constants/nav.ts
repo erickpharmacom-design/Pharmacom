@@ -1,13 +1,4 @@
-import {
-  LucideIcon,
-  LayoutDashboard,
-  Box,
-  Warehouse,
-  ShoppingCart,
-  Truck,
-  Users,
-  Building2
-} from 'lucide-react';
+import { LucideIcon, Box, Warehouse, Users, Building2 } from 'lucide-react';
 
 export type NavItem = {
   label: string;
@@ -16,11 +7,8 @@ export type NavItem = {
 };
 
 export const navItems: NavItem[] = [
-  { label: 'Início', path: '/dashboard', icon: LayoutDashboard },
   { label: 'Estoque', path: '/inventory', icon: Warehouse },
   { label: 'Produtos', path: '/products', icon: Box },
-  { label: 'Pedidos de Compra', path: '/orders/purchases', icon: Truck },
   { label: 'Fornecedores', path: '/contacts/suppliers', icon: Building2 },
-  { label: 'Pedidos de Venda', path: '/orders/sales', icon: ShoppingCart },
   { label: 'Clientes', path: '/contacts/clients', icon: Users }
 ];

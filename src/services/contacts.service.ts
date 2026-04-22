@@ -86,6 +86,10 @@ interface SellersApiRecord {
   seller_name?: string | null;
   full_name?: string | null;
   is_active?: boolean | null;
+  total_count?: number;
+  total_pages?: number;
+  per_page?: number;
+  current_page?: number;
 }
 
 export interface ClientListResult {
@@ -778,6 +782,32 @@ const extractSellersList = (data: unknown): SellersApiRecord[] | null => {
   return null;
 };
 
+const extractSellersPagination = (records: SellersApiRecord[]) => {
+  const first = records[0];
+  if (!first) return null;
+
+  const totalPagesRaw = Number(first.total_pages);
+  const perPageRaw = Number(first.per_page);
+  const totalCountRaw = Number(first.total_count);
+  const currentPageRaw = Number(first.current_page);
+
+  const totalPages = Number.isFinite(totalPagesRaw) && totalPagesRaw > 0 ? Math.trunc(totalPagesRaw) : null;
+  const perPage = Number.isFinite(perPageRaw) && perPageRaw > 0 ? Math.trunc(perPageRaw) : null;
+  const totalCount = Number.isFinite(totalCountRaw) && totalCountRaw >= 0 ? Math.trunc(totalCountRaw) : null;
+  const currentPage = Number.isFinite(currentPageRaw) && currentPageRaw >= 0 ? Math.trunc(currentPageRaw) : null;
+
+  if (totalPages == null && perPage == null && totalCount == null && currentPage == null) {
+    return null;
+  }
+
+  return {
+    totalPages,
+    perPage,
+    totalCount,
+    currentPage
+  };
+};
+
 export const getSellers = async ({
   force = false
 }: {
@@ -825,6 +855,8 @@ export const getSellers = async ({
         break;
       }
 
+      const pagination = extractSellersPagination(sellersList);
+
       sellersList
         .filter((record) => record.is_active !== false)
         .map((record) => toSeller(record))
@@ -832,6 +864,18 @@ export const getSellers = async ({
         .forEach((seller) => {
           allSellers.set(seller.id, seller);
         });
+
+      if (pagination?.totalPages != null) {
+        const pageIndexFromApi =
+          pagination.currentPage != null ? Math.max(0, pagination.currentPage - 1) : page;
+        if (pageIndexFromApi >= pagination.totalPages - 1) {
+          break;
+        }
+      }
+
+      if (pagination?.totalCount != null && allSellers.size >= pagination.totalCount) {
+        break;
+      }
 
       if (sellersList.length < PAGE_SIZE) {
         break;
