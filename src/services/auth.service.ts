@@ -21,21 +21,21 @@ const websiteBackendHost = backendHost ? `${backendHost.replace(/\/$/, '')}/webs
 
 export async function login(email: string, password: string): Promise<LoginResult> {
   if (!websiteBackendHost || !backendClientId) {
-    throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
+    throw new Error('ConfiguraÃ§Ã£o ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
   }
 
   const response = await fetch(`${websiteBackendHost}/users/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      client_id: backendClientId
+      client_id: backendClientId,
     },
     body: JSON.stringify({ email, password })
   });
 
   const data = await response.json();
   if (!response.ok || data?.success === false) {
-    throw new Error(data?.message || 'Login inválido.');
+    throw new Error(data?.message || 'Login invÃ¡lido.');
   }
 
   const payload = Array.isArray(data?.payload) ? data.payload[0] : data?.payload;
@@ -53,7 +53,7 @@ export async function login(email: string, password: string): Promise<LoginResul
 
 export async function logout(accessToken: string): Promise<LogoutResult> {
   if (!websiteBackendHost || !backendClientId) {
-    throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
+    throw new Error('ConfiguraÃ§Ã£o ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
   }
 
   const response = await fetch(`${websiteBackendHost}/users/logout`, {
@@ -76,3 +76,4 @@ export async function logout(accessToken: string): Promise<LogoutResult> {
     message: data?.message || 'Logout realizado com sucesso.'
   };
 }
+

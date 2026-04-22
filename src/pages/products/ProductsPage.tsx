@@ -25,6 +25,9 @@ import { formatCurrency } from '@/utils/format';
 const labelCls = 'text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]';
 const inputCls = 'w-full min-w-0 rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
 const selectCls = `${inputCls} themed-select appearance-none pr-11`;
+const PRODUCTS_PAGE_SIZE = 120;
+const DEFAULT_PRODUCT_TYPES = new Set(['normal', 'composto', 'kit']);
+const DEFAULT_UNIT_TYPES = new Set(['UN', 'ML', 'MG', 'CX', 'FR']);
 
 type FormState = {
   code: string; barcode: string; name: string; productType: string; unitType: string; isService: boolean;
@@ -67,14 +70,12 @@ const initial = (): FormState => ({
 });
 
 const ProductsPage = () => {
-  const PRODUCTS_PAGE_SIZE = 120;
   const [loading, setLoading] = useState(true);
   const [refreshingProducts, setRefreshingProducts] = useState(false);
   const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
   const [hasMoreProducts, setHasMoreProducts] = useState(true);
   const [search, setSearch] = useState('');
   const [list, setList] = useState<Product[]>(products);
-  const [nextProductsPage, setNextProductsPage] = useState(0);
   const [open, setOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -92,7 +93,11 @@ const ProductsPage = () => {
   const [groupError, setGroupError] = useState<string | null>(null);
   const [groupSaving, setGroupSaving] = useState(false);
   const loadingProductsRef = useRef(false);
+  const hasMoreProductsRef = useRef(true);
+  const nextProductsPageRef = useRef(0);
+  const loadedProductIdsRef = useRef<Set<string>>(new Set(products.map((item) => item.id)));
   const stockTotalsRef = useRef<Map<string, number>>(new Map());
+  const stockTotalsLoadedRef = useRef(false);
 
   const loadGroups = useCallback(async () => {
     try {
@@ -116,9 +121,15 @@ const ProductsPage = () => {
     }
   }, []);
 
+  const resetProductsPagination = useCallback(() => {
+    hasMoreProductsRef.current = true;
+    nextProductsPageRef.current = 0;
+    setHasMoreProducts(true);
+  }, []);
+
   const loadProducts = useCallback(async ({ reset = false }: { reset?: boolean } = {}) => {
     if (loadingProductsRef.current) return;
-    if (!reset && !hasMoreProducts) return;
+    if (!reset && !hasMoreProductsRef.current) return;
 
     loadingProductsRef.current = true;
     if (reset) {
@@ -128,7 +139,7 @@ const ProductsPage = () => {
     }
 
     try {
-      if (reset || stockTotalsRef.current.size === 0) {
+      if (reset || !stockTotalsLoadedRef.current) {
         const stockMovements = await getStockMovements();
         const movementTotals = new Map<string, number>();
         stockMovements.forEach((movement) => {
@@ -148,11 +159,12 @@ const ProductsPage = () => {
           movementTotals.set(movement.productId, current + movement.quantity);
         });
         stockTotalsRef.current = movementTotals;
+        stockTotalsLoadedRef.current = true;
       }
 
-      const pageToLoad = reset ? 0 : nextProductsPage;
+      const pageToLoad = reset ? 0 : nextProductsPageRef.current;
       const response = await getProductsCatalogPage({
-        offset: pageToLoad,
+        offset: pageToLoad * PRODUCTS_PAGE_SIZE,
         limit: PRODUCTS_PAGE_SIZE
       });
 
@@ -164,9 +176,20 @@ const ProductsPage = () => {
         return { ...product, stock: Math.max(0, movementQuantity) };
       });
 
+      let newUniqueProducts = 0;
       if (reset) {
         setList(syncedProducts);
+        loadedProductIdsRef.current = new Set(syncedProducts.map((item) => item.id));
+        newUniqueProducts = syncedProducts.length;
       } else {
+        const knownIds = loadedProductIdsRef.current;
+        syncedProducts.forEach((item) => {
+          if (!knownIds.has(item.id)) {
+            newUniqueProducts += 1;
+          }
+          knownIds.add(item.id);
+        });
+
         setList((current) => {
           const byId = new Map(current.map((item) => [item.id, item]));
           syncedProducts.forEach((item) => byId.set(item.id, item));
@@ -175,13 +198,21 @@ const ProductsPage = () => {
       }
 
       const received = syncedProducts.length;
-      const hasMore = received > 0;
+      // Some backends enforce a maximum page size lower than requested.
+      // Keep paginating while we still receive data and discover new ids.
+      const hasMore = received > 0 && newUniqueProducts > 0;
+      hasMoreProductsRef.current = hasMore;
+      nextProductsPageRef.current = pageToLoad + 1;
       setHasMoreProducts(hasMore);
-      setNextProductsPage(pageToLoad + 1);
     } catch {
       if (reset) {
-        setList((current) => (current.length > 0 ? current : products));
+        setList((current) => {
+          const fallback = current.length > 0 ? current : products;
+          loadedProductIdsRef.current = new Set(fallback.map((item) => item.id));
+          return fallback;
+        });
       }
+      hasMoreProductsRef.current = false;
       setHasMoreProducts(false);
     } finally {
       loadingProductsRef.current = false;
@@ -189,7 +220,12 @@ const ProductsPage = () => {
       setRefreshingProducts(false);
       setLoading(false);
     }
-  }, [PRODUCTS_PAGE_SIZE, hasMoreProducts, nextProductsPage]);
+  }, []);
+
+  const refreshProducts = useCallback(() => {
+    resetProductsPagination();
+    void loadProducts({ reset: true });
+  }, [loadProducts, resetProductsPagination]);
 
   useEffect(() => {
     void Promise.all([
@@ -200,16 +236,9 @@ const ProductsPage = () => {
   }, [loadGroups, loadProducts, loadSuppliers]);
 
   useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      setHasMoreProducts(true);
-      setNextProductsPage(0);
-      void loadProducts({ reset: true });
-    }, 60000);
-
+    const intervalId = window.setInterval(refreshProducts, 60000);
     const onFocus = () => {
-      setHasMoreProducts(true);
-      setNextProductsPage(0);
-      void loadProducts({ reset: true });
+      refreshProducts();
     };
 
     window.addEventListener('focus', onFocus);
@@ -217,7 +246,7 @@ const ProductsPage = () => {
       window.clearInterval(intervalId);
       window.removeEventListener('focus', onFocus);
     };
-  }, [loadProducts]);
+  }, [refreshProducts]);
 
   const groupOptions = useMemo(() => apiGroups.map((g) => ({ id: String(g.id).trim(), name: g.name })), [apiGroups]);
   const activeSupplierOptions = useMemo(
@@ -277,29 +306,36 @@ const ProductsPage = () => {
   };
 
   const openEditModal = (product: Product) => {
+    const resolvedProductType = (product.productType || '').trim();
+    const resolvedUnitType = (product.unitType || '').trim();
+
     setEditingProductId(product.id);
     setOpen(true);
     setError(null);
     setSaving(false);
-    setCustomProductType(false);
-    setCustomUnitType(false);
+    setCustomProductType(
+      Boolean(resolvedProductType) && !DEFAULT_PRODUCT_TYPES.has(resolvedProductType.toLowerCase())
+    );
+    setCustomUnitType(
+      Boolean(resolvedUnitType) && !DEFAULT_UNIT_TYPES.has(resolvedUnitType.toUpperCase())
+    );
     setAutoPrice(false);
     setForm({
       code: product.code || '',
-      barcode: '',
+      barcode: product.barcode || '',
       name: product.name || '',
-      productType: '',
-      unitType: '',
-      isService: false,
+      productType: resolvedProductType,
+      unitType: resolvedUnitType,
+      isService: product.isService ?? false,
       costPrice: formatMoney(String(Math.round(getProductCost(product) * 100))),
       marginPercent: formatPercentInput((product.margin || 0) * 100),
       salePrice: formatMoney(String(Math.round((product.price || 0) * 100))),
       minimumStock: String(Number.isFinite(product.minimumStock) ? product.minimumStock : product.stock ?? 0),
-      notes: '',
+      notes: product.notes || '',
       isActive: product.status !== 'inativo',
       supplierId: product.supplierId || '',
       groupId: product.groupId || '',
-      imageUrl: ''
+      imageUrl: product.imageUrl || ''
     });
   };
 
@@ -330,10 +366,16 @@ const ProductsPage = () => {
           id: parsedProductId,
           code,
           name,
+          barcode: form.barcode.trim() || null,
+          product_type: form.productType.trim() || null,
+          unit_type: form.unitType.trim() || null,
+          is_service: form.isService,
           cost_price: cost,
           margin_percent: parseNum(form.marginPercent),
           supplier_id: supplierId,
-          group_id: groupId
+          group_id: groupId,
+          notes: form.notes.trim() || null,
+          image_url: form.imageUrl.trim() || null
         });
       } else {
         await createProduct({
@@ -349,8 +391,7 @@ const ProductsPage = () => {
       if (!editingProductId) {
         setList((c) => [{ id: `prd-${String(next).padStart(3, '0')}`, code, name, groupId: String(groupId), groupName: groupMatch?.name || undefined, supplierId: String(supplierId), costPrice: cost, price: sale, margin: sale > 0 ? (sale - cost) / sale : 0, stock: Math.floor(min), status: form.isActive ? 'ativo' : 'inativo' }, ...c]);
       }
-      setHasMoreProducts(true);
-      setNextProductsPage(0);
+      resetProductsPagination();
       await Promise.all([loadGroups(), loadProducts({ reset: true })]);
       closeModal();
     } catch (err) {
@@ -416,7 +457,7 @@ const ProductsPage = () => {
 
       <SectionCard padded={false}>
         <div className="border-b border-white/5 p-4"><FilterBar searchPlaceholder="Buscar por nome, código ou fornecedor" searchValue={search} onSearchChange={setSearch} actions={actionBtn} /></div>
-        <div className="p-4"><DataTable data={filtered} stickyHeader maxBodyHeight="min(58vh, 34rem)" allowHorizontalScroll={false} onReachEnd={() => { if (!search.trim()) void loadProducts(); }} columns={[
+        <div className="p-4"><DataTable data={filtered} stickyHeader maxBodyHeight="min(58vh, 34rem)" allowHorizontalScroll={false} onReachEnd={() => { if (!search.trim() && hasMoreProducts && !loadingMoreProducts) void loadProducts(); }} columns={[
           { key: 'name', header: 'Produto' },
           { key: 'code', header: 'Código' },
           {

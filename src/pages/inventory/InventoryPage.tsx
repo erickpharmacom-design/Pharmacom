@@ -38,6 +38,8 @@ type PendingAdjustment = {
 };
 
 type AdjustmentAction = 'add' | 'remove';
+const INVENTORY_REFRESH_INTERVAL_MS = 30000;
+const INVENTORY_MIN_REFRESH_GAP_MS = 5000;
 
 const InventoryPage = () => {
   const [pageLoading, setPageLoading] = useState(true);
@@ -52,16 +54,24 @@ const InventoryPage = () => {
   const [applyingAdjustment, setApplyingAdjustment] = useState(false);
   const [balanceSearch, setBalanceSearch] = useState('');
   const loadingRef = useRef(false);
+  const lastInventoryLoadAtRef = useRef(0);
 
-  const loadInventoryData = useCallback(async () => {
+  const loadInventoryData = useCallback(async ({ force = false }: { force?: boolean } = {}) => {
     if (loadingRef.current) return;
+    if (!force) {
+      const now = Date.now();
+      if (now - lastInventoryLoadAtRef.current < INVENTORY_MIN_REFRESH_GAP_MS) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    }
+
     loadingRef.current = true;
+    lastInventoryLoadAtRef.current = Date.now();
     setRefreshingData(true);
     setInventoryError(null);
     try {
       const [productsResponse, movementsResponse] = await Promise.all([
-        getProductsCatalog(),
-        getStockMovements()
+        getProductsCatalog({ force }),
+        getStockMovements({ force })
       ]);
       setCatalogProducts(productsResponse);
       setMovements(movementsResponse);
@@ -79,16 +89,16 @@ const InventoryPage = () => {
   }, []);
 
   useEffect(() => {
-    void loadInventoryData();
+    void loadInventoryData({ force: true });
   }, [loadInventoryData]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
       void loadInventoryData();
-    }, 10000);
+    }, INVENTORY_REFRESH_INTERVAL_MS);
 
     const onFocus = () => {
-      void loadInventoryData();
+      void loadInventoryData({ force: true });
     };
 
     window.addEventListener('focus', onFocus);
@@ -151,6 +161,16 @@ const InventoryPage = () => {
       return name.includes(query) || code.includes(query) || id.includes(query);
     });
   }, [balanceSearch, balances, productMap]);
+  const recentMovements = useMemo(
+    () =>
+      [...movements]
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        )
+        .slice(0, 10),
+    [movements]
+  );
 
   const critical = balances.filter((stock) => stock.quantity < stock.minThreshold);
   const estimatedValue = balances.reduce((acc, balance) => {
@@ -234,7 +254,7 @@ const InventoryPage = () => {
         notes: pendingAdjustment.reasonLabel,
         movedAt: new Date().toISOString()
       });
-      await loadInventoryData();
+      await loadInventoryData({ force: true });
       closeStockEditor();
     } catch (error) {
       setInventoryError(
@@ -345,6 +365,45 @@ const InventoryPage = () => {
         {filteredBalances.length === 0 ? (
           <p className="mt-3 text-sm text-text-secondary">
             Nenhum produto encontrado para essa busca.
+          </p>
+        ) : null}
+      </SectionCard>
+
+      <SectionCard
+        title="Movimentações recentes"
+        subtitle="Últimas entradas, saídas e ajustes"
+      >
+        <DataTable
+          data={recentMovements}
+          stickyHeader
+          maxBodyHeight="min(42vh, 22rem)"
+          columns={[
+            {
+              key: 'createdAt',
+              header: 'Data',
+              render: (row) => formatShortDate(row.createdAt)
+            },
+            {
+              key: 'productId',
+              header: 'Produto',
+              render: (row) => productMap[row.productId]?.name || row.productId
+            },
+            {
+              key: 'type',
+              header: 'Tipo',
+              render: (row) => movementReasonLabels[row.type]
+            },
+            {
+              key: 'quantity',
+              header: 'Quantidade',
+              align: 'right',
+              render: (row) => `${row.quantity > 0 ? '+' : ''}${row.quantity}`
+            }
+          ]}
+        />
+        {recentMovements.length === 0 ? (
+          <p className="mt-3 text-sm text-text-secondary">
+            Nenhuma movimentação recente encontrada.
           </p>
         ) : null}
       </SectionCard>

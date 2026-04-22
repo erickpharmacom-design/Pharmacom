@@ -178,7 +178,6 @@ const DashboardPage = () => {
         <StatCard
           label="Clientes ativos"
           value={activeClients.length}
-          helper="Base engajada"
           mobileCompact
         />
       </div>

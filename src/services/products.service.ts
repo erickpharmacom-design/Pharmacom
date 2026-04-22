@@ -56,10 +56,16 @@ export interface UpdateProductInput {
   id: number;
   code: string;
   name: string;
+  barcode?: string | null;
+  product_type?: string | null;
+  unit_type?: string | null;
+  is_service?: boolean;
   cost_price: number;
   margin_percent: number;
   supplier_id: number | null;
   group_id: number;
+  notes?: string | null;
+  image_url?: string | null;
 }
 
 export interface ProductGroupOption {
@@ -80,6 +86,28 @@ interface GetProductsCatalogPageInput {
   offset?: number;
   limit?: number;
 }
+
+type ProductsPageResponse = { items: Product[] };
+
+const PRODUCTS_PAGE_CACHE_TTL_MS = 5000;
+const PRODUCTS_CATALOG_CACHE_TTL_MS = 10000;
+
+let productsCatalogCache: { value: Product[]; expiresAt: number } | null = null;
+let productsCatalogInFlight: Promise<Product[]> | null = null;
+const productsPageCache = new Map<string, { value: ProductsPageResponse; expiresAt: number }>();
+const productsPageInFlight = new Map<string, Promise<ProductsPageResponse>>();
+
+const cloneProducts = (items: Product[]) => items.map((item) => ({ ...item }));
+const cloneProductsPage = (response: ProductsPageResponse): ProductsPageResponse => ({
+  items: cloneProducts(response.items)
+});
+
+const clearProductsCatalogCache = () => {
+  productsCatalogCache = null;
+  productsCatalogInFlight = null;
+  productsPageCache.clear();
+  productsPageInFlight.clear();
+};
 
 const getAccessToken = () => {
   if (typeof window === 'undefined') return '';
@@ -249,6 +277,42 @@ const extractProducts = (data: unknown): Product[] | null => {
                         ? record.category.trim()
                         : '';
     const supplierId = String(record.supplier_id ?? record.supplierId ?? '');
+    const barcode =
+      typeof record.barcode === 'string'
+        ? record.barcode.trim()
+        : typeof record.bar_code === 'string'
+          ? record.bar_code.trim()
+          : '';
+    const productType =
+      typeof record.product_type === 'string'
+        ? record.product_type.trim()
+        : typeof record.productType === 'string'
+          ? record.productType.trim()
+          : '';
+    const unitType =
+      typeof record.unit_type === 'string'
+        ? record.unit_type.trim()
+        : typeof record.unitType === 'string'
+          ? record.unitType.trim()
+          : '';
+    const notes =
+      typeof record.notes === 'string'
+        ? record.notes.trim()
+        : typeof record.note === 'string'
+          ? record.note.trim()
+          : '';
+    const imageUrl =
+      typeof record.image_url === 'string'
+        ? record.image_url.trim()
+        : typeof record.imageUrl === 'string'
+          ? record.imageUrl.trim()
+          : '';
+    const isService =
+      typeof record.is_service === 'boolean'
+        ? record.is_service
+        : typeof record.isService === 'boolean'
+          ? record.isService
+          : false;
     const salePrice = parseNumberSafe(
       record.sale_price ?? record.price ?? record.salePrice ?? record.p_sale_price,
       0
@@ -304,6 +368,10 @@ const extractProducts = (data: unknown): Product[] | null => {
       id,
       name,
       code,
+      barcode: barcode || undefined,
+      productType: productType || undefined,
+      unitType: unitType || undefined,
+      isService,
       groupId,
       groupName: groupName || undefined,
       supplierId,
@@ -312,6 +380,8 @@ const extractProducts = (data: unknown): Product[] | null => {
       margin: salePrice > 0 ? (salePrice - costPrice) / salePrice : 0,
       stock,
       minimumStock,
+      notes: notes || undefined,
+      imageUrl: imageUrl || undefined,
       status: isActive ? 'ativo' : 'inativo'
     };
   };
@@ -382,81 +452,117 @@ const parseCreatedProductGroupId = (data: unknown): number | null => {
   return findIdDeep(source);
 };
 
-export const getProductsCatalog = async (): Promise<Product[]> => {
+export const getProductsCatalog = async ({
+  force = false
+}: {
+  force?: boolean;
+} = {}): Promise<Product[]> => {
+  if (!force) {
+    const cached = productsCatalogCache;
+    if (cached && cached.expiresAt > Date.now()) {
+      return cloneProducts(cached.value);
+    }
+  }
+
+  if (productsCatalogInFlight) {
+    const ongoing = await productsCatalogInFlight;
+    return cloneProducts(ongoing);
+  }
+
   const PAGE_SIZE = 1000;
   const MAX_BATCHES = 120;
 
-  const requestPage = async (offset: number, limit = PAGE_SIZE) =>
-    getProductsCatalogPage({
-      offset,
-      limit
-    });
+  const requestCatalog = async () => {
+    const requestPage = async (offset: number, limit = PAGE_SIZE) =>
+      getProductsCatalogPage({
+        offset,
+        limit
+      });
 
-  const firstBatch = await requestPage(0, PAGE_SIZE);
+    const firstBatch = await requestPage(0, PAGE_SIZE);
 
-  const allProducts = new Map<string, Product>();
-  firstBatch.items.forEach((item) => {
-    allProducts.set(item.id, item);
-  });
-
-  if (firstBatch.items.length === 0) {
-    return [];
-  }
-
-  const secondRecordBatch = await requestPage(PAGE_SIZE, PAGE_SIZE);
-
-  const likelyPageOffsetMode =
-    firstBatch.items.length === PAGE_SIZE && secondRecordBatch.items.length === 0;
-
-  const step = likelyPageOffsetMode ? 1 : PAGE_SIZE;
-  let currentOffset = likelyPageOffsetMode ? 1 : PAGE_SIZE;
-  let noNewDataStreak = 0;
-
-  if (!likelyPageOffsetMode && secondRecordBatch.items.length > 0) {
-    let hasNew = false;
-    secondRecordBatch.items.forEach((item) => {
-      if (!allProducts.has(item.id)) hasNew = true;
-      allProducts.set(item.id, item);
-    });
-    if (!hasNew) {
-      noNewDataStreak = 1;
-    }
-    currentOffset += step;
-  }
-
-  for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
-    const nextPage = await requestPage(currentOffset, PAGE_SIZE);
-
-    if (nextPage.items.length === 0) {
-      break;
-    }
-
-    let hasNew = false;
-    nextPage.items.forEach((item) => {
-      if (!allProducts.has(item.id)) hasNew = true;
+    const allProducts = new Map<string, Product>();
+    firstBatch.items.forEach((item) => {
       allProducts.set(item.id, item);
     });
 
-    if (!hasNew) {
-      noNewDataStreak += 1;
-      if (noNewDataStreak >= 2) {
+    if (firstBatch.items.length === 0) {
+      return [];
+    }
+
+    if (firstBatch.items.length < PAGE_SIZE) {
+      return Array.from(allProducts.values()).filter((product) => product.status !== 'inativo');
+    }
+
+    const secondRecordBatch = await requestPage(PAGE_SIZE, PAGE_SIZE);
+
+    const likelyPageOffsetMode =
+      firstBatch.items.length === PAGE_SIZE && secondRecordBatch.items.length === 0;
+
+    const step = likelyPageOffsetMode ? 1 : PAGE_SIZE;
+    let currentOffset = likelyPageOffsetMode ? 1 : PAGE_SIZE;
+    let noNewDataStreak = 0;
+
+    if (!likelyPageOffsetMode && secondRecordBatch.items.length > 0) {
+      let hasNew = false;
+      secondRecordBatch.items.forEach((item) => {
+        if (!allProducts.has(item.id)) hasNew = true;
+        allProducts.set(item.id, item);
+      });
+      if (!hasNew) {
+        noNewDataStreak = 1;
+      }
+      currentOffset += step;
+    }
+
+    for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
+      const nextPage = await requestPage(currentOffset, PAGE_SIZE);
+
+      if (nextPage.items.length === 0) {
         break;
       }
-    } else {
-      noNewDataStreak = 0;
+
+      let hasNew = false;
+      nextPage.items.forEach((item) => {
+        if (!allProducts.has(item.id)) hasNew = true;
+        allProducts.set(item.id, item);
+      });
+
+      if (!hasNew) {
+        noNewDataStreak += 1;
+        if (noNewDataStreak >= 2) {
+          break;
+        }
+      } else {
+        noNewDataStreak = 0;
+      }
+
+      currentOffset += step;
     }
 
-    currentOffset += step;
-  }
+    return Array.from(allProducts.values()).filter((product) => product.status !== 'inativo');
+  };
 
-  return Array.from(allProducts.values()).filter((product) => product.status !== 'inativo');
+  const catalogPromise = requestCatalog();
+  productsCatalogInFlight = catalogPromise;
+
+  try {
+    const result = await catalogPromise;
+    productsCatalogCache = {
+      value: cloneProducts(result),
+      expiresAt: Date.now() + PRODUCTS_CATALOG_CACHE_TTL_MS
+    };
+    return cloneProducts(result);
+  } finally {
+    productsCatalogInFlight = null;
+  }
 };
 
 export const getProductsCatalogPage = async ({
   page = 1,
   offset,
   limit = 100
-}: GetProductsCatalogPageInput): Promise<{ items: Product[] }> => {
+}: GetProductsCatalogPageInput): Promise<ProductsPageResponse> => {
   const safeLimit = Math.max(1, limit);
   const safePage = Math.max(1, page);
   const safeOffset =
@@ -464,28 +570,56 @@ export const getProductsCatalogPage = async ({
       ? Math.max(0, Math.trunc(offset))
       : (safePage - 1) * safeLimit;
 
-  const response = await requestWithProductsMiddleware({
-    endpoint: LIST_PRODUCTS_ENDPOINT,
-    body: JSON.stringify({
-      p_search: '',
-      p_group_id: null,
-      p_supplier_id: null,
-      p_is_active: null,
-      p_limit: safeLimit,
-      p_offset: safeOffset
-    })
-  });
-
-  const data = (await response.json().catch(() => null)) as unknown;
-  const items = extractProducts(data);
-
-  if (!response.ok || !items) {
-    throw new Error(getErrorMessage(data) || 'Falha ao listar produtos.');
+  const cacheKey = `${safeOffset}:${safeLimit}`;
+  const cached = productsPageCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cloneProductsPage(cached.value);
   }
 
-  return {
-    items: items.filter((product) => product.status !== 'inativo')
-  };
+  const inflight = productsPageInFlight.get(cacheKey);
+  if (inflight) {
+    const result = await inflight;
+    return cloneProductsPage(result);
+  }
+
+  const pagePromise = (async (): Promise<ProductsPageResponse> => {
+    const response = await requestWithProductsMiddleware({
+      endpoint: LIST_PRODUCTS_ENDPOINT,
+      body: JSON.stringify({
+        p_search: '',
+        p_group_id: null,
+        p_supplier_id: null,
+        p_is_active: null,
+        p_limit: safeLimit,
+        p_offset: safeOffset
+      })
+    });
+
+    const data = (await response.json().catch(() => null)) as unknown;
+    const items = extractProducts(data);
+
+    if (!response.ok || !items) {
+      throw new Error(getErrorMessage(data) || 'Falha ao listar produtos.');
+    }
+
+    const normalizedPage: ProductsPageResponse = {
+      items: items.filter((product) => product.status !== 'inativo')
+    };
+    productsPageCache.set(cacheKey, {
+      value: cloneProductsPage(normalizedPage),
+      expiresAt: Date.now() + PRODUCTS_PAGE_CACHE_TTL_MS
+    });
+    return normalizedPage;
+  })();
+
+  productsPageInFlight.set(cacheKey, pagePromise);
+
+  try {
+    const result = await pagePromise;
+    return cloneProductsPage(result);
+  } finally {
+    productsPageInFlight.delete(cacheKey);
+  }
 };
 
 export const getProductGroupsCatalog = async ({
@@ -495,8 +629,9 @@ export const getProductGroupsCatalog = async ({
   page?: number;
   limit?: number;
 } = {}): Promise<ProductGroupOption[]> => {
-  const MAX_PAGES = 1000;
+  const MAX_PAGES = 100;
   const allGroups = new Map<number, ProductGroupOption>();
+  let pagesWithoutNewGroups = 0;
 
   for (let currentPage = page; currentPage < page + MAX_PAGES; currentPage += 1) {
     const response = await requestWithProductsMiddleware({
@@ -517,11 +652,24 @@ export const getProductGroupsCatalog = async ({
 
     if (groups.length === 0) break;
 
+    let hasNewGroupInPage = false;
     groups.forEach((group) => {
       if (group.isActive !== false) {
+        if (!allGroups.has(group.id)) {
+          hasNewGroupInPage = true;
+        }
         allGroups.set(group.id, group);
       }
     });
+
+    if (!hasNewGroupInPage) {
+      pagesWithoutNewGroups += 1;
+      if (pagesWithoutNewGroups >= 2) {
+        break;
+      }
+    } else {
+      pagesWithoutNewGroups = 0;
+    }
 
   }
 
@@ -556,11 +704,11 @@ export const createProductGroup = async (
 
 export const createProduct = async (input: CreateProductInput): Promise<void> => {
   if (!Number.isFinite(input.supplier_id) || !Number.isInteger(input.supplier_id)) {
-    throw new Error('Fornecedor inválido. Selecione um fornecedor existente.');
+    throw new Error('Fornecedor invÃ¡lido. Selecione um fornecedor existente.');
   }
 
   if (!Number.isFinite(input.group_id) || !Number.isInteger(input.group_id)) {
-    throw new Error('Grupo inválido. Selecione um grupo existente.');
+    throw new Error('Grupo invÃ¡lido. Selecione um grupo existente.');
   }
 
   const response = await requestWithProductsMiddleware({
@@ -587,25 +735,27 @@ export const createProduct = async (input: CreateProductInput): Promise<void> =>
   const apiFailed = data?.success === false || payload?.success === false;
 
   if (!response.ok || apiFailed) {
-    throw new Error(getErrorMessage(data) || 'Falha ao criar produto no catálogo.');
+    throw new Error(getErrorMessage(data) || 'Falha ao criar produto no catÃ¡logo.');
   }
+
+  clearProductsCatalogCache();
 };
 
 
 export const updateProduct = async (input: UpdateProductInput): Promise<void> => {
   if (!Number.isFinite(input.id) || !Number.isInteger(input.id)) {
-    throw new Error('ID de produto inválido para edição.');
+    throw new Error('ID de produto invÃ¡lido para ediÃ§Ã£o.');
   }
 
   if (!Number.isFinite(input.group_id) || !Number.isInteger(input.group_id)) {
-    throw new Error('Grupo inválido. Selecione um grupo existente.');
+    throw new Error('Grupo invÃ¡lido. Selecione um grupo existente.');
   }
 
   if (
     input.supplier_id != null &&
     (!Number.isFinite(input.supplier_id) || !Number.isInteger(input.supplier_id))
   ) {
-    throw new Error('Fornecedor inválido. Selecione um fornecedor existente.');
+    throw new Error('Fornecedor invÃ¡lido. Selecione um fornecedor existente.');
   }
 
   const response = await requestWithProductsMiddleware({
@@ -614,10 +764,16 @@ export const updateProduct = async (input: UpdateProductInput): Promise<void> =>
       id: input.id,
       code: input.code.trim(),
       name: input.name.trim(),
+      barcode: input.barcode ?? null,
+      product_type: input.product_type ?? null,
+      unit_type: input.unit_type ?? null,
+      is_service: input.is_service ?? false,
       cost_price: input.cost_price,
       margin_percent: input.margin_percent,
       group_id: input.group_id,
-      supplier_id: input.supplier_id
+      supplier_id: input.supplier_id,
+      notes: input.notes ?? null,
+      image_url: input.image_url ?? null
     })
   });
 
@@ -633,6 +789,9 @@ export const updateProduct = async (input: UpdateProductInput): Promise<void> =>
   const apiFailed = data?.success === false || payload?.success === false;
 
   if (!response.ok || apiFailed) {
-    throw new Error(getErrorMessage(data) || 'Falha ao atualizar produto no catálogo.');
+    throw new Error(getErrorMessage(data) || 'Falha ao atualizar produto no catÃ¡logo.');
   }
+
+  clearProductsCatalogCache();
 };
+

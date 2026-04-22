@@ -13,6 +13,10 @@ export interface Product {
   id: string;
   name: string;
   code: string;
+  barcode?: string;
+  productType?: string;
+  unitType?: string;
+  isService?: boolean;
   groupId: string;
   groupName?: string;
   supplierId: string;
@@ -21,6 +25,8 @@ export interface Product {
   margin: number;
   stock: number;
   minimumStock?: number;
+  notes?: string;
+  imageUrl?: string;
   status: 'ativo' | 'inativo';
 }
 
