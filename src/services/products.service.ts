@@ -53,6 +53,16 @@ const DEFAULT_LIST_ACTIVE_BRANDS_ENDPOINT =
 const LIST_ACTIVE_BRANDS_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/catalog/list_active_brands`
   : DEFAULT_LIST_ACTIVE_BRANDS_ENDPOINT;
+const DEFAULT_UPDATE_BRAND_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/update_brand';
+const UPDATE_BRAND_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/catalog/update_brand`
+  : DEFAULT_UPDATE_BRAND_ENDPOINT;
+const DEFAULT_DEACTIVATE_BRAND_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/deactivate_brand';
+const DEACTIVATE_BRAND_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/catalog/deactivate_brand`
+  : DEFAULT_DEACTIVATE_BRAND_ENDPOINT;
 
 export interface CreateProductInput {
   code: string;
@@ -868,6 +878,64 @@ export const createBrand = async (input: CreateBrandInput): Promise<void> => {
 
   activeBrandsCache = null;
   activeBrandsInFlight = null;
+};
+
+export const deactivateBrand = async (name: string): Promise<void> => {
+  const normalizedName = name.trim();
+  if (!normalizedName) {
+    throw new Error('Informe a marca para remover.');
+  }
+
+  const requestPayload = sanitizeDateLikeFields({
+    name: normalizedName,
+    is_active: false
+  });
+  const requestBody = JSON.stringify(requestPayload);
+  const endpoints = [
+    UPDATE_BRAND_ENDPOINT,
+    DEACTIVATE_BRAND_ENDPOINT,
+    CREATE_BRAND_ENDPOINT
+  ];
+
+  let lastErrorMessage = 'Falha ao remover marca.';
+
+  for (const endpoint of endpoints) {
+    try {
+      const response = await requestWithProductsMiddleware({
+        endpoint,
+        body: requestBody
+      });
+
+      const data = (await response.json().catch(() => null)) as
+        | {
+            success?: boolean;
+            message?: string;
+            payload?: Array<{ success?: boolean; message?: string }>;
+          }
+        | null;
+
+      if (response.status === 404) {
+        continue;
+      }
+
+      const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
+      const apiFailed = data?.success === false || payload?.success === false;
+
+      if (!response.ok || apiFailed) {
+        lastErrorMessage = getErrorMessage(data) || 'Falha ao remover marca.';
+        continue;
+      }
+
+      activeBrandsCache = null;
+      activeBrandsInFlight = null;
+      return;
+    } catch (error) {
+      lastErrorMessage =
+        error instanceof Error ? error.message : 'Falha ao remover marca.';
+    }
+  }
+
+  throw new Error(lastErrorMessage);
 };
 
 export const createProduct = async (input: CreateProductInput): Promise<void> => {

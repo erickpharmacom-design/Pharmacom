@@ -9,6 +9,7 @@ import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import {
   CepAddressResult,
   createOrUpdateSupplier,
+  findSupplierByDocument,
   getAddressByCep,
   getSuppliers,
   inactivateSupplier
@@ -98,6 +99,7 @@ const normalizeForSearch = (value: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
+const digitsOnly = (value: string) => value.replace(/\D/g, '');
 
 const getMatchScore = (supplier: Supplier, rawSearch: string) => {
   const search = normalizeForSearch(rawSearch);
@@ -398,6 +400,26 @@ const SuppliersPage = () => {
     if (normalized.zipCode && !isValidZipCodeBR(normalized.zipCode)) {
       setFormError('CEP inválido. Use 8 dígitos no formato 00000-000.');
       return;
+    }
+
+    if (!editingSupplierId) {
+      const normalizedDocument = digitsOnly(normalized.document);
+      if (normalizedDocument) {
+        let duplicateSupplier = null as Supplier | null;
+        try {
+          duplicateSupplier = await findSupplierByDocument(normalized.document);
+        } catch {
+          duplicateSupplier =
+            supplierList.find(
+              (supplier) => digitsOnly(supplier.document || '') === normalizedDocument
+            ) || null;
+        }
+
+        if (duplicateSupplier) {
+          setFormError(`O fornecedor com CNPJ ${formatCnpjBR(normalized.document)} já existe na base.`);
+          return;
+        }
+      }
     }
 
     setFormError(null);
@@ -863,7 +885,14 @@ const SuppliersPage = () => {
           )}
 
           {formError && (
-            <p className="text-sm text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
+            <p
+              className={`text-sm rounded-lg px-3 py-2 border ${
+                formError.toLowerCase().includes('já existe') ||
+                formError.toLowerCase().includes('ja existe')
+                  ? 'text-emerald-200 bg-emerald-500/10 border-emerald-500/30'
+                  : 'text-rose-300 bg-rose-500/10 border-rose-500/30'
+              }`}
+            >
               {formError}
             </p>
           )}

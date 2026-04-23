@@ -1,11 +1,10 @@
 ﻿
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Pencil, Plus, X } from 'lucide-react';
+import { ChevronDown, Menu, PackagePlus, Pencil, Plus, RefreshCw, Tags, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
 import DataTable from '@/components/ui/DataTable';
-import StatCard from '@/components/ui/StatCard';
 import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
@@ -14,6 +13,7 @@ import {
   createBrand,
   createProduct,
   createProductGroup,
+  getProductsCatalog,
   getActiveBrandsCatalog,
   getProductGroupsCatalog,
   getProductsCatalogPage,
@@ -30,15 +30,13 @@ const inputCls = 'w-full min-w-0 rounded-lg border border-white/12 bg-surface/70
 const selectCls = `${inputCls} themed-select pharma-select appearance-none pr-11`;
 const customValueCancelBtnCls =
   'absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md border border-white/15 bg-white/[0.04] text-[#9fb2ca] transition hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35';
-const HIDE_PRODUCTS_SUMMARY_VALUES = true;
-const HIDDEN_METRIC_VALUE = '••••';
 const PRODUCTS_PAGE_SIZE = 120;
 const DEFAULT_PRODUCT_TYPES = new Set(['normal', 'composto', 'kit']);
 const DEFAULT_UNIT_TYPES = new Set(['UN', 'ML', 'MG', 'CX', 'FR']);
 
 type FormState = {
   code: string; barcode: string; name: string; description: string; brand: string; productType: string; unitType: string; isService: boolean;
-  costPrice: string; marginPercent: string; salePrice: string; minimumStock: string; notes: string; isActive: boolean;
+  costPrice: string; salePrice: string; minimumStock: string; notes: string; isActive: boolean;
   supplierId: string; groupId: string; imageUrl: string;
 };
 
@@ -51,22 +49,15 @@ const formatMoney = (v: string) => {
   if (!d) return '';
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(d) / 100);
 };
-const parseNum = (v: string) => {
-  const n = Number(v.replace(/\s|%/g, '').replace(/\./g, '').replace(',', '.').trim());
-  return Number.isFinite(n) ? n : 0;
+const calculateMarginPercent = (costPrice: string, salePrice: string) => {
+  const cost = parseMoney(costPrice);
+  const sale = parseMoney(salePrice);
+  if (sale <= 0) return 0;
+  return ((sale - cost) / sale) * 100;
 };
-const normalizePercent = (v: string) => {
-  const c = v.replace(/[^\d,]/g, '');
-  if (!c) return '';
-  const i = c.indexOf(',');
-  if (i === -1) return c.replace(/^0+(?=\d)/, '') || '0';
-  const int = (c.slice(0, i).replace(/,/g, '').replace(/^0+(?=\d)/, '') || '0');
-  const dec = c.slice(i + 1).replace(/,/g, '').slice(0, 2);
-  return `${int},${dec}`;
-};
-const formatPercentInput = (value: number) =>
+const formatMarginPercent = (value: number) =>
   new Intl.NumberFormat('pt-BR', {
-    minimumFractionDigits: 2,
+    minimumFractionDigits: 0,
     maximumFractionDigits: 2
   }).format(Number.isFinite(value) ? value : 0);
 const getDescriptionPreview = (value?: string) => {
@@ -78,7 +69,7 @@ const getDescriptionPreview = (value?: string) => {
 
 const initial = (): FormState => ({
   code: '', barcode: '', name: '', description: '', brand: '', productType: '', unitType: '', isService: false,
-  costPrice: 'R$ 0,00', marginPercent: '', salePrice: 'R$ 0,00', minimumStock: '', notes: '', isActive: true,
+  costPrice: 'R$ 0,00', salePrice: 'R$ 0,00', minimumStock: '', notes: '', isActive: true,
   supplierId: '', groupId: '', imageUrl: ''
 });
 
@@ -93,7 +84,6 @@ const ProductsPage = () => {
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [autoPrice, setAutoPrice] = useState(true);
   const [customProductType, setCustomProductType] = useState(false);
   const [customUnitType, setCustomUnitType] = useState(false);
   const [customBrand, setCustomBrand] = useState(false);
@@ -110,11 +100,10 @@ const ProductsPage = () => {
   const [groupError, setGroupError] = useState<string | null>(null);
   const [groupSaving, setGroupSaving] = useState(false);
   const [openBrandModal, setOpenBrandModal] = useState(false);
-  const [brandName, setBrandName] = useState('');
-  const [brandDescription, setBrandDescription] = useState('');
-  const [brandLogoUrl, setBrandLogoUrl] = useState('');
   const [brandError, setBrandError] = useState<string | null>(null);
   const [brandSaving, setBrandSaving] = useState(false);
+  const [brandSearch, setBrandSearch] = useState('');
+  const [openQuickActionsModal, setOpenQuickActionsModal] = useState(false);
   const loadingProductsRef = useRef(false);
   const hasMoreProductsRef = useRef(true);
   const nextProductsPageRef = useRef(0);
@@ -145,11 +134,11 @@ const ProductsPage = () => {
     }
   }, []);
 
-  const loadBrands = useCallback(async () => {
+  const loadBrands = useCallback(async ({ force = false }: { force?: boolean } = {}) => {
     setLoadingBrands(true);
     setBrandsError(null);
     try {
-      const brands = await getActiveBrandsCatalog();
+      const brands = await getActiveBrandsCatalog({ force });
       setApiBrands(brands);
       return brands;
     } catch {
@@ -336,44 +325,50 @@ const ProductsPage = () => {
     setForm((c) => ({ ...c, supplierId: activeSupplierOptions[0].id }));
   }, [open, form.supplierId, activeSupplierOptions]);
 
-  const stockValue = useMemo(
-    () => list.reduce((acc, product) => acc + (Number.isFinite(product.price) ? product.price : 0), 0),
-    [list]
-  );
-  const activeProductsCountLabel = useMemo(() => {
-    if (HIDE_PRODUCTS_SUMMARY_VALUES) return 'Dados ocultos temporariamente';
-    const count = list.length;
-    return `${count} ${count === 1 ? 'produto ativo' : 'produtos ativos'}`;
-  }, [list]);
-  const lowStockCount = useMemo(
-    () =>
-      list.filter((item) => {
-        const min = Number.isFinite(item.minimumStock) ? Number(item.minimumStock) : 0;
-        return min > 0 && item.stock <= min;
-      }).length,
-    [list]
-  );
-  const productsWithoutBrandCount = useMemo(
-    () => list.filter((item) => !item.brand?.trim()).length,
-    [list]
-  );
-  const averageSalePrice = useMemo(
-    () => (list.length > 0 ? stockValue / list.length : 0),
-    [list, stockValue]
-  );
   const filtered = useMemo(() => list.filter((p) => {
     const n = normalize(search); if (!n) return true;
     return [p.name, p.code, p.brand ?? ''].some((f) => normalize(f).includes(n));
   }), [list, search]);
+  const computedMarginPercent = useMemo(
+    () => calculateMarginPercent(form.costPrice, form.salePrice),
+    [form.costPrice, form.salePrice]
+  );
+  const computedMarginDisplay = useMemo(
+    () => formatMarginPercent(computedMarginPercent),
+    [computedMarginPercent]
+  );
+  const filteredBrandsCatalog = useMemo(() => {
+    const term = normalize(brandSearch);
+    if (!term) return brandOptions;
+    return brandOptions.filter((item) => normalize(item).includes(term));
+  }, [brandOptions, brandSearch]);
+  const trimmedBrandSearch = brandSearch.trim();
+  const exactBrandMatch = useMemo(
+    () => brandOptions.find((item) => normalize(item) === normalize(trimmedBrandSearch)) ?? null,
+    [brandOptions, trimmedBrandSearch]
+  );
+  const canCreateBrandFromSearch = Boolean(trimmedBrandSearch) && !exactBrandMatch;
+
+  const closeBrandModal = () => {
+    if (brandSaving) return;
+    setOpenBrandModal(false);
+    setBrandSearch('');
+    setBrandError(null);
+  };
+
+  const openBrandManager = () => {
+    setBrandError(null);
+    setBrandSearch('');
+    setOpenBrandModal(true);
+    void loadBrands({ force: true });
+  };
 
   const setField = useCallback(<K extends keyof FormState>(k: K, v: FormState[K]) => { setForm((c) => ({ ...c, [k]: v })); setError(null); }, []);
-  const recalcSale = (cost: string, margin: string) => formatMoney(String((parseMoney(cost) * (1 + parseNum(margin) / 100)) * 100));
   const closeModal = () => {
     setOpen(false);
     setEditingProductId(null);
     setForm(initial());
     setError(null);
-    setAutoPrice(true);
     setSaving(false);
     setCustomProductType(false);
     setCustomUnitType(false);
@@ -401,7 +396,6 @@ const ProductsPage = () => {
       Boolean(resolvedUnitType) && !DEFAULT_UNIT_TYPES.has(resolvedUnitType.toUpperCase())
     );
     setCustomBrand(Boolean(resolvedBrand) && !brandOptions.includes(resolvedBrand));
-    setAutoPrice(false);
     setForm({
       code: product.code || '',
       barcode: product.barcode || '',
@@ -412,7 +406,6 @@ const ProductsPage = () => {
       unitType: resolvedUnitType,
       isService: product.isService ?? false,
       costPrice: formatMoney(String(Math.round(getProductCost(product) * 100))),
-      marginPercent: formatPercentInput((product.margin || 0) * 100),
       salePrice: formatMoney(String(Math.round((product.price || 0) * 100))),
       minimumStock: String(Number.isFinite(product.minimumStock) ? product.minimumStock : product.stock ?? 0),
       notes: product.notes || '',
@@ -436,6 +429,22 @@ const ProductsPage = () => {
     if (!code || !name) return setError('Preencha código e nome.');
     if (!Number.isInteger(supplierId)) return setError('Fornecedor inválido.');
     if (!Number.isInteger(groupId)) return setError('Grupo inválido.');
+    if (!editingProductId) {
+      let productsForDuplicateCheck = list;
+      try {
+        productsForDuplicateCheck = await getProductsCatalog({ force: true });
+      } catch {
+        productsForDuplicateCheck = list;
+      }
+
+      const duplicateProduct = productsForDuplicateCheck.find(
+        (product) => normalize(product.name) === normalize(name)
+      );
+      if (duplicateProduct) {
+        setError(`O produto "${duplicateProduct.name}" já existe na base.`);
+        return;
+      }
+    }
 
     setSaving(true);
     try {
@@ -458,7 +467,7 @@ const ProductsPage = () => {
           is_service: form.isService,
           cost_price: cost,
           sale_price: sale,
-          margin_percent: parseNum(form.marginPercent),
+          margin_percent: computedMarginPercent,
           minimum_stock: Math.floor(min),
           supplier_id: supplierId,
           group_id: groupId,
@@ -478,7 +487,7 @@ const ProductsPage = () => {
           is_service: form.isService,
           cost_price: cost,
           sale_price: sale,
-          margin_percent: parseNum(form.marginPercent),
+          margin_percent: computedMarginPercent,
           minimum_stock: Math.floor(min),
           supplier_id: supplierId,
           group_id: groupId,
@@ -539,19 +548,14 @@ const ProductsPage = () => {
     }
   };
 
-  const onCreateBrand = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const onCreateBrand = async (rawName: string) => {
     if (brandSaving) return;
-    const name = brandName.trim();
+    const name = rawName.trim();
     if (!name) return setBrandError('Informe o nome da marca.');
 
     const duplicate = brandOptions.find((item) => normalize(item) === normalize(name));
     if (duplicate) {
       setField('brand', duplicate);
-      setOpenBrandModal(false);
-      setBrandName('');
-      setBrandDescription('');
-      setBrandLogoUrl('');
       setBrandError(null);
       return;
     }
@@ -562,16 +566,12 @@ const ProductsPage = () => {
     try {
       await createBrand({
         name,
-        description: brandDescription.trim() || undefined,
-        logo_url: brandLogoUrl.trim() || null,
         is_active: true
       });
       setField('brand', name);
-      setOpenBrandModal(false);
-      setBrandName('');
-      setBrandDescription('');
-      setBrandLogoUrl('');
-      await loadBrands();
+      setBrandSearch(name);
+      await loadBrands({ force: true });
+      setBrandError(null);
     } catch (err) {
       setBrandError(err instanceof Error ? err.message : 'Falha ao criar marca.');
     } finally {
@@ -580,12 +580,15 @@ const ProductsPage = () => {
   };
 
   const actionBtn = (
-    <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={() => setOpenBrandModal(true)} className="products-sheen-button inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/[0.03] px-4 py-2.5 text-sm font-semibold text-[#d5e5f7] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:text-[#8fc8f8]">
-        <Plus className="h-4 w-4" /> Nova marca
-      </button>
-      <button type="button" onClick={openCreateModal} className="products-sheen-button inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_22px_rgba(63,169,245,0.28)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary-dark">
-        <Plus className="h-4 w-4" /> Novo produto
+    <div className="flex items-center">
+      <button
+        type="button"
+        onClick={() => setOpenQuickActionsModal(true)}
+        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e5f7] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary/10 hover:text-[#8fc8f8]"
+        aria-label="Abrir ações rápidas"
+        title="Ações rápidas"
+      >
+        <Menu className="h-5 w-5" />
       </button>
     </div>
   );
@@ -598,48 +601,6 @@ const ProductsPage = () => {
       {refreshingProducts && !loading ? (
         <div className="products-refresh-chip text-xs">Atualizando produtos...</div>
       ) : null}
-      <section className="products-hero-panel p-4 sm:p-5">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="products-kpi-card p-3.5">
-            <p className="text-[11px] uppercase tracking-[0.09em] text-[#92a8c3]">Valor total</p>
-            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">
-              {HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : formatCurrency(stockValue)}
-            </p>
-          </div>
-          <div className="products-kpi-card p-3.5">
-            <p className="text-[11px] uppercase tracking-[0.09em] text-[#92a8c3]">Produtos ativos</p>
-            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">
-              {HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : list.length}
-            </p>
-          </div>
-          <div className="products-kpi-card p-3.5">
-            <p className="text-[11px] uppercase tracking-[0.09em] text-[#92a8c3]">Estoque em atenção</p>
-            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">
-              {HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : lowStockCount}
-            </p>
-          </div>
-          <div className="products-kpi-card p-3.5">
-            <p className="text-[11px] uppercase tracking-[0.09em] text-[#92a8c3]">Preço médio</p>
-            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">
-              {HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : formatCurrency(averageSalePrice)}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <StatCard
-          label="Valor total em produtos"
-          value={HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : formatCurrency(stockValue)}
-          helper={activeProductsCountLabel}
-        />
-        <StatCard
-          label="Qualidade de cadastro"
-          value={HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : `${productsWithoutBrandCount}`}
-          helper="Produtos sem marca definida"
-        />
-      </div>
-
       <SectionCard padded={false}>
         <div className="border-b border-white/5 p-4"><FilterBar searchPlaceholder="Buscar por nome, código ou marca" searchValue={search} onSearchChange={setSearch} actions={actionBtn} /></div>
         <div className="products-table p-4"><DataTable data={filtered} stickyHeader maxBodyHeight="min(70dvh, 44rem)" minTableWidth="1180px" scrollRegionLabel="Tabela de produtos" onReachEnd={() => { if (!search.trim() && hasMoreProducts && !loadingMoreProducts) void loadProducts(); }} columns={[
@@ -747,7 +708,17 @@ const ProductsPage = () => {
         panelClassName="h-[96dvh] border-[#223347] bg-[rgba(8,14,24,0.97)]"
       >
         <form onSubmit={onCreate} className="space-y-8">
-          {error ? <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">{error}</div> : null}
+          {error ? (
+            <div
+              className={`rounded-xl px-4 py-3 text-sm ${
+                error.toLowerCase().includes('já existe') || error.toLowerCase().includes('ja existe')
+                  ? 'border border-emerald-400/40 bg-emerald-500/10 text-emerald-100'
+                  : 'border border-rose-400/40 bg-rose-500/10 text-rose-100'
+              }`}
+            >
+              {error}
+            </div>
+          ) : null}
 
           <section className="space-y-8">
             <div className="space-y-4 border-b border-white/10 pb-6">
@@ -900,7 +871,7 @@ const ProductsPage = () => {
                         </select>
                         <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
                       </div>
-                      <button type="button" onClick={() => setOpenBrandModal(true)} className="shrink-0 rounded-lg border border-primary/45 bg-primary/15 px-3 py-3 text-xs font-semibold uppercase tracking-[0.06em] text-[#8fc8f8] transition hover:bg-primary/25">Nova marca</button>
+                      <button type="button" onClick={openBrandManager} className="shrink-0 rounded-lg border border-primary/45 bg-primary/15 px-3 py-3 text-xs font-semibold uppercase tracking-[0.06em] text-[#8fc8f8] transition hover:bg-primary/25">Nova marca</button>
                     </div>
                   )}
                   {!customBrand && !loadingBrands && !brandsError && brandOptions.length === 0 ? (
@@ -909,7 +880,7 @@ const ProductsPage = () => {
                   {brandsError ? (
                     <button
                       type="button"
-                      onClick={() => { void loadBrands(); }}
+                      onClick={() => { void loadBrands({ force: true }); }}
                       className="text-[11px] font-medium text-[#8fc8f8] transition hover:text-[#b5dcff]"
                     >
                       {brandsError} Tentar novamente.
@@ -924,9 +895,9 @@ const ProductsPage = () => {
             <div className="space-y-4 rounded-2xl border border-[#365d80] bg-[linear-gradient(165deg,rgba(36,77,112,0.26),rgba(13,23,36,0.9))] p-5">
               <p className="text-sm font-semibold uppercase tracking-[0.08em] text-[#eff6ff]">Preços e estoque</p>
               <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-2"><span className={labelCls}>Preço de custo *</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.costPrice} onChange={(e) => { const n = formatMoney(e.target.value); if (autoPrice) { setForm((c) => ({ ...c, costPrice: n, salePrice: recalcSale(n, c.marginPercent) })); setError(null); return; } setField('costPrice', n); }} /></label>
-                <label className="space-y-2"><span className={labelCls}>Margem (%)</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" inputMode="decimal" placeholder="0,00" value={form.marginPercent} onChange={(e) => { const n = normalizePercent(e.target.value); if (autoPrice) { setForm((c) => ({ ...c, marginPercent: n, salePrice: recalcSale(c.costPrice, n) })); setError(null); return; } setField('marginPercent', n); }} onBlur={() => setField('marginPercent', form.marginPercent ? new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(parseNum(form.marginPercent)) : '')} /></label>
-                <label className="space-y-2"><span className={labelCls}>Preço de venda *</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.salePrice} onChange={(e) => { setAutoPrice(false); setField('salePrice', formatMoney(e.target.value)); }} /></label>
+                <label className="space-y-2"><span className={labelCls}>Preço de custo *</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.costPrice} onChange={(e) => setField('costPrice', formatMoney(e.target.value))} /></label>
+                <label className="space-y-2"><span className={labelCls}>Margem (%)</span><input className={`${inputCls} bg-primary/10 border-primary/35 cursor-not-allowed opacity-90`} type="text" value={`${computedMarginDisplay}%`} readOnly aria-readonly /></label>
+                <label className="space-y-2"><span className={labelCls}>Preço de venda *</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.salePrice} onChange={(e) => setField('salePrice', formatMoney(e.target.value))} /></label>
                 <label className="space-y-2"><span className={labelCls}>Estoque mínimo</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" placeholder="Quantidade" value={form.minimumStock} onChange={(e) => setField('minimumStock', e.target.value)} /></label>
               </div>
             </div>
@@ -979,24 +950,170 @@ const ProductsPage = () => {
         </form>
       </ModalShell>
 
-      <ModalShell open={openBrandModal} onClose={() => { if (!brandSaving) { setOpenBrandModal(false); setBrandName(''); setBrandDescription(''); setBrandLogoUrl(''); setBrandError(null); } }} title="Criar marca" panelClassName="w-[min(560px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]">
-        <form onSubmit={onCreateBrand} className="space-y-5">
+      <ModalShell
+        open={openQuickActionsModal}
+        onClose={() => setOpenQuickActionsModal(false)}
+        title="Escolha uma ação"
+        panelClassName="w-[min(560px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+      >
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={() => {
+              setOpenQuickActionsModal(false);
+              openCreateModal();
+            }}
+            className="inline-flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/[0.03] px-4 py-3 text-left text-sm font-semibold text-[#dce8f8] transition hover:border-primary/45 hover:bg-primary/10"
+          >
+            <PackagePlus className="h-4 w-4" />
+            Novo produto
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOpenQuickActionsModal(false);
+              openBrandManager();
+            }}
+            className="inline-flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/[0.03] px-4 py-3 text-left text-sm font-semibold text-[#dce8f8] transition hover:border-primary/45 hover:bg-primary/10"
+          >
+            <Tags className="h-4 w-4" />
+            Adicionar marcas
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOpenQuickActionsModal(false);
+              openBrandManager();
+            }}
+            className="inline-flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/[0.03] px-4 py-3 text-left text-sm font-semibold text-[#dce8f8] transition hover:border-primary/45 hover:bg-primary/10"
+          >
+            <Tags className="h-4 w-4" />
+            Ver marcas cadastradas
+          </button>
+          <div className="flex justify-end pt-2">
+            <button
+              type="button"
+              onClick={() => setOpenQuickActionsModal(false)}
+              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white"
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
+      </ModalShell>
+
+      <ModalShell
+        open={openBrandModal}
+        onClose={closeBrandModal}
+        title="Adicionar marcas"
+        panelClassName="w-[min(860px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+      >
+        <div className="space-y-5">
+          <p className="text-sm text-[#9fb2ca]">
+            Consulte a base atual antes de cadastrar uma nova marca.
+          </p>
           {brandError ? (
             <div
               className={`rounded-xl px-4 py-3 text-sm ${
-                brandError.toLowerCase().includes('sucesso')
-                  ? 'border border-emerald-400/40 bg-emerald-500/10 text-emerald-100'
-                  : 'border border-rose-400/40 bg-rose-500/10 text-rose-100'
+                'border border-rose-400/40 bg-rose-500/10 text-rose-100'
               }`}
             >
               {brandError}
             </div>
           ) : null}
-          <div className="space-y-2"><span className={labelCls}>Nome da marca *</span><input className={inputCls} value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="Marca" /></div>
-          <div className="space-y-2"><span className={labelCls}>Descrição</span><textarea className={`${inputCls} min-h-[96px] resize-y`} value={brandDescription} onChange={(e) => setBrandDescription(e.target.value)} placeholder="Descrição opcional da marca" /></div>
-          <div className="space-y-2"><span className={labelCls}>URL do logo</span><input className={inputCls} value={brandLogoUrl} onChange={(e) => setBrandLogoUrl(e.target.value)} placeholder="https://..." /></div>
-          <div className="flex justify-end gap-3"><button type="button" onClick={() => { if (!brandSaving) { setOpenBrandModal(false); setBrandName(''); setBrandDescription(''); setBrandLogoUrl(''); setBrandError(null); } }} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={brandSaving} className="inline-flex min-w-[140px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{brandSaving ? (<><ButtonSpinner className="text-background" />Criando...</>) : 'Criar marca'}</button></div>
-        </form>
+
+          <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+            <div className="flex flex-col gap-3 md:flex-row md:items-end">
+              <div className="flex-1 space-y-2">
+                <span className={labelCls}>Buscar marca</span>
+                <input
+                  className={inputCls}
+                  value={brandSearch}
+                  onChange={(e) => setBrandSearch(e.target.value)}
+                  placeholder="Digite o nome da marca"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => { void loadBrands({ force: true }); }}
+                disabled={loadingBrands || brandSaving}
+                className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/20 px-4 py-2.5 text-sm font-medium text-[#d5e5f7] transition hover:border-primary/45 hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RefreshCw className="h-4 w-4" />
+                Atualizar lista
+              </button>
+            </div>
+            <p className="text-xs text-[#7f91a8]">
+              A busca vai filtrando as marcas existentes para evitar duplicidade.
+            </p>
+
+            {exactBrandMatch ? (
+              <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+                A marca <strong>{exactBrandMatch}</strong> já existe na base.
+              </div>
+            ) : null}
+
+            {canCreateBrandFromSearch ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-black/40 px-4 py-3 md:flex-row md:items-center md:justify-between">
+                <div className="text-sm text-[#d6e2f2]">
+                  <p className="font-semibold">Nenhuma marca com esse nome exato foi encontrada.</p>
+                  <p>{trimmedBrandSearch}.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { void onCreateBrand(trimmedBrandSearch); }}
+                  disabled={brandSaving}
+                  className="inline-flex items-center justify-center rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-[#041b10] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {brandSaving ? (
+                    <>
+                      <ButtonSpinner className="text-[#041b10]" />
+                      Adicionando...
+                    </>
+                  ) : (
+                    `Adicionar "${trimmedBrandSearch}"`
+                  )}
+                </button>
+              </div>
+            ) : null}
+
+            <div className="rounded-xl border border-white/10">
+              <div className="flex items-center justify-between border-b border-white/10 px-3 py-2 text-xs text-[#9fb2ca]">
+                <span>Marcas cadastradas</span>
+                <span>{filteredBrandsCatalog.length} resultados</span>
+              </div>
+              <div className="max-h-[320px] overflow-y-auto">
+                {filteredBrandsCatalog.length ? (
+                  filteredBrandsCatalog.map((brand, index) => (
+                    <div
+                      key={brand}
+                      className="flex items-center gap-3 border-b border-white/5 px-3 py-2 last:border-b-0"
+                    >
+                      <div className="min-w-0">
+                        <span className="mr-2 text-xs text-[#6f8299]">{index + 1}.</span>
+                        <span className="truncate text-sm font-medium text-[#e6eefb]">{brand}</span>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="px-3 py-8 text-center text-sm text-[#9fb2ca]">
+                    Nenhuma marca encontrada para esta busca.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={closeBrandModal}
+              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white"
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
       </ModalShell>
     </div>
   );
