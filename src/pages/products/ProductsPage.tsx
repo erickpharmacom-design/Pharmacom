@@ -366,7 +366,7 @@ const ProductsPage = () => {
     return [p.name, p.code, p.brand ?? ''].some((f) => normalize(f).includes(n));
   }), [list, search]);
 
-  const setField = <K extends keyof FormState>(k: K, v: FormState[K]) => { setForm((c) => ({ ...c, [k]: v })); setError(null); };
+  const setField = useCallback(<K extends keyof FormState>(k: K, v: FormState[K]) => { setForm((c) => ({ ...c, [k]: v })); setError(null); }, []);
   const recalcSale = (cost: string, margin: string) => formatMoney(String((parseMoney(cost) * (1 + parseNum(margin) / 100)) * 100));
   const closeModal = () => {
     setOpen(false);

@@ -579,7 +579,7 @@ const ClientsPage = () => {
       .map((entry) => entry.client);
   }, [clientList, searchQuery]);
 
-  const visibleClients = useMemo(() => filteredClients, [filteredClients]);
+  const visibleClients = filteredClients;
 
   const openCreateModal = () => {
     const defaultSeller = pickDefaultSeller(sellerList);
@@ -935,11 +935,7 @@ const ClientsPage = () => {
         isActive: true
       };
 
-      if (editingClientId) {
-        await createOrUpdateClient(requestPayload);
-      } else {
-        await createOrUpdateClient(requestPayload);
-      }
+      await createOrUpdateClient(requestPayload);
 
       const [clientsResult, sellersData] = await Promise.all([
         getClients({ page: 1, perPage: CLIENTS_PAGE_SIZE }),
@@ -988,7 +984,21 @@ const ClientsPage = () => {
       try {
         await inactivateClient(parsedId);
         setClientToDelete(null);
-        window.location.reload();
+        const [clientsResult, sellersData] = await Promise.all([
+          getClients({ page: 1, perPage: CLIENTS_PAGE_SIZE }),
+          getSellers()
+        ]);
+        setClientList(clientsResult.items.map((client) => ({ ...client })));
+        setCurrentPage(clientsResult.currentPage);
+        setTotalPages(clientsResult.totalPages);
+        setTotalCount(clientsResult.totalCount);
+        setSellerList(
+          clientsResult.items.reduce(
+            (nextList, client) =>
+              ensureSellerOption(nextList, client.sellerId, client.sellerName || ''),
+            sellersData.map((seller) => ({ ...seller }))
+          )
+        );
       } catch (error) {
         setDeleteClientError(
           error instanceof Error ? error.message : 'Falha ao excluir cliente.'
