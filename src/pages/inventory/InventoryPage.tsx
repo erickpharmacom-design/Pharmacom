@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pencil } from 'lucide-react';
+import { ChevronDown, Pencil } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import StatCard from '@/components/ui/StatCard';
@@ -9,6 +9,7 @@ import ModalShell from '@/components/ui/ModalShell';
 import SideDrawer from '@/components/ui/SideDrawer';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import SearchInput from '@/components/ui/SearchInput';
+import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { Product, StockBalance, StockMovement } from '@/types/domain';
 import { formatCurrency, formatShortDate } from '@/utils/format';
 import {
@@ -29,6 +30,15 @@ const parseSafeNumber = (value: unknown, fallback = 0) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 };
+
+const resolveSignedMovementQuantity = (movement: StockMovement) => {
+  const absoluteQuantity = Math.abs(parseSafeNumber(movement.quantity, 0));
+  if (movement.type === 'entrada') return absoluteQuantity;
+  if (movement.type === 'saida') return -absoluteQuantity;
+  return parseSafeNumber(movement.quantity, 0);
+};
+
+const formatSignedQuantity = (value: number) => (value > 0 ? `+${value}` : `${value}`);
 
 type PendingAdjustment = {
   movementType: StockMovement['type'];
@@ -381,23 +391,58 @@ const InventoryPage = () => {
             {
               key: 'createdAt',
               header: 'Data',
-              render: (row) => formatShortDate(row.createdAt)
+              render: (row) => <span className="text-[#d8e5f4]">{formatShortDate(row.createdAt)}</span>
             },
             {
               key: 'productId',
               header: 'Produto',
-              render: (row) => productMap[row.productId]?.name || row.productId
+              render: (row) => (
+                <span className="font-medium text-[#eef5ff]">{productMap[row.productId]?.name || row.productId}</span>
+              )
             },
             {
               key: 'type',
               header: 'Tipo',
-              render: (row) => movementReasonLabels[row.type]
+              render: (row) => (
+                <span
+                  className={[
+                    'inline-flex rounded-full px-2.5 py-1 text-xs font-medium',
+                    row.type === 'entrada'
+                      ? 'bg-emerald-500/10 text-emerald-300'
+                      : row.type === 'saida'
+                        ? 'bg-rose-500/10 text-rose-300'
+                        : 'bg-white/10 text-[#c8d7ea]'
+                  ]
+                    .join(' ')
+                    .trim()}
+                >
+                  {movementReasonLabels[row.type]}
+                </span>
+              )
             },
             {
               key: 'quantity',
               header: 'Quantidade',
               align: 'right',
-              render: (row) => `${row.quantity > 0 ? '+' : ''}${row.quantity}`
+              render: (row) => {
+                const signedQuantity = resolveSignedMovementQuantity(row);
+                return (
+                  <span
+                    className={[
+                      'font-semibold tabular-nums',
+                      signedQuantity > 0
+                        ? 'text-emerald-300'
+                        : signedQuantity < 0
+                          ? 'text-rose-300'
+                          : 'text-[#d8e5f4]'
+                    ]
+                      .join(' ')
+                      .trim()}
+                  >
+                    {formatSignedQuantity(signedQuantity)}
+                  </span>
+                );
+              }
             }
           ]}
         />
@@ -446,16 +491,19 @@ const InventoryPage = () => {
                 <label htmlFor="inventory-adjustment-reason" className="text-xs uppercase tracking-[0.08em] text-text-secondary">
                   Motivo
                 </label>
-                <select
+                <div className="relative mt-2">
+                  <select
                   id="inventory-adjustment-reason"
                   value={adjustmentReason}
                   onChange={(event) => setAdjustmentReason(event.target.value as StockMovement['type'])}
-                  className="mt-2 w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 text-sm text-white outline-none transition focus:border-primary/50"
+                  className="pharma-select themed-select w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 pr-10 text-sm text-white outline-none transition focus:border-primary/50"
                 >
                   <option value="entrada">Entrada de estoque</option>
                   <option value="saida">Saída de estoque</option>
                   <option value="ajuste">Ajuste de estoque</option>
-                </select>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
+                </div>
               </div>
 
               {adjustmentReason === 'ajuste' ? (
@@ -522,7 +570,7 @@ const InventoryPage = () => {
             <p className="text-sm text-text-secondary">
               {pendingAdjustment.movementType === 'ajuste'
                 ? 'O saldo será ajustado para o valor informado.'
-                : `A movimentação registrará ${Math.abs(pendingAdjustment.movementQuantity)} un neste item.`}
+                : `A movimentação registrará ${formatSignedQuantity( pendingAdjustment.movementType === 'entrada' ? Math.abs(pendingAdjustment.movementQuantity) : -Math.abs(pendingAdjustment.movementQuantity) )} un neste item.`}
             </p>
 
             <div className="flex justify-end gap-3">
@@ -542,7 +590,7 @@ const InventoryPage = () => {
               >
                 {applyingAdjustment ? (
                   <>
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-background/35 border-t-background" />
+                    <ButtonSpinner className="text-background" />
                     Criando movimentação...
                   </>
                 ) : (
@@ -558,4 +606,5 @@ const InventoryPage = () => {
 };
 
 export default InventoryPage;
+
 

@@ -20,7 +20,7 @@ const Router = () => {
       path: '/',
       element: <AppLayout />,
       children: [
-        { path: '/', element: <Navigate to="/dashboard" replace /> },
+        { path: '/', element: <Navigate to="/inventory" replace /> },
         { path: '/dashboard', element: <DashboardPage /> },
         { path: '/products', element: <ProductsPage /> },
         { path: '/inventory', element: <InventoryPage /> },

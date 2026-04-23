@@ -1,5 +1,6 @@
 import { products, productGroups, suppliers } from '@/mocks/products';
 import { Product, ProductGroup, Supplier } from '@/types/domain';
+import { sanitizeDateLikeFields } from '@/utils/payloadGuards';
 
 export const getProducts = async (): Promise<Product[]> =>
   products.filter((product) => product.status !== 'inativo');
@@ -870,13 +871,14 @@ export const getActiveBrandsCatalog = async ({
 export const createProductGroup = async (
   input: CreateProductGroupInput
 ): Promise<number> => {
+  const requestPayload = sanitizeDateLikeFields({
+    name: input.name.trim(),
+    description: input.description?.trim() || null,
+    is_active: input.isActive ?? true
+  });
   const response = await requestWithProductsMiddleware({
     endpoint: CREATE_PRODUCT_GROUP_ENDPOINT,
-    body: JSON.stringify({
-      name: input.name.trim(),
-      description: input.description?.trim() || null,
-      is_active: input.isActive ?? true
-    })
+    body: JSON.stringify(requestPayload)
   });
 
   const data = (await response.json().catch(() => null)) as unknown;
@@ -894,14 +896,15 @@ export const createProductGroup = async (
 };
 
 export const createBrand = async (input: CreateBrandInput): Promise<void> => {
+  const requestPayload = sanitizeDateLikeFields({
+    name: input.name.trim(),
+    description: input.description?.trim() || null,
+    logo_url: input.logo_url ?? null,
+    is_active: input.is_active ?? true
+  });
   const response = await requestWithProductsMiddleware({
     endpoint: CREATE_BRAND_ENDPOINT,
-    body: JSON.stringify({
-      name: input.name.trim(),
-      description: input.description?.trim() || null,
-      logo_url: input.logo_url ?? null,
-      is_active: input.is_active ?? true
-    })
+    body: JSON.stringify(requestPayload)
   });
 
   const data = (await response.json().catch(() => null)) as
@@ -932,27 +935,28 @@ export const createProduct = async (input: CreateProductInput): Promise<void> =>
     throw new Error('Grupo invÃ¡lido. Selecione um grupo existente.');
   }
 
+  const requestPayload = sanitizeDateLikeFields({
+    code: input.code.trim(),
+    name: input.name.trim(),
+    description: input.description ?? null,
+    brand: input.brand ?? null,
+    barcode: input.barcode ?? null,
+    product_type: input.product_type ?? null,
+    unit_type: input.unit_type ?? null,
+    is_service: input.is_service ?? false,
+    cost_price: input.cost_price,
+    sale_price: input.sale_price ?? null,
+    margin_percent: input.margin_percent,
+    minimum_stock: input.minimum_stock ?? null,
+    group_id: input.group_id,
+    supplier_id: input.supplier_id,
+    notes: input.notes ?? null,
+    image_url: input.image_url ?? null,
+    is_active: input.is_active ?? true
+  });
   const response = await requestWithProductsMiddleware({
     endpoint: CREATE_PRODUCT_ENDPOINT,
-    body: JSON.stringify({
-      code: input.code.trim(),
-      name: input.name.trim(),
-      description: input.description ?? null,
-      brand: input.brand ?? null,
-      barcode: input.barcode ?? null,
-      product_type: input.product_type ?? null,
-      unit_type: input.unit_type ?? null,
-      is_service: input.is_service ?? false,
-      cost_price: input.cost_price,
-      sale_price: input.sale_price ?? null,
-      margin_percent: input.margin_percent,
-      minimum_stock: input.minimum_stock ?? null,
-      group_id: input.group_id,
-      supplier_id: input.supplier_id,
-      notes: input.notes ?? null,
-      image_url: input.image_url ?? null,
-      is_active: input.is_active ?? true
-    })
+    body: JSON.stringify(requestPayload)
   });
 
   const data = (await response.json().catch(() => null)) as
@@ -990,28 +994,29 @@ export const updateProduct = async (input: UpdateProductInput): Promise<void> =>
     throw new Error('Fornecedor invÃ¡lido. Selecione um fornecedor existente.');
   }
 
+  const requestPayload = sanitizeDateLikeFields({
+    id: input.id,
+    code: input.code.trim(),
+    name: input.name.trim(),
+    description: input.description ?? null,
+    brand: input.brand ?? null,
+    barcode: input.barcode ?? null,
+    product_type: input.product_type ?? null,
+    unit_type: input.unit_type ?? null,
+    is_service: input.is_service ?? false,
+    cost_price: input.cost_price,
+    sale_price: input.sale_price ?? null,
+    margin_percent: input.margin_percent,
+    minimum_stock: input.minimum_stock ?? null,
+    group_id: input.group_id,
+    supplier_id: input.supplier_id,
+    notes: input.notes ?? null,
+    image_url: input.image_url ?? null,
+    is_active: input.is_active ?? true
+  });
   const response = await requestWithProductsMiddleware({
     endpoint: UPDATE_PRODUCT_ENDPOINT,
-    body: JSON.stringify({
-      id: input.id,
-      code: input.code.trim(),
-      name: input.name.trim(),
-      description: input.description ?? null,
-      brand: input.brand ?? null,
-      barcode: input.barcode ?? null,
-      product_type: input.product_type ?? null,
-      unit_type: input.unit_type ?? null,
-      is_service: input.is_service ?? false,
-      cost_price: input.cost_price,
-      sale_price: input.sale_price ?? null,
-      margin_percent: input.margin_percent,
-      minimum_stock: input.minimum_stock ?? null,
-      group_id: input.group_id,
-      supplier_id: input.supplier_id,
-      notes: input.notes ?? null,
-      image_url: input.image_url ?? null,
-      is_active: input.is_active ?? true
-    })
+    body: JSON.stringify(requestPayload)
   });
 
   const data = (await response.json().catch(() => null)) as

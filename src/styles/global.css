@@ -13,10 +13,40 @@
   --color-text-secondary: #aebed2;
   --color-accent-metal: #bfc3c7;
   --overlay-spacing: clamp(1rem, 2vw, 1.5rem);
+  --scrollbar-size: 10px;
+  --scrollbar-size-compact: 8px;
+  --scrollbar-track: rgba(255, 255, 255, 0.06);
+  --scrollbar-track-hover: rgba(255, 255, 255, 0.1);
+  --scrollbar-thumb: rgba(63, 169, 245, 0.72);
+  --scrollbar-thumb-hover: rgba(101, 198, 255, 0.9);
+  --scrollbar-thumb-active: rgba(126, 210, 255, 0.98);
 }
 
 html, body, #root {
   height: 100%;
+  scrollbar-width: auto;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#root::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track,
+#root::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+#root::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid rgba(7, 13, 22, 0.92);
 }
 
 body {
@@ -116,21 +146,39 @@ body {
 }
 
 .scroll-area {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-primary) rgba(255,255,255,0.08);
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scroll-behavior: smooth;
 }
 
 .scroll-area::-webkit-scrollbar {
-  width: 10px;
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
 }
 
 .scroll-area::-webkit-scrollbar-track {
-  background: rgba(255,255,255,0.04);
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+  transition: background-color 160ms ease;
 }
 
 .scroll-area::-webkit-scrollbar-thumb {
-  background-color: var(--color-primary);
+  background-color: var(--scrollbar-thumb);
   border-radius: 9999px;
+  border: 2px solid rgba(8, 16, 28, 0.9);
+}
+
+.scroll-area:hover::-webkit-scrollbar-track {
+  background: var(--scrollbar-track-hover);
+}
+
+.scroll-area:hover::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+.scroll-area::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
 }
 
 .card-surface {
@@ -158,48 +206,77 @@ body {
 
 .table-grid th,
 .table-grid td {
-  @apply px-4 py-3 text-left text-sm align-middle;
+  @apply px-5 py-4 text-left text-sm align-middle;
 }
 
 .table-grid th {
-  @apply uppercase tracking-[0.09em] text-[11px] text-text-secondary/85 font-semibold border-b border-white/5;
+  @apply uppercase tracking-[0.06em] text-[12px] text-[#b8c6d9] font-semibold border-b border-white/10;
+  letter-spacing: 0.06em;
 }
 
 .table-grid td {
-  transition: background-color 180ms ease, color 180ms ease, transform 180ms ease;
+  color: #e9f1fc;
+  line-height: 1.55;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 .table-grid tr:hover td {
-  background: rgba(85, 194, 255, 0.035);
+  background: rgba(86, 150, 214, 0.12);
+}
+
+.table-scroll-area:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px rgba(97, 193, 255, 0.6);
 }
 
 .table-grid tbody tr:nth-child(even) td {
-  background: rgba(255, 255, 255, 0.008);
+  background: rgba(255, 255, 255, 0.02);
 }
 
 .table-scroll-area {
+  scrollbar-gutter: stable both-edges;
   scrollbar-width: thin;
-  scrollbar-color: rgba(63, 169, 245, 0.95) rgba(255, 255, 255, 0.08);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 .table-scroll-area::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: var(--scrollbar-size-compact);
+  height: var(--scrollbar-size-compact);
 }
 
 .table-scroll-area::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+  transition: background-color 160ms ease;
 }
 
 .table-scroll-area::-webkit-scrollbar-thumb {
-  background-color: rgba(63, 169, 245, 0.95);
+  background-color: var(--scrollbar-thumb);
   border-radius: 999px;
+  border: 2px solid rgba(8, 16, 28, 0.92);
+}
+
+.table-scroll-area:hover::-webkit-scrollbar-track {
+  background: var(--scrollbar-track-hover);
+}
+
+.table-scroll-area:hover::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+.table-scroll-area::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
 }
 
 .table-scroll-area::-webkit-scrollbar-button {
   display: none;
-  width: 0;
-  height: 0;
+}
+
+@media (max-width: 1280px) {
+  .table-sticky-right {
+    position: static !important;
+    backdrop-filter: none !important;
+  }
 }
 
 .status-dot {
@@ -257,40 +334,58 @@ body {
   }
 }
 
-@media (max-width: 1023px) {
-  html,
-  body,
-  #root {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
+@media (hover: none), (pointer: coarse) {
+  .scroll-area,
+  .table-scroll-area,
+  .overlay-panel-scroll {
+    scrollbar-width: auto;
+    scrollbar-color: var(--scrollbar-thumb-hover) var(--scrollbar-track);
   }
 
-  html::-webkit-scrollbar,
-  body::-webkit-scrollbar,
-  #root::-webkit-scrollbar {
-    width: 0;
-    height: 0;
-    display: none;
-    background: transparent;
+  .scroll-area::-webkit-scrollbar,
+  .table-scroll-area::-webkit-scrollbar,
+  .overlay-panel-scroll::-webkit-scrollbar {
+    width: var(--scrollbar-size);
+    height: var(--scrollbar-size);
   }
+}
 
-  .app-shell,
-  .app-shell * {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-  }
-
-  .app-shell::-webkit-scrollbar,
-  .app-shell *::-webkit-scrollbar {
-    width: 0;
-    height: 0;
-    display: none;
-    background: transparent;
+@media (prefers-contrast: more) {
+  .scroll-area,
+  .table-scroll-area,
+  .overlay-panel-scroll {
+    scrollbar-color: rgba(164, 227, 255, 0.98) rgba(255, 255, 255, 0.2);
   }
 }
 
 .overlay-panel-scroll {
   @apply min-h-0 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.overlay-panel-scroll::-webkit-scrollbar {
+  width: var(--scrollbar-size-compact);
+}
+
+.overlay-panel-scroll::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+}
+
+.overlay-panel-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid rgba(9, 16, 28, 0.92);
+}
+
+.overlay-panel-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+.overlay-panel-scroll::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
 }
 
 .overlay-panel input,
@@ -309,23 +404,64 @@ body {
   transition: background-color 9999s ease-in-out 0s;
 }
 
-.themed-select {
+.pharma-select {
   color-scheme: dark;
+  appearance: none;
+  border-radius: 0.75rem;
+  min-height: 2.875rem;
+  line-height: 1.25rem;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+  background-image: linear-gradient(145deg, rgba(15, 24, 36, 0.86), rgba(13, 21, 33, 0.82));
+  border-color: rgba(66, 95, 128, 0.72);
 }
 
-.themed-select option {
+.pharma-select:hover:not(:disabled) {
+  border-color: rgba(92, 132, 176, 0.9);
+}
+
+.pharma-select:focus-visible {
+  outline: none;
+  border-color: rgba(96, 194, 255, 0.95);
+  box-shadow: 0 0 0 3px rgba(63, 169, 245, 0.22);
+}
+
+.pharma-select:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.pharma-select:open {
+  border-color: rgba(101, 198, 255, 0.95);
+  box-shadow: 0 0 0 3px rgba(63, 169, 245, 0.2);
+}
+
+.pharma-select option {
   background-color: #0f1824;
   color: #eaf2fd;
 }
 
-.themed-select option:checked {
+.pharma-select option:checked {
   background: linear-gradient(#3fa9f5, #3fa9f5);
   color: #081320;
 }
 
-.themed-select option:hover {
+.pharma-select option:hover {
   background-color: #1f5e8a;
   color: #ffffff;
+}
+
+.pharma-select-native {
+  padding-right: 2.75rem;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239bb8d8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"),
+    linear-gradient(145deg, rgba(15, 24, 36, 0.86), rgba(13, 21, 33, 0.82));
+  background-repeat: no-repeat, no-repeat;
+  background-position: right 0.9rem center, center;
+  background-size: 14px 14px, 100% 100%;
+}
+
+.themed-select {
+  color-scheme: dark;
 }
 
 @keyframes fade-up-soft {

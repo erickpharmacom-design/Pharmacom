@@ -1,4 +1,5 @@
 import { Client, ClientDetails, Seller, Supplier } from '@/types/domain';
+import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
 
 const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
 
@@ -122,7 +123,7 @@ export interface CreateClientInput {
   sellerId: number;
   fullName: string;
   cpf: string;
-  birthDate: string;
+  birthDate: string | null;
   email: string;
   phone: string;
   contactSource: string;
@@ -248,6 +249,7 @@ const getPagination = (
 const mapClientSummary = (record: ClientsApiRecord): Client => ({
   id: String(record.id),
   name: record.full_name,
+  cpf: record.cpf,
   phone: record.phone,
   city: [normalizeText(record.main_city), normalizeText(record.main_state)]
     .filter(Boolean)
@@ -399,17 +401,21 @@ const requestClients = async ({
 export const getClients = async ({
   id,
   page = 1,
-  perPage
+  perPage,
+  includeInactive = false
 }: {
   id?: number;
   page?: number;
   perPage?: number;
+  includeInactive?: boolean;
 } = {}): Promise<ClientListResult> => {
   const records = await requestClients({ id, page, perPage });
-  const activeRecords = records.filter((record) => record.is_active !== false);
+  const visibleRecords = includeInactive
+    ? records
+    : records.filter((record) => record.is_active !== false);
 
   return {
-    items: activeRecords.map(mapClientSummary),
+    items: visibleRecords.map(mapClientSummary),
     ...getPagination(records, page)
   };
 };
@@ -477,12 +483,41 @@ export const getAddressByCep = async (cep: string): Promise<CepAddressResult> =>
 
 const stripDigits = (value: string) => value.replace(/\D/g, '');
 
+export const findClientByDocument = async (cpf: string): Promise<Client | null> => {
+  const normalizedCpf = stripDigits(cpf).slice(0, 11);
+  if (!normalizedCpf) return null;
+
+  const PAGE_SIZE = 100;
+  let page = 1;
+  let totalPages = 1;
+
+  while (page <= totalPages) {
+    const result = await getClients({
+      page,
+      perPage: PAGE_SIZE,
+      includeInactive: true
+    });
+
+    const found = result.items.find(
+      (client) => stripDigits(client.cpf || '').slice(0, 11) === normalizedCpf
+    );
+    if (found) {
+      return found;
+    }
+
+    totalPages = Math.max(result.totalPages, page);
+    page += 1;
+  }
+
+  return null;
+};
+
 const buildClientPayload = (input: CreateClientInput) => ({
   contact_type_id: input.contactTypeId,
   seller_id: input.sellerId,
   full_name: input.fullName,
   cpf: stripDigits(input.cpf).slice(0, 11),
-  birth_date: input.birthDate,
+  birth_date: normalizeOptionalDate(input.birthDate),
   email: input.email,
   phone: stripDigits(input.phone),
   contact_source: input.contactSource,
@@ -561,14 +596,15 @@ const pickFirstAvailableEndpoint = async ({
 
 export const createClient = async (input: CreateClientInput): Promise<void> => {
   const basePayload = buildClientPayload(input);
+  const requestPayload = sanitizeDateLikeFields({
+    ...basePayload,
+    contact_type_id: String(basePayload.contact_type_id),
+    seller_id: String(basePayload.seller_id),
+    is_active: input.isActive
+  });
   const response = await requestWithContactsMiddleware({
     endpoint: CREATE_CLIENT_ENDPOINT,
-    body: JSON.stringify({
-      ...basePayload,
-      contact_type_id: String(basePayload.contact_type_id),
-      seller_id: String(basePayload.seller_id),
-      is_active: input.isActive
-    })
+    body: JSON.stringify(requestPayload)
   });
 
   const data = (await response.json().catch(() => null)) as
@@ -589,14 +625,15 @@ export const createClient = async (input: CreateClientInput): Promise<void> => {
 
 export const createOrUpdateClient = async (input: CreateClientInput): Promise<void> => {
   const basePayload = buildClientPayload(input);
+  const requestPayload = sanitizeDateLikeFields({
+    ...basePayload,
+    contact_type_id: String(basePayload.contact_type_id),
+    seller_id: String(basePayload.seller_id),
+    is_active: true
+  });
   const response = await requestWithContactsMiddleware({
     endpoint: CREATE_OR_UPDATE_CLIENT_ENDPOINT,
-    body: JSON.stringify({
-      ...basePayload,
-      contact_type_id: String(basePayload.contact_type_id),
-      seller_id: String(basePayload.seller_id),
-      is_active: true
-    })
+    body: JSON.stringify(requestPayload)
   });
 
   const data = (await response.json().catch(() => null)) as
@@ -616,10 +653,10 @@ export const createOrUpdateClient = async (input: CreateClientInput): Promise<vo
 };
 
 export const createSupplier = async (input: CreateSupplierInput): Promise<void> => {
-  const requestBody = JSON.stringify({
+  const requestBody = JSON.stringify(sanitizeDateLikeFields({
     ...buildSupplierPayload(input),
     is_active: input.isActive
-  });
+  }));
 
   const response = await requestWithContactsMiddleware({
     endpoint: CREATE_SUPPLIER_ENDPOINT,
@@ -646,13 +683,14 @@ export const createSupplier = async (input: CreateSupplierInput): Promise<void> 
 
 export const createOrUpdateSupplier = async (input: CreateSupplierInput): Promise<void> => {
   const basePayload = buildSupplierPayload(input);
+  const requestPayload = sanitizeDateLikeFields({
+    ...basePayload,
+    contact_type_id: String(basePayload.contact_type_id),
+    is_active: true
+  });
   const response = await requestWithContactsMiddleware({
     endpoint: CREATE_OR_UPDATE_SUPPLIER_ENDPOINT,
-    body: JSON.stringify({
-      ...basePayload,
-      contact_type_id: String(basePayload.contact_type_id),
-      is_active: true
-    })
+    body: JSON.stringify(requestPayload)
   });
 
   const data = (await response.json().catch(() => null)) as
@@ -976,10 +1014,29 @@ const extractSuppliersList = (
 };
 
 export const getSuppliers = async ({
-  force = false
+  force = false,
+  includeInactive = false
 }: {
   force?: boolean;
+  includeInactive?: boolean;
 } = {}): Promise<Supplier[]> => {
+  if (includeInactive) {
+    const response = await requestWithContactsMiddleware({
+      endpoint: SUPPLIERS_ENDPOINT,
+      body: '',
+      includeJsonContentType: false
+    });
+
+    const data = (await response.json().catch(() => null)) as unknown;
+    const suppliers = extractSuppliersList(data);
+
+    if (!response.ok || !suppliers) {
+      throw new Error(getErrorMessage(data) || 'Falha ao listar fornecedores.');
+    }
+
+    return suppliers.map(toSupplier);
+  }
+
   if (!force) {
     const cached = suppliersCache;
     if (cached && cached.expiresAt > Date.now()) {
@@ -1026,6 +1083,20 @@ export const getSuppliers = async ({
   } finally {
     suppliersInFlight = null;
   }
+};
+
+export const findSupplierByDocument = async (
+  document: string
+): Promise<Supplier | null> => {
+  const normalizedDocument = stripDigits(document);
+  if (!normalizedDocument) return null;
+
+  const suppliers = await getSuppliers({ force: true, includeInactive: true });
+  return (
+    suppliers.find(
+      (supplier) => stripDigits(supplier.document || '') === normalizedDocument
+    ) || null
+  );
 };
 
 export const getSuppliersMini = getSuppliers;

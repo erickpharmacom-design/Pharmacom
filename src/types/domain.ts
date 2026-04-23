@@ -66,6 +66,7 @@ export interface Supplier {
 export interface Client {
   id: string;
   name: string;
+  cpf?: string;
   phone: string;
   city: string;
   sellerId: string;

@@ -19,7 +19,7 @@ const CommandPalette = () => {
 
   return (
     <div className="command-palette-backdrop" role="dialog" aria-modal="true">
-      <div className="command-palette-panel">
+      <div className="command-palette-panel scroll-area">
         <div className="flex items-center gap-3 mb-2 text-text-secondary">
           <Command className="h-5 w-5" />
           <p className="text-sm">Command Palette (placeholder) — integre ações rápidas futuramente.</p>

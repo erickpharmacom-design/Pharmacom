@@ -1,6 +1,6 @@
 ﻿
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Pencil, Plus } from 'lucide-react';
+import { ChevronDown, Pencil, Plus, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -8,6 +8,7 @@ import DataTable from '@/components/ui/DataTable';
 import StatCard from '@/components/ui/StatCard';
 import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
+import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { products, suppliers as mockSuppliers } from '@/mocks/products';
 import {
   createBrand,
@@ -26,7 +27,11 @@ import { formatCurrency } from '@/utils/format';
 
 const labelCls = 'text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]';
 const inputCls = 'w-full min-w-0 rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
-const selectCls = `${inputCls} themed-select appearance-none pr-11`;
+const selectCls = `${inputCls} themed-select pharma-select appearance-none pr-11`;
+const customValueCancelBtnCls =
+  'absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md border border-white/15 bg-white/[0.04] text-[#9fb2ca] transition hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35';
+const HIDE_PRODUCTS_SUMMARY_VALUES = true;
+const HIDDEN_METRIC_VALUE = '••••';
 const PRODUCTS_PAGE_SIZE = 120;
 const DEFAULT_PRODUCT_TYPES = new Set(['normal', 'composto', 'kit']);
 const DEFAULT_UNIT_TYPES = new Set(['UN', 'ML', 'MG', 'CX', 'FR']);
@@ -336,6 +341,7 @@ const ProductsPage = () => {
     [list]
   );
   const activeProductsCountLabel = useMemo(() => {
+    if (HIDE_PRODUCTS_SUMMARY_VALUES) return 'Dados ocultos temporariamente';
     const count = list.length;
     return `${count} ${count === 1 ? 'produto ativo' : 'produtos ativos'}`;
   }, [list]);
@@ -596,32 +602,53 @@ const ProductsPage = () => {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="products-kpi-card p-3.5">
             <p className="text-[11px] uppercase tracking-[0.09em] text-[#92a8c3]">Valor total</p>
-            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">{formatCurrency(stockValue)}</p>
+            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">
+              {HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : formatCurrency(stockValue)}
+            </p>
           </div>
           <div className="products-kpi-card p-3.5">
             <p className="text-[11px] uppercase tracking-[0.09em] text-[#92a8c3]">Produtos ativos</p>
-            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">{list.length}</p>
+            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">
+              {HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : list.length}
+            </p>
           </div>
           <div className="products-kpi-card p-3.5">
             <p className="text-[11px] uppercase tracking-[0.09em] text-[#92a8c3]">Estoque em atenção</p>
-            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">{lowStockCount}</p>
+            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">
+              {HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : lowStockCount}
+            </p>
           </div>
           <div className="products-kpi-card p-3.5">
             <p className="text-[11px] uppercase tracking-[0.09em] text-[#92a8c3]">Preço médio</p>
-            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">{formatCurrency(averageSalePrice)}</p>
+            <p className="mt-1 text-xl font-semibold text-[#f4f9ff]">
+              {HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : formatCurrency(averageSalePrice)}
+            </p>
           </div>
         </div>
       </section>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <StatCard label="Valor total em produtos" value={formatCurrency(stockValue)} helper={activeProductsCountLabel} />
-        <StatCard label="Qualidade de cadastro" value={`${productsWithoutBrandCount}`} helper="Produtos sem marca definida" />
+        <StatCard
+          label="Valor total em produtos"
+          value={HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : formatCurrency(stockValue)}
+          helper={activeProductsCountLabel}
+        />
+        <StatCard
+          label="Qualidade de cadastro"
+          value={HIDE_PRODUCTS_SUMMARY_VALUES ? HIDDEN_METRIC_VALUE : `${productsWithoutBrandCount}`}
+          helper="Produtos sem marca definida"
+        />
       </div>
 
       <SectionCard padded={false}>
         <div className="border-b border-white/5 p-4"><FilterBar searchPlaceholder="Buscar por nome, código ou marca" searchValue={search} onSearchChange={setSearch} actions={actionBtn} /></div>
-        <div className="products-table p-4"><DataTable data={filtered} stickyHeader maxBodyHeight="min(58vh, 34rem)" allowHorizontalScroll={false} onReachEnd={() => { if (!search.trim() && hasMoreProducts && !loadingMoreProducts) void loadProducts(); }} columns={[
-          { key: 'name', header: 'Produto', width: '15rem' },
+        <div className="products-table p-4"><DataTable data={filtered} stickyHeader maxBodyHeight="min(70dvh, 44rem)" minTableWidth="1180px" scrollRegionLabel="Tabela de produtos" onReachEnd={() => { if (!search.trim() && hasMoreProducts && !loadingMoreProducts) void loadProducts(); }} columns={[
+          {
+            key: 'name',
+            header: 'Produto',
+            width: '15rem',
+            render: (row) => <span className="text-[1.05rem] font-semibold text-[#f2f7ff]">{row.name}</span>
+          },
           {
             key: 'description',
             header: 'Descrição',
@@ -632,14 +659,19 @@ const ProductsPage = () => {
               return (
                 <p
                   title={fullDescription || undefined}
-                  className="text-[12px] leading-5 text-[#b7c6d9]"
+                  className="text-[0.98rem] leading-7 text-[#cad7e8]"
                 >
                   {preview}
                 </p>
               );
             }
           },
-          { key: 'code', header: 'Código', width: '11rem' },
+          {
+            key: 'code',
+            header: 'Código',
+            width: '11rem',
+            render: (row) => <span className="font-mono text-[1rem] text-[#dfe9f7]">{row.code}</span>
+          },
           {
             key: 'groupId',
             header: 'Grupo',
@@ -651,10 +683,12 @@ const ProductsPage = () => {
                 ? String(normalizedNumericId)
                 : rawGroupId;
               return (
-                row.groupName ||
-                groupMap[rawGroupId] ||
-                groupMap[normalizedGroupId] ||
-                rawGroupId
+                <span className="text-[1rem] text-[#e6eefb]">
+                  {row.groupName ||
+                    groupMap[rawGroupId] ||
+                    groupMap[normalizedGroupId] ||
+                    rawGroupId}
+                </span>
               );
             }
           },
@@ -662,10 +696,22 @@ const ProductsPage = () => {
             key: 'brand',
             header: 'Marca',
             width: '11rem',
-            render: (row) => row.brand?.trim() || '-'
+            render: (row) => <span className="text-[0.98rem] text-[#dbe7f7]">{row.brand?.trim() || '-'}</span>
           },
-          { key: 'salePrice', header: 'Preço de venda', width: '9rem', align: 'right', render: (row) => formatCurrency(row.price) },
-          { key: 'stock', header: 'Quantidade', width: '7rem', align: 'right' },
+          {
+            key: 'salePrice',
+            header: 'Preço de venda',
+            width: '9rem',
+            align: 'right',
+            render: (row) => <span className="font-semibold tabular-nums text-[1rem] text-[#f1f7ff]">{formatCurrency(row.price)}</span>
+          },
+          {
+            key: 'stock',
+            header: 'Quantidade',
+            width: '7rem',
+            align: 'right',
+            render: (row) => <span className="font-semibold tabular-nums text-[1rem] text-[#f1f7ff]">{row.stock}</span>
+          },
           {
             key: 'actions',
             header: '',
@@ -676,7 +722,7 @@ const ProductsPage = () => {
               <button
                 type="button"
                 onClick={() => openEditModal(row)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/[0.02] text-text-secondary transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary/10 hover:text-primary"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary/10 hover:text-primary"
                 aria-label={`Editar ${row.name}`}
               >
                 <Pencil className="h-4 w-4" />
@@ -725,12 +771,125 @@ const ProductsPage = () => {
             <div className="space-y-4 border-b border-white/10 pb-6">
               <p className="text-sm font-semibold uppercase tracking-[0.08em] text-[#e3ebf7]">Classificação</p>
               <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-2"><span className={labelCls}>Tipo de produto</span>{customProductType ? <input className={inputCls} value={form.productType} onChange={(e) => setField('productType', e.target.value)} placeholder="Digite o tipo" /> : <div className="relative"><select className={selectCls} value={form.productType} onChange={(e) => { if (e.target.value === '__other__') { setCustomProductType(true); setField('productType', ''); return; } setField('productType', e.target.value); }}><option value="">Selecione</option><option value="normal">normal</option><option value="composto">composto</option><option value="kit">kit</option><option value="__other__">Outro</option></select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div>}</label>
-                <label className="space-y-2"><span className={labelCls}>Unidade de medida</span>{customUnitType ? <input className={inputCls} value={form.unitType} onChange={(e) => setField('unitType', e.target.value)} placeholder="Digite a unidade" /> : <div className="relative"><select className={selectCls} value={form.unitType} onChange={(e) => { if (e.target.value === '__other__') { setCustomUnitType(true); setField('unitType', ''); return; } setField('unitType', e.target.value); }}><option value="">Selecione</option><option value="UN">UN</option><option value="ML">ML</option><option value="MG">MG</option><option value="CX">CX</option><option value="FR">FR</option><option value="__other__">Outro</option></select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div>}</label>
+                <label className="space-y-2">
+                  <span className={labelCls}>Tipo de produto</span>
+                  {customProductType ? (
+                    <div className="relative">
+                      <input
+                        className={`${inputCls} pr-12`}
+                        value={form.productType}
+                        onChange={(e) => setField('productType', e.target.value)}
+                        placeholder="Digite o tipo"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomProductType(false);
+                          setField('productType', '');
+                        }}
+                        className={customValueCancelBtnCls}
+                        aria-label="Cancelar digitação de tipo e voltar para seleção"
+                        title="Voltar para selecionar"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      <select
+                        className={selectCls}
+                        value={form.productType}
+                        onChange={(e) => {
+                          if (e.target.value === '__other__') {
+                            setCustomProductType(true);
+                            setField('productType', '');
+                            return;
+                          }
+                          setField('productType', e.target.value);
+                        }}
+                      >
+                        <option value="">Selecione</option>
+                        <option value="normal">normal</option>
+                        <option value="composto">composto</option>
+                        <option value="kit">kit</option>
+                        <option value="__other__">Outro</option>
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
+                    </div>
+                  )}
+                </label>
+                <label className="space-y-2">
+                  <span className={labelCls}>Unidade de medida</span>
+                  {customUnitType ? (
+                    <div className="relative">
+                      <input
+                        className={`${inputCls} pr-12`}
+                        value={form.unitType}
+                        onChange={(e) => setField('unitType', e.target.value)}
+                        placeholder="Digite a unidade"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomUnitType(false);
+                          setField('unitType', '');
+                        }}
+                        className={customValueCancelBtnCls}
+                        aria-label="Cancelar digitação de unidade e voltar para seleção"
+                        title="Voltar para selecionar"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      <select
+                        className={selectCls}
+                        value={form.unitType}
+                        onChange={(e) => {
+                          if (e.target.value === '__other__') {
+                            setCustomUnitType(true);
+                            setField('unitType', '');
+                            return;
+                          }
+                          setField('unitType', e.target.value);
+                        }}
+                      >
+                        <option value="">Selecione</option>
+                        <option value="UN">UN</option>
+                        <option value="ML">ML</option>
+                        <option value="MG">MG</option>
+                        <option value="CX">CX</option>
+                        <option value="FR">FR</option>
+                        <option value="__other__">Outro</option>
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
+                    </div>
+                  )}
+                </label>
                 <label className="space-y-2">
                   <span className={labelCls}>Marca</span>
                   {customBrand ? (
-                    <input className={inputCls} value={form.brand} onChange={(e) => setField('brand', e.target.value)} placeholder="Digite a marca" />
+                    <div className="relative">
+                      <input
+                        className={`${inputCls} pr-12`}
+                        value={form.brand}
+                        onChange={(e) => setField('brand', e.target.value)}
+                        placeholder="Digite a marca"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomBrand(false);
+                          setField('brand', '');
+                        }}
+                        className={customValueCancelBtnCls}
+                        aria-label="Cancelar digitação de marca e voltar para seleção"
+                        title="Voltar para selecionar"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
                   ) : (
                     <div className="flex items-center gap-2">
                       <div className="relative flex-1">
@@ -797,7 +956,7 @@ const ProductsPage = () => {
             </div>
           </section>
 
-          <div className="border-t border-white/10 pt-3"><div className="flex flex-wrap justify-end gap-3"><button type="button" onClick={closeModal} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={saving} className="min-w-[170px] rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{saving ? (editingProductId ? 'Salvando alterações...' : 'Criando produto...') : (editingProductId ? 'Salvar alterações' : 'Criar produto')}</button></div></div>
+          <div className="border-t border-white/10 pt-3"><div className="flex flex-wrap justify-end gap-3"><button type="button" onClick={closeModal} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={saving} className="inline-flex min-w-[170px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{saving ? (<><ButtonSpinner className="text-background" />{editingProductId ? 'Salvando alterações...' : 'Criando produto...'}</>) : (editingProductId ? 'Salvar alterações' : 'Criar produto')}</button></div></div>
         </form>
       </ModalShell>
 
@@ -816,7 +975,7 @@ const ProductsPage = () => {
           ) : null}
           <div className="space-y-2"><span className={labelCls}>Nome do grupo *</span><input className={inputCls} value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="Ex.: Vitaminas" /></div>
           <div className="space-y-2"><span className={labelCls}>Descrição</span><textarea className={`${inputCls} min-h-[96px] resize-y`} value={groupDescription} onChange={(e) => setGroupDescription(e.target.value)} placeholder="Descrição opcional do grupo" /></div>
-          <div className="flex justify-end gap-3"><button type="button" onClick={() => { if (!groupSaving) { setOpenGroupModal(false); setGroupName(''); setGroupDescription(''); setGroupError(null); } }} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={groupSaving} className="min-w-[140px] rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{groupSaving ? 'Criando...' : 'Criar grupo'}</button></div>
+          <div className="flex justify-end gap-3"><button type="button" onClick={() => { if (!groupSaving) { setOpenGroupModal(false); setGroupName(''); setGroupDescription(''); setGroupError(null); } }} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={groupSaving} className="inline-flex min-w-[140px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{groupSaving ? (<><ButtonSpinner className="text-background" />Criando...</>) : 'Criar grupo'}</button></div>
         </form>
       </ModalShell>
 
@@ -836,7 +995,7 @@ const ProductsPage = () => {
           <div className="space-y-2"><span className={labelCls}>Nome da marca *</span><input className={inputCls} value={brandName} onChange={(e) => setBrandName(e.target.value)} placeholder="Marca" /></div>
           <div className="space-y-2"><span className={labelCls}>Descrição</span><textarea className={`${inputCls} min-h-[96px] resize-y`} value={brandDescription} onChange={(e) => setBrandDescription(e.target.value)} placeholder="Descrição opcional da marca" /></div>
           <div className="space-y-2"><span className={labelCls}>URL do logo</span><input className={inputCls} value={brandLogoUrl} onChange={(e) => setBrandLogoUrl(e.target.value)} placeholder="https://..." /></div>
-          <div className="flex justify-end gap-3"><button type="button" onClick={() => { if (!brandSaving) { setOpenBrandModal(false); setBrandName(''); setBrandDescription(''); setBrandLogoUrl(''); setBrandError(null); } }} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={brandSaving} className="min-w-[140px] rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{brandSaving ? 'Criando...' : 'Criar marca'}</button></div>
+          <div className="flex justify-end gap-3"><button type="button" onClick={() => { if (!brandSaving) { setOpenBrandModal(false); setBrandName(''); setBrandDescription(''); setBrandLogoUrl(''); setBrandError(null); } }} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={brandSaving} className="inline-flex min-w-[140px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{brandSaving ? (<><ButtonSpinner className="text-background" />Criando...</>) : 'Criar marca'}</button></div>
         </form>
       </ModalShell>
     </div>

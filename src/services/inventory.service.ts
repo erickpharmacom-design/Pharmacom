@@ -1,5 +1,6 @@
 import { getProductsCatalog } from '@/services/products.service';
 import { StockBalance, StockMovement } from '@/types/domain';
+import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
 
 const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
 const ACCESS_KEY = 'pharmacom_access_token';
@@ -234,18 +235,21 @@ export const getStockMovements = async ({
 export const createStockMovement = async (
   input: CreateStockMovementInput
 ): Promise<void> => {
+  const normalizedMovedAt = normalizeOptionalDate(input.movedAt) ?? new Date().toISOString();
+  const requestPayload = sanitizeDateLikeFields({
+    product_id: input.productId,
+    movement_type_id: input.movementTypeId,
+    quantity: input.quantity,
+    unit_cost: input.unitCost,
+    reference_type: input.referenceType ?? null,
+    reference_id: input.referenceId ?? null,
+    notes: input.notes ?? null,
+    moved_at: normalizedMovedAt
+  });
+
   const response = await requestWithInventoryMiddleware({
     endpoint: CREATE_STOCK_MOVEMENT_ENDPOINT,
-    body: JSON.stringify({
-      product_id: input.productId,
-      movement_type_id: input.movementTypeId,
-      quantity: input.quantity,
-      unit_cost: input.unitCost,
-      reference_type: input.referenceType ?? null,
-      reference_id: input.referenceId ?? null,
-      notes: input.notes ?? null,
-      moved_at: input.movedAt ?? new Date().toISOString()
-    })
+    body: JSON.stringify(requestPayload)
   });
 
   const data = (await response.json().catch(() => null)) as
