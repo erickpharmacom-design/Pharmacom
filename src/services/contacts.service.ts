@@ -1,6 +1,6 @@
 import { Client, ClientDetails, Seller, Supplier } from '@/types/domain';
 import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
-import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage } from '@/lib/api';
+import { apiFetch, backendClientId, websiteBackendHost, getAccessToken, getErrorMessage } from '@/lib/api';
 
 interface ClientsApiRecord {
   id: number;
@@ -336,7 +336,7 @@ const requestWithContactsMiddleware = async ({
     throw new Error('Sessão expirada. Faça login novamente.');
   }
 
-  return fetch(endpoint, {
+  return apiFetch(endpoint, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,

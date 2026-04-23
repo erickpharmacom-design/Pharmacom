@@ -143,7 +143,7 @@ const ClientsTableSkeleton = () => (
         </thead>
         <tbody className="divide-y divide-white/5">
           {Array.from({ length: 6 }).map((_, rowIndex) => (
-            <tr key={rowIndex} className="transition-colors">
+            <tr key={`skeleton-row-${rowIndex}`} className="transition-colors">
               <td>
                 <div className="space-y-2">
                   <div className={`${loadingSkeletonClassName} h-4 w-36`} />

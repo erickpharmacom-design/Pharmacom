@@ -2,6 +2,7 @@ import { getProductsCatalog } from '@/services/products.service';
 import { StockBalance, StockMovement } from '@/types/domain';
 import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
 import {
+  apiFetch,
   backendClientId,
   websiteBackendHost,
   getAccessToken,
@@ -62,7 +63,7 @@ const requestWithInventoryMiddleware = async ({
 
   const accessToken = getAccessToken();
 
-  return fetch(endpoint, {
+  return apiFetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

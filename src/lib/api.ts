@@ -15,6 +15,24 @@ export const getAccessToken = () => {
   return window.sessionStorage.getItem(ACCESS_KEY) || '';
 };
 
+export const clearSession = () => {
+  if (typeof window === 'undefined') return;
+  window.sessionStorage.removeItem(ACCESS_KEY);
+};
+
+export const apiFetch = async (
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<Response> => {
+  const response = await fetch(input, init);
+  if (response.status === 401) {
+    clearSession();
+    window.location.href = '/login';
+    throw new Error('Sessão expirada. Faça login novamente.');
+  }
+  return response;
+};
+
 export const getErrorMessage = (data: unknown): string | undefined => {
   if (!data || typeof data !== 'object') return undefined;
   const value = data as Record<string, unknown>;

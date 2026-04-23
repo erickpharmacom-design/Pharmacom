@@ -2,6 +2,7 @@ import { products, productGroups, suppliers } from '@/mocks/products';
 import { Product, ProductGroup, Supplier } from '@/types/domain';
 import { sanitizeDateLikeFields } from '@/utils/payloadGuards';
 import {
+  apiFetch,
   backendClientId,
   websiteBackendHost,
   getAccessToken,
@@ -126,6 +127,7 @@ type ProductsPageResponse = { items: Product[] };
 const PRODUCTS_PAGE_CACHE_TTL_MS = 120_000;
 const PRODUCTS_CATALOG_CACHE_TTL_MS = 120_000;
 const BRANDS_CACHE_TTL_MS = 300_000;
+const PRODUCT_GROUPS_CACHE_TTL_MS = 300_000;
 
 let productsCatalogCache: { value: Product[]; expiresAt: number } | null = null;
 let productsCatalogInFlight: Promise<Product[]> | null = null;
@@ -133,6 +135,8 @@ const productsPageCache = new Map<string, { value: ProductsPageResponse; expires
 const productsPageInFlight = new Map<string, Promise<ProductsPageResponse>>();
 let activeBrandsCache: { value: string[]; expiresAt: number } | null = null;
 let activeBrandsInFlight: Promise<string[]> | null = null;
+let productGroupsCache: { value: ProductGroupOption[]; expiresAt: number } | null = null;
+let productGroupsInFlight: Promise<ProductGroupOption[]> | null = null;
 
 const cloneProducts = (items: Product[]) => items.map((item) => ({ ...item }));
 const cloneBrands = (items: string[]) => [...items];
@@ -147,6 +151,8 @@ const clearProductsCatalogCache = () => {
   productsPageInFlight.clear();
   activeBrandsCache = null;
   activeBrandsInFlight = null;
+  productGroupsCache = null;
+  productGroupsInFlight = null;
 };
 
 const requestWithProductsMiddleware = async ({
@@ -162,7 +168,7 @@ const requestWithProductsMiddleware = async ({
 
   const accessToken = getAccessToken();
 
-  return fetch(endpoint, {
+  return apiFetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -697,56 +703,73 @@ export const getProductsCatalogPage = async ({
 };
 
 export const getProductGroupsCatalog = async ({
+  force = false,
   page = 1,
   limit = 50
 }: {
+  force?: boolean;
   page?: number;
   limit?: number;
 } = {}): Promise<ProductGroupOption[]> => {
-  const MAX_PAGES = 100;
-  const allGroups = new Map<number, ProductGroupOption>();
-  let pagesWithoutNewGroups = 0;
-
-  for (let currentPage = page; currentPage < page + MAX_PAGES; currentPage += 1) {
-    const response = await requestWithProductsMiddleware({
-      endpoint: GET_PRODUCT_GROUPS_ENDPOINT,
-      body: JSON.stringify({
-        client_id: 1,
-        limit,
-        page: currentPage
-      })
-    });
-
-    const data = (await response.json().catch(() => null)) as unknown;
-    const groups = extractProductGroups(data);
-
-    if (!response.ok || !groups) {
-      throw new Error(getErrorMessage(data) || 'Falha ao listar grupos de produto.');
-    }
-
-    if (groups.length === 0) break;
-
-    let hasNewGroupInPage = false;
-    groups.forEach((group) => {
-      if (group.isActive !== false) {
-        if (!allGroups.has(group.id)) {
-          hasNewGroupInPage = true;
-        }
-        allGroups.set(group.id, group);
-      }
-    });
-
-    if (!hasNewGroupInPage) {
-      pagesWithoutNewGroups += 1;
-      if (pagesWithoutNewGroups >= 2) {
-        break;
-      }
-    } else {
-      pagesWithoutNewGroups = 0;
+  if (!force) {
+    const cached = productGroupsCache;
+    if (cached && cached.expiresAt > Date.now()) {
+      return [...cached.value];
     }
   }
 
-  return Array.from(allGroups.values());
+  if (productGroupsInFlight) {
+    return [...(await productGroupsInFlight)];
+  }
+
+  const fetchGroups = async (): Promise<ProductGroupOption[]> => {
+    const MAX_PAGES = 100;
+    const allGroups = new Map<number, ProductGroupOption>();
+    let pagesWithoutNewGroups = 0;
+
+    for (let currentPage = page; currentPage < page + MAX_PAGES; currentPage += 1) {
+      const response = await requestWithProductsMiddleware({
+        endpoint: GET_PRODUCT_GROUPS_ENDPOINT,
+        body: JSON.stringify({ client_id: 1, limit, page: currentPage })
+      });
+
+      const data = (await response.json().catch(() => null)) as unknown;
+      const groups = extractProductGroups(data);
+
+      if (!response.ok || !groups) {
+        throw new Error(getErrorMessage(data) || 'Falha ao listar grupos de produto.');
+      }
+
+      if (groups.length === 0) break;
+
+      let hasNewGroupInPage = false;
+      groups.forEach((group) => {
+        if (group.isActive !== false) {
+          if (!allGroups.has(group.id)) hasNewGroupInPage = true;
+          allGroups.set(group.id, group);
+        }
+      });
+
+      if (!hasNewGroupInPage) {
+        pagesWithoutNewGroups += 1;
+        if (pagesWithoutNewGroups >= 2) break;
+      } else {
+        pagesWithoutNewGroups = 0;
+      }
+    }
+
+    return Array.from(allGroups.values());
+  };
+
+  productGroupsInFlight = fetchGroups();
+
+  try {
+    const result = await productGroupsInFlight;
+    productGroupsCache = { value: result, expiresAt: Date.now() + PRODUCT_GROUPS_CACHE_TTL_MS };
+    return [...result];
+  } finally {
+    productGroupsInFlight = null;
+  }
 };
 
 export const getActiveBrandsCatalog = async ({

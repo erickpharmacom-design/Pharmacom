@@ -32,7 +32,7 @@ const ListPageSkeleton = ({ loadingLabel }: ListPageSkeletonProps) => (
         </thead>
         <tbody className="divide-y divide-white/5">
           {Array.from({ length: 6 }).map((_, rowIndex) => (
-            <tr key={rowIndex} className="transition-colors">
+            <tr key={`skeleton-row-${rowIndex}`} className="transition-colors">
               {Array.from({ length: 7 }).map((__, colIndex) => (
                 <td key={colIndex}>
                   <div className="space-y-2">
