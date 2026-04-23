@@ -2,10 +2,13 @@ import { FormEvent, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  Dumbbell,
   Eye,
   EyeOff,
+  FlaskConical,
   Lock,
   Mail,
+  Pill,
   ShieldCheck
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -50,7 +53,7 @@ const LoginPage = () => {
           window.sessionStorage.setItem('pharmacom_user_id', result.user_id || '');
           window.sessionStorage.setItem('pharmacom_user_email', email.trim());
           window.sessionStorage.setItem('pharmacom_user_name', deriveNameFromEmail(email));
-          navigate('/dashboard', { replace: true });
+          navigate('/inventory', { replace: true });
         }
       })
       .catch((err: Error) => {
@@ -60,24 +63,45 @@ const LoginPage = () => {
   };
 
   return (
-    <div className="min-h-screen overflow-hidden bg-background font-sans text-text-primary selection:bg-primary/30">
+    <div className="login-view min-h-screen overflow-hidden bg-background font-sans text-text-primary selection:bg-primary/30">
       <div className="fixed inset-0 z-0">
-        <div className="absolute inset-0 technical-grid" />
-        <div className="absolute inset-0 bg-gradient-to-tr from-background via-transparent to-primary/5" />
+        <div className="login-bg-grid absolute inset-0 technical-grid" />
+        <div className="login-bg-glow absolute inset-0 bg-gradient-to-tr from-background via-transparent to-primary/5" />
+        <div className="login-bg-premium absolute inset-0 pointer-events-none" aria-hidden="true">
+          <div className="login-aurora login-aurora-1" />
+          <div className="login-aurora login-aurora-2" />
+          <div className="login-orb login-orb-1" />
+          <div className="login-orb login-orb-2" />
+          <div className="login-orb login-orb-3" />
+          <div className="login-floating login-floating-1">
+            <Pill className="h-6 w-6" />
+          </div>
+          <div className="login-floating login-floating-2">
+            <FlaskConical className="h-6 w-6" />
+          </div>
+          <div className="login-floating login-floating-3">
+            <Dumbbell className="h-6 w-6" />
+          </div>
+          <div className="login-grain" />
+        </div>
       </div>
 
       <div className="relative z-10 flex min-h-screen items-center justify-center p-6">
         <main className="flex w-full items-center justify-center">
-          <div className="w-full max-w-[420px]">
-            <div className="command-card metallic-border relative overflow-hidden rounded-xl p-10">
+          <div className="w-full max-w-[460px]">
+            <div className="login-card relative overflow-hidden rounded-2xl p-8 sm:p-10">
               <div className="mb-10 text-center">
+                <span className="login-badge">Plataforma B2B</span>
                 <div className="flex items-center justify-center">
                   <img
                     src={pharmacomSportsLogo}
                     alt="Pharmacom Sports"
-                    className="h-auto w-[260px] object-contain"
+                    className="h-auto w-[260px] object-contain sm:w-[278px]"
                   />
                 </div>
+                <p className="mt-4 text-xs uppercase tracking-[0.18em] text-[#9eb4cd]">
+                  gestão inteligente de catálogo e estoque
+                </p>
               </div>
 
               <form className="space-y-8" onSubmit={handleSubmit}>
@@ -93,7 +117,7 @@ const LoginPage = () => {
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
                       placeholder="usuario@pharmacom.com"
-                      className="w-full rounded-lg border border-[#3f4851]/30 bg-[#121212] py-3.5 pl-12 pr-4 text-sm text-[#dfe2eb] transition-all placeholder:text-[#c3c7cb]/20 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50"
+                      className="w-full rounded-xl border border-white/15 bg-[#111825]/78 py-3.5 pl-12 pr-4 text-sm text-[#e4edf9] transition-all placeholder:text-[#99aec8]/40 focus:border-primary/80 focus:outline-none focus:ring-2 focus:ring-primary/35"
                     />
                   </div>
                 </div>
@@ -110,7 +134,7 @@ const LoginPage = () => {
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
                       placeholder="********"
-                      className="w-full rounded-lg border border-[#3f4851]/30 bg-[#121212] py-3.5 pl-12 pr-12 text-sm text-[#dfe2eb] transition-all placeholder:text-[#c3c7cb]/20 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/50"
+                      className="w-full rounded-xl border border-white/15 bg-[#111825]/78 py-3.5 pl-12 pr-12 text-sm text-[#e4edf9] transition-all placeholder:text-[#99aec8]/40 focus:border-primary/80 focus:outline-none focus:ring-2 focus:ring-primary/35"
                     />
                     <button
                       type="button"
@@ -127,9 +151,9 @@ const LoginPage = () => {
                   type="submit"
                   disabled={loading}
                   className={clsx(
-                    'w-full bg-gradient-to-r from-primary to-[#2D8FD9] text-[#003352] hover:from-[#4FB9FF] hover:to-primary',
-                    'flex items-center justify-center gap-3 rounded-lg py-4 text-xs font-extrabold uppercase tracking-[0.2em]',
-                    'glow-effect transition-all active:scale-[0.98]',
+                    'w-full bg-gradient-to-r from-[#47b9ff] via-primary to-[#2c84cc] text-[#042841]',
+                    'flex items-center justify-center gap-3 rounded-xl py-4 text-xs font-extrabold uppercase tracking-[0.2em]',
+                    'login-cta transition-all active:scale-[0.99]',
                     loading && 'cursor-wait opacity-80'
                   )}
                 >

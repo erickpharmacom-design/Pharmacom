@@ -4,9 +4,9 @@ import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import DataTable from '@/components/ui/DataTable';
 import ModalShell from '@/components/ui/ModalShell';
+import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import {
   CepAddressResult,
-  createClient,
   createOrUpdateClient,
   getAddressByCep,
   getClientDetails,
@@ -913,7 +913,7 @@ const ClientsPage = () => {
         sellerId: parsedSellerId,
         fullName: normalized.fullName,
         cpf: normalized.cpf,
-        birthDate: normalized.birthDate,
+        birthDate: normalized.birthDate || null,
         email: normalized.email,
         phone: normalized.phone,
         contactSource: normalized.contactSource,
@@ -938,7 +938,7 @@ const ClientsPage = () => {
       if (editingClientId) {
         await createOrUpdateClient(requestPayload);
       } else {
-        await createClient(requestPayload);
+        await createOrUpdateClient(requestPayload);
       }
 
       const [clientsResult, sellersData] = await Promise.all([
@@ -1052,52 +1052,66 @@ const ClientsPage = () => {
 
             <DataTable
               data={visibleClients}
+              stickyHeader
+              maxBodyHeight="min(66dvh, 40rem)"
+              minTableWidth="860px"
+              scrollRegionLabel="Tabela de clientes"
               columns={[
-                { key: 'name', header: 'Cliente' },
+                {
+                  key: 'name',
+                  header: 'Cliente',
+                  render: (row) => <span className="text-[1.03rem] font-semibold text-[#f2f7ff]">{row.name}</span>
+                },
                 {
                   key: 'phone',
                   header: 'Telefone',
-                  render: (row) => formatPhoneBR(row.phone)
+                  render: (row) => <span className="font-mono text-[0.98rem] text-[#dce8f8]">{formatPhoneBR(row.phone)}</span>
                 },
                 {
                   key: 'city',
                   header: 'Cidade',
-                  render: (row) => row.city.split('/')[0] || '-'
+                  render: (row) => <span className="text-[0.98rem] text-[#e7effc]">{row.city.split('/')[0] || '-'}</span>
                 },
                 {
                   key: 'state',
                   header: 'UF',
                   align: 'center',
                   width: '90px',
-                  render: (row) => row.city.split('/')[1] || '-'
+                  render: (row) => (
+                    <span className="inline-flex min-w-[44px] items-center justify-center rounded-full border border-primary/35 bg-primary/12 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-[0.05em] text-[#bfe1ff]">
+                      {row.city.split('/')[1] || '-'}
+                    </span>
+                  )
                 },
                 {
                   key: 'sellerId',
                   header: 'Vendedor',
-                  render: (row) => row.sellerName || '-'
+                  render: (row) => <span className="text-[0.98rem] text-[#dde8f9]">{row.sellerName || '-'}</span>
                 },
                 {
                   key: 'actions',
                   header: 'Ações',
-                  width: '120px',
+                  width: '136px',
                   align: 'center',
                   render: (row) => (
-                    <div className="flex items-center justify-center gap-2">
+                    <div className="flex min-w-[88px] items-center justify-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
                           void openEditModal(row);
                         }}
-                        className="h-8 w-8 rounded-lg border border-white/10 hover:border-primary/60 text-text-secondary hover:text-primary transition-colors flex items-center justify-center"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
                         aria-label={`Editar ${row.name}`}
+                        title="Editar cliente"
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => setClientToDelete(row)}
-                        className="h-8 w-8 rounded-lg border border-white/10 hover:border-rose-400/60 text-text-secondary hover:text-rose-300 transition-colors flex items-center justify-center"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-rose-400/70 hover:bg-rose-500/10 hover:text-rose-300"
                         aria-label={`Excluir ${row.name}`}
+                        title="Excluir cliente"
                       >
                         <X className="h-4 w-4" />
                       </button>
@@ -1165,7 +1179,7 @@ const ClientsPage = () => {
                 <select
                   value={formState.sellerId}
                   onChange={(event) => handleSellerChange(event.target.value)}
-                  className={modalInputClassName}
+                  className={`${modalInputClassName} pharma-select pharma-select-native`}
                 >
                   {sellerOptions.map((seller) => (
                     <option key={seller.id} value={seller.id}>
@@ -1251,7 +1265,7 @@ const ClientsPage = () => {
                   <select
                     value={formState.contactSource}
                     onChange={(event) => updateFormField('contactSource', event.target.value)}
-                    className={modalInputClassName}
+                    className={`${modalInputClassName} pharma-select pharma-select-native`}
                   >
                     {contactSourceOptions.map((option) => (
                       <option key={option} value={option}>
@@ -1514,9 +1528,16 @@ const ClientsPage = () => {
               <button
                 type="submit"
                 disabled={savingClient}
-                className="px-4 py-2 rounded-lg bg-primary text-background font-semibold hover:bg-primary-dark transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-background font-semibold hover:bg-primary-dark transition-colors disabled:cursor-not-allowed disabled:opacity-70"
               >
-                {savingClient ? 'Salvando...' : 'Salvar'}
+                {savingClient ? (
+                  <>
+                    <ButtonSpinner className="text-background" />
+                    Salvando...
+                  </>
+                ) : (
+                  'Salvar'
+                )}
               </button>
             </div>
           </form>
@@ -1560,9 +1581,16 @@ const ClientsPage = () => {
             type="button"
             onClick={handleDeleteClient}
             disabled={deletingClient}
-            className="px-4 py-2 rounded-lg bg-rose-500/90 text-white font-semibold hover:bg-rose-500 transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-500/90 text-white font-semibold hover:bg-rose-500 transition-colors disabled:cursor-not-allowed disabled:opacity-80"
           >
-            {deletingClient ? 'Excluindo...' : 'Excluir cliente'}
+            {deletingClient ? (
+              <>
+                <ButtonSpinner />
+                Excluindo...
+              </>
+            ) : (
+              'Excluir cliente'
+            )}
           </button>
         </div>
       </ModalShell>

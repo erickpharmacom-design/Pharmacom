@@ -1,5 +1,6 @@
 import { getProductsCatalog } from '@/services/products.service';
 import { StockBalance, StockMovement } from '@/types/domain';
+import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
 
 const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
 const ACCESS_KEY = 'pharmacom_access_token';
@@ -23,6 +24,18 @@ const DEFAULT_CREATE_STOCK_MOVEMENT_ENDPOINT =
 const CREATE_STOCK_MOVEMENT_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/inventory/create_stock_movement`
   : DEFAULT_CREATE_STOCK_MOVEMENT_ENDPOINT;
+const STOCK_MOVEMENTS_CACHE_TTL_MS = 5000;
+
+let stockMovementsCache: { value: StockMovement[]; expiresAt: number } | null = null;
+let stockMovementsInFlight: Promise<StockMovement[]> | null = null;
+
+const cloneStockMovements = (movements: StockMovement[]) =>
+  movements.map((movement) => ({ ...movement }));
+
+const clearStockMovementsCache = () => {
+  stockMovementsCache = null;
+  stockMovementsInFlight = null;
+};
 
 export interface CreateStockMovementInput {
   productId: number;
@@ -61,7 +74,7 @@ const requestWithInventoryMiddleware = async ({
   body: BodyInit;
 }) => {
   if (!backendClientId) {
-    throw new Error('Configuração ausente: defina VITE_BACKEND_CLIENT_ID no .env');
+    throw new Error('ConfiguraÃ§Ã£o ausente: defina VITE_BACKEND_CLIENT_ID no .env');
   }
 
   const accessToken = getAccessToken();
@@ -160,48 +173,83 @@ export const getStockBalances = async (): Promise<StockBalance[]> => {
   }));
 };
 
-export const getStockMovements = async (): Promise<StockMovement[]> => {
-  const response = await requestWithInventoryMiddleware({
-    endpoint: GET_STOCK_MOVEMENTS_ENDPOINT,
-    body: JSON.stringify({
-      id: null,
-      product_id: null,
-      movement_type_id: null,
-      reference_type: null,
-      reference_id: null,
-      notes: null,
-      moved_at_from: null,
-      moved_at_to: null,
-      limit: 50,
-      offset: 0
-    })
-  });
-
-  const data = (await response.json().catch(() => null)) as unknown;
-  const movements = extractStockMovements(data);
-
-  if (!response.ok || !movements) {
-    throw new Error(getErrorMessage(data) || 'Falha ao listar movimentações de estoque.');
+export const getStockMovements = async ({
+  force = false
+}: {
+  force?: boolean;
+} = {}): Promise<StockMovement[]> => {
+  if (!force) {
+    const cached = stockMovementsCache;
+    if (cached && cached.expiresAt > Date.now()) {
+      return cloneStockMovements(cached.value);
+    }
   }
 
-  return movements;
+  if (stockMovementsInFlight) {
+    const ongoing = await stockMovementsInFlight;
+    return cloneStockMovements(ongoing);
+  }
+
+  const movementsPromise = (async () => {
+    const response = await requestWithInventoryMiddleware({
+      endpoint: GET_STOCK_MOVEMENTS_ENDPOINT,
+      body: JSON.stringify({
+        id: null,
+        product_id: null,
+        movement_type_id: null,
+        reference_type: null,
+        reference_id: null,
+        notes: null,
+        moved_at_from: null,
+        moved_at_to: null,
+        limit: 50,
+        offset: 0
+      })
+    });
+
+    const data = (await response.json().catch(() => null)) as unknown;
+    const movements = extractStockMovements(data);
+
+    if (!response.ok || !movements) {
+      throw new Error(getErrorMessage(data) || 'Falha ao listar movimentaÃ§Ãµes de estoque.');
+    }
+
+    stockMovementsCache = {
+      value: cloneStockMovements(movements),
+      expiresAt: Date.now() + STOCK_MOVEMENTS_CACHE_TTL_MS
+    };
+
+    return movements;
+  })();
+
+  stockMovementsInFlight = movementsPromise;
+
+  try {
+    const result = await movementsPromise;
+    return cloneStockMovements(result);
+  } finally {
+    stockMovementsInFlight = null;
+  }
 };
 
 export const createStockMovement = async (
   input: CreateStockMovementInput
 ): Promise<void> => {
+  const normalizedMovedAt = normalizeOptionalDate(input.movedAt) ?? new Date().toISOString();
+  const requestPayload = sanitizeDateLikeFields({
+    product_id: input.productId,
+    movement_type_id: input.movementTypeId,
+    quantity: input.quantity,
+    unit_cost: input.unitCost,
+    reference_type: input.referenceType ?? null,
+    reference_id: input.referenceId ?? null,
+    notes: input.notes ?? null,
+    moved_at: normalizedMovedAt
+  });
+
   const response = await requestWithInventoryMiddleware({
     endpoint: CREATE_STOCK_MOVEMENT_ENDPOINT,
-    body: JSON.stringify({
-      product_id: input.productId,
-      movement_type_id: input.movementTypeId,
-      quantity: input.quantity,
-      unit_cost: input.unitCost,
-      reference_type: input.referenceType ?? null,
-      reference_id: input.referenceId ?? null,
-      notes: input.notes ?? null,
-      moved_at: input.movedAt ?? new Date().toISOString()
-    })
+    body: JSON.stringify(requestPayload)
   });
 
   const data = (await response.json().catch(() => null)) as
@@ -216,6 +264,9 @@ export const createStockMovement = async (
   const apiFailed = data?.success === false || payload?.success === false;
 
   if (!response.ok || apiFailed) {
-    throw new Error(getErrorMessage(data) || 'Falha ao criar movimentação de estoque.');
+    throw new Error(getErrorMessage(data) || 'Falha ao criar movimentaÃ§Ã£o de estoque.');
   }
+
+  clearStockMovementsCache();
 };
+

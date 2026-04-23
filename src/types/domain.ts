@@ -13,13 +13,22 @@ export interface Product {
   id: string;
   name: string;
   code: string;
+  description?: string;
+  brand?: string;
+  barcode?: string;
+  productType?: string;
+  unitType?: string;
+  isService?: boolean;
   groupId: string;
+  groupName?: string;
   supplierId: string;
   costPrice?: number;
   price: number;
   margin: number;
   stock: number;
   minimumStock?: number;
+  notes?: string;
+  imageUrl?: string;
   status: 'ativo' | 'inativo';
 }
 
@@ -57,6 +66,7 @@ export interface Supplier {
 export interface Client {
   id: string;
   name: string;
+  cpf?: string;
   phone: string;
   city: string;
   sellerId: string;

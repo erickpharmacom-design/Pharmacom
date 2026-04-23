@@ -1,5 +1,6 @@
 import { ReactNode, useEffect } from 'react';
 import { X } from 'lucide-react';
+import useBodyScrollLock from '@/hooks/useBodyScrollLock';
 
 interface SideDrawerProps {
   open: boolean;
@@ -9,19 +10,18 @@ interface SideDrawerProps {
 }
 
 const SideDrawer = ({ open, onClose, title, children }: SideDrawerProps) => {
+  useBodyScrollLock(open);
+
   useEffect(() => {
     if (!open) return;
 
-    const previousOverflow = document.body.style.overflow;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
 
-    document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
-      document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [open, onClose]);
@@ -36,7 +36,7 @@ const SideDrawer = ({ open, onClose, title, children }: SideDrawerProps) => {
       }}
       role="presentation"
     >
-      <div className="card-surface ml-auto h-full w-full max-w-xl overflow-y-auto border-l border-white/10 p-4 sm:p-6">
+      <div className="card-surface scroll-area ml-auto h-full w-full max-w-xl overflow-y-auto rounded-none border-l border-white/10 p-4 sm:p-6">
         <div className="mb-4 flex items-center justify-between">
           <div>
             {title && <h3 className="text-lg font-semibold sm:text-xl">{title}</h3>}

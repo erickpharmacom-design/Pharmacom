@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pencil } from 'lucide-react';
+import { ChevronDown, Pencil } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import StatCard from '@/components/ui/StatCard';
 import DataTable from '@/components/ui/DataTable';
-import Timeline from '@/components/ui/Timeline';
 import StatusBadge from '@/components/ui/StatusBadge';
 import ModalShell from '@/components/ui/ModalShell';
 import SideDrawer from '@/components/ui/SideDrawer';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import SearchInput from '@/components/ui/SearchInput';
+import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { Product, StockBalance, StockMovement } from '@/types/domain';
 import { formatCurrency, formatShortDate } from '@/utils/format';
 import {
@@ -26,6 +26,20 @@ const movementReasonLabels: Record<StockMovement['type'], string> = {
 const getProductCost = (product: Product) =>
   Number.isFinite(product.costPrice) ? Number(product.costPrice) : product.price * (1 - product.margin);
 
+const parseSafeNumber = (value: unknown, fallback = 0) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+const resolveSignedMovementQuantity = (movement: StockMovement) => {
+  const absoluteQuantity = Math.abs(parseSafeNumber(movement.quantity, 0));
+  if (movement.type === 'entrada') return absoluteQuantity;
+  if (movement.type === 'saida') return -absoluteQuantity;
+  return parseSafeNumber(movement.quantity, 0);
+};
+
+const formatSignedQuantity = (value: number) => (value > 0 ? `+${value}` : `${value}`);
+
 type PendingAdjustment = {
   movementType: StockMovement['type'];
   nextQuantity: number;
@@ -34,6 +48,8 @@ type PendingAdjustment = {
 };
 
 type AdjustmentAction = 'add' | 'remove';
+const INVENTORY_REFRESH_INTERVAL_MS = 30000;
+const INVENTORY_MIN_REFRESH_GAP_MS = 5000;
 
 const InventoryPage = () => {
   const [pageLoading, setPageLoading] = useState(true);
@@ -48,16 +64,24 @@ const InventoryPage = () => {
   const [applyingAdjustment, setApplyingAdjustment] = useState(false);
   const [balanceSearch, setBalanceSearch] = useState('');
   const loadingRef = useRef(false);
+  const lastInventoryLoadAtRef = useRef(0);
 
-  const loadInventoryData = useCallback(async () => {
+  const loadInventoryData = useCallback(async ({ force = false }: { force?: boolean } = {}) => {
     if (loadingRef.current) return;
+    if (!force) {
+      const now = Date.now();
+      if (now - lastInventoryLoadAtRef.current < INVENTORY_MIN_REFRESH_GAP_MS) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    }
+
     loadingRef.current = true;
+    lastInventoryLoadAtRef.current = Date.now();
     setRefreshingData(true);
     setInventoryError(null);
     try {
       const [productsResponse, movementsResponse] = await Promise.all([
-        getProductsCatalog(),
-        getStockMovements()
+        getProductsCatalog({ force }),
+        getStockMovements({ force })
       ]);
       setCatalogProducts(productsResponse);
       setMovements(movementsResponse);
@@ -75,16 +99,16 @@ const InventoryPage = () => {
   }, []);
 
   useEffect(() => {
-    void loadInventoryData();
+    void loadInventoryData({ force: true });
   }, [loadInventoryData]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
       void loadInventoryData();
-    }, 10000);
+    }, INVENTORY_REFRESH_INTERVAL_MS);
 
     const onFocus = () => {
-      void loadInventoryData();
+      void loadInventoryData({ force: true });
     };
 
     window.addEventListener('focus', onFocus);
@@ -98,30 +122,37 @@ const InventoryPage = () => {
     const movementTotals = new Map<string, number>();
 
     for (const movement of movements) {
-      const current = movementTotals.get(movement.productId) ?? 0;
+      const movementProductId = String(movement.productId).trim();
+      const current = movementTotals.get(movementProductId) ?? 0;
       const absoluteQuantity = Math.abs(movement.quantity);
 
       if (movement.type === 'entrada') {
-        movementTotals.set(movement.productId, current + absoluteQuantity);
+        movementTotals.set(movementProductId, current + absoluteQuantity);
         continue;
       }
       if (movement.type === 'saida') {
-        movementTotals.set(movement.productId, current - absoluteQuantity);
+        movementTotals.set(movementProductId, current - absoluteQuantity);
         continue;
       }
-      movementTotals.set(movement.productId, current + movement.quantity);
+      movementTotals.set(movementProductId, current + movement.quantity);
     }
 
     return catalogProducts.map((product) => {
-      const movementQuantity = movementTotals.get(product.id);
-      const stockFromProducts = Number.isFinite(product.stock) ? product.stock : 0;
+      const productId = String(product.id).trim();
+      const movementQuantity = movementTotals.get(productId);
+      const stockFromProducts = Math.max(0, parseSafeNumber(product.stock, 0));
+      const resolvedFromMovements = movementQuantity != null ? Math.max(0, movementQuantity) : null;
       const quantity =
-        movementQuantity != null ? Math.max(0, movementQuantity) : Math.max(0, stockFromProducts);
+        stockFromProducts > 0
+          ? stockFromProducts
+          : resolvedFromMovements != null
+            ? resolvedFromMovements
+            : 0;
 
       return {
-        productId: product.id,
+        productId,
         quantity,
-        minThreshold: product.minimumStock ?? 0,
+        minThreshold: Math.max(0, parseSafeNumber(product.minimumStock, 0)),
         warehouse: 'Principal'
       };
     });
@@ -140,6 +171,16 @@ const InventoryPage = () => {
       return name.includes(query) || code.includes(query) || id.includes(query);
     });
   }, [balanceSearch, balances, productMap]);
+  const recentMovements = useMemo(
+    () =>
+      [...movements]
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        )
+        .slice(0, 10),
+    [movements]
+  );
 
   const critical = balances.filter((stock) => stock.quantity < stock.minThreshold);
   const estimatedValue = balances.reduce((acc, balance) => {
@@ -147,7 +188,6 @@ const InventoryPage = () => {
     if (!product) return acc;
     return acc + balance.quantity * getProductCost(product);
   }, 0);
-
   const openStockEditor = (balance: StockBalance) => {
     setSelectedBalance(balance);
     setAdjustmentQuantity('1');
@@ -224,7 +264,7 @@ const InventoryPage = () => {
         notes: pendingAdjustment.reasonLabel,
         movedAt: new Date().toISOString()
       });
-      await loadInventoryData();
+      await loadInventoryData({ force: true });
       closeStockEditor();
     } catch (error) {
       setInventoryError(
@@ -272,6 +312,14 @@ const InventoryPage = () => {
       </div>
 
       <SectionCard title="Saldo atual" subtitle="Visão por item">
+        <div className="mb-3 flex flex-wrap gap-2">
+          <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-text-secondary">
+            Produtos: <strong className="text-white">{filteredBalances.length}</strong>
+          </span>
+          <span className="rounded-full border border-rose-400/25 bg-rose-500/10 px-3 py-1 text-xs text-rose-200">
+            Críticos: <strong>{critical.length}</strong>
+          </span>
+        </div>
         <div className="mb-3">
           <SearchInput
             placeholder="Buscar produto por nome ou código"
@@ -310,6 +358,7 @@ const InventoryPage = () => {
               header: '',
               align: 'center',
               width: '72px',
+              stickyRight: true,
               render: (row) => (
                 <button
                   type="button"
@@ -330,21 +379,80 @@ const InventoryPage = () => {
         ) : null}
       </SectionCard>
 
-      <SectionCard title="Movimentações" subtitle="Eventos recentes">
-        <Timeline
-          items={movements.map((movement) => ({
-            title: `${movement.type === 'entrada' ? 'Entrada' : movement.type === 'saida' ? 'Saída' : 'Ajuste'} • ${movement.quantity} un`,
-            description: `${productMap[movement.productId]?.name || ''} — ${movement.note || ''}`,
-            timestamp: `${formatShortDate(movement.createdAt)} · R$ ${movement.unitCost.toFixed(2)}`,
-            tone:
-              movement.type === 'entrada'
-                ? 'success'
-                : movement.type === 'saida'
-                  ? 'warning'
-                  : 'info'
-          }))}
+      <SectionCard
+        title="Movimentações recentes"
+        subtitle="Últimas entradas, saídas e ajustes"
+      >
+        <DataTable
+          data={recentMovements}
+          stickyHeader
+          maxBodyHeight="min(42vh, 22rem)"
+          columns={[
+            {
+              key: 'createdAt',
+              header: 'Data',
+              render: (row) => <span className="text-[#d8e5f4]">{formatShortDate(row.createdAt)}</span>
+            },
+            {
+              key: 'productId',
+              header: 'Produto',
+              render: (row) => (
+                <span className="font-medium text-[#eef5ff]">{productMap[row.productId]?.name || row.productId}</span>
+              )
+            },
+            {
+              key: 'type',
+              header: 'Tipo',
+              render: (row) => (
+                <span
+                  className={[
+                    'inline-flex rounded-full px-2.5 py-1 text-xs font-medium',
+                    row.type === 'entrada'
+                      ? 'bg-emerald-500/10 text-emerald-300'
+                      : row.type === 'saida'
+                        ? 'bg-rose-500/10 text-rose-300'
+                        : 'bg-white/10 text-[#c8d7ea]'
+                  ]
+                    .join(' ')
+                    .trim()}
+                >
+                  {movementReasonLabels[row.type]}
+                </span>
+              )
+            },
+            {
+              key: 'quantity',
+              header: 'Quantidade',
+              align: 'right',
+              render: (row) => {
+                const signedQuantity = resolveSignedMovementQuantity(row);
+                return (
+                  <span
+                    className={[
+                      'font-semibold tabular-nums',
+                      signedQuantity > 0
+                        ? 'text-emerald-300'
+                        : signedQuantity < 0
+                          ? 'text-rose-300'
+                          : 'text-[#d8e5f4]'
+                    ]
+                      .join(' ')
+                      .trim()}
+                  >
+                    {formatSignedQuantity(signedQuantity)}
+                  </span>
+                );
+              }
+            }
+          ]}
         />
+        {recentMovements.length === 0 ? (
+          <p className="mt-3 text-sm text-text-secondary">
+            Nenhuma movimentação recente encontrada.
+          </p>
+        ) : null}
       </SectionCard>
+
       <SideDrawer
         open={Boolean(selectedBalance)}
         onClose={closeStockEditor}
@@ -383,16 +491,19 @@ const InventoryPage = () => {
                 <label htmlFor="inventory-adjustment-reason" className="text-xs uppercase tracking-[0.08em] text-text-secondary">
                   Motivo
                 </label>
-                <select
+                <div className="relative mt-2">
+                  <select
                   id="inventory-adjustment-reason"
                   value={adjustmentReason}
                   onChange={(event) => setAdjustmentReason(event.target.value as StockMovement['type'])}
-                  className="mt-2 w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 text-sm text-white outline-none transition focus:border-primary/50"
+                  className="pharma-select themed-select w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 pr-10 text-sm text-white outline-none transition focus:border-primary/50"
                 >
                   <option value="entrada">Entrada de estoque</option>
                   <option value="saida">Saída de estoque</option>
                   <option value="ajuste">Ajuste de estoque</option>
-                </select>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
+                </div>
               </div>
 
               {adjustmentReason === 'ajuste' ? (
@@ -459,7 +570,7 @@ const InventoryPage = () => {
             <p className="text-sm text-text-secondary">
               {pendingAdjustment.movementType === 'ajuste'
                 ? 'O saldo será ajustado para o valor informado.'
-                : `A movimentação registrará ${Math.abs(pendingAdjustment.movementQuantity)} un neste item.`}
+                : `A movimentação registrará ${formatSignedQuantity( pendingAdjustment.movementType === 'entrada' ? Math.abs(pendingAdjustment.movementQuantity) : -Math.abs(pendingAdjustment.movementQuantity) )} un neste item.`}
             </p>
 
             <div className="flex justify-end gap-3">
@@ -479,7 +590,7 @@ const InventoryPage = () => {
               >
                 {applyingAdjustment ? (
                   <>
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-background/35 border-t-background" />
+                    <ButtonSpinner className="text-background" />
                     Criando movimentação...
                   </>
                 ) : (
@@ -495,4 +606,5 @@ const InventoryPage = () => {
 };
 
 export default InventoryPage;
+
 
