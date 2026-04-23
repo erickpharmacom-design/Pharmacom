@@ -1,17 +1,17 @@
 import { getProductsCatalog } from '@/services/products.service';
 import { StockBalance, StockMovement } from '@/types/domain';
 import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
+import {
+  backendClientId,
+  websiteBackendHost,
+  getAccessToken,
+  getErrorMessage,
+  parseNumberSafe
+} from '@/lib/api';
 
 const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
-const ACCESS_KEY = 'pharmacom_access_token';
-
-const backendHost = getEnv('VITE_BACKEND_HOST') || getEnv('BACKEND_HOST');
-const backendClientId = getEnv('VITE_BACKEND_CLIENT_ID') || getEnv('BACKEND_CLIENT_ID');
 const backendClientSecret =
-  getEnv('VITE_BACKEND_CLIENT_SECRET') ||
-  getEnv('BACKEND_CLIENT_SECRET') ||
-  '9ac920ca-131f-423d-948c-e401bf5e3cbd';
-const websiteBackendHost = backendHost ? `${backendHost.replace(/\/$/, '')}/website` : '';
+  getEnv('VITE_BACKEND_CLIENT_SECRET') || getEnv('BACKEND_CLIENT_SECRET') || '';
 
 const DEFAULT_GET_STOCK_MOVEMENTS_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/inventory/get_stock_movements';
@@ -24,7 +24,8 @@ const DEFAULT_CREATE_STOCK_MOVEMENT_ENDPOINT =
 const CREATE_STOCK_MOVEMENT_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/inventory/create_stock_movement`
   : DEFAULT_CREATE_STOCK_MOVEMENT_ENDPOINT;
-const STOCK_MOVEMENTS_CACHE_TTL_MS = 5000;
+
+const STOCK_MOVEMENTS_CACHE_TTL_MS = 120_000;
 
 let stockMovementsCache: { value: StockMovement[]; expiresAt: number } | null = null;
 let stockMovementsInFlight: Promise<StockMovement[]> | null = null;
@@ -48,24 +49,6 @@ export interface CreateStockMovementInput {
   movedAt?: string | null;
 }
 
-const getAccessToken = () => {
-  if (typeof window === 'undefined') return '';
-  return window.sessionStorage.getItem(ACCESS_KEY) || '';
-};
-
-const getErrorMessage = (data: unknown) => {
-  if (!data || typeof data !== 'object') return undefined;
-  const value = data as Record<string, unknown>;
-  const payload = Array.isArray(value.payload) ? value.payload[0] : null;
-  const payloadMessage =
-    payload && typeof payload === 'object'
-      ? (payload as Record<string, unknown>).message
-      : undefined;
-  if (typeof payloadMessage === 'string') return payloadMessage;
-  const message = value.message;
-  return typeof message === 'string' ? message : undefined;
-};
-
 const requestWithInventoryMiddleware = async ({
   endpoint,
   body
@@ -74,7 +57,7 @@ const requestWithInventoryMiddleware = async ({
   body: BodyInit;
 }) => {
   if (!backendClientId) {
-    throw new Error('ConfiguraÃ§Ã£o ausente: defina VITE_BACKEND_CLIENT_ID no .env');
+    throw new Error('Configuração ausente: defina VITE_BACKEND_CLIENT_ID no .env');
   }
 
   const accessToken = getAccessToken();
@@ -84,16 +67,11 @@ const requestWithInventoryMiddleware = async ({
     headers: {
       'Content-Type': 'application/json',
       client_id: backendClientId,
-      client_secrect: backendClientSecret,
+      ...(backendClientSecret ? { client_secret: backendClientSecret } : {}),
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
     },
     body
   });
-};
-
-const parseNumberSafe = (value: unknown, fallback = 0) => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
 };
 
 const getMovementTypeFromId = (movementTypeId: number): StockMovement['type'] => {
@@ -123,15 +101,7 @@ const extractStockMovements = (data: unknown): StockMovement[] | null => {
       (typeof record.note === 'string' ? record.note : '') ||
       '';
 
-    return {
-      id,
-      productId,
-      type,
-      quantity,
-      unitCost,
-      createdAt,
-      note
-    };
+    return { id, productId, type, quantity, unitCost, createdAt, note };
   };
 
   if (Array.isArray(data)) {
@@ -211,7 +181,7 @@ export const getStockMovements = async ({
     const movements = extractStockMovements(data);
 
     if (!response.ok || !movements) {
-      throw new Error(getErrorMessage(data) || 'Falha ao listar movimentaÃ§Ãµes de estoque.');
+      throw new Error(getErrorMessage(data) || 'Falha ao listar movimentações de estoque.');
     }
 
     stockMovementsCache = {
@@ -264,9 +234,8 @@ export const createStockMovement = async (
   const apiFailed = data?.success === false || payload?.success === false;
 
   if (!response.ok || apiFailed) {
-    throw new Error(getErrorMessage(data) || 'Falha ao criar movimentaÃ§Ã£o de estoque.');
+    throw new Error(getErrorMessage(data) || 'Falha ao criar movimentação de estoque.');
   }
 
   clearStockMovementsCache();
 };
-

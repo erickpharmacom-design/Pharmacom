@@ -158,7 +158,10 @@ const InventoryPage = () => {
     });
   }, [catalogProducts, movements]);
 
-  const productMap = Object.fromEntries(catalogProducts.map((product) => [product.id, product]));
+  const productMap = useMemo(
+    () => Object.fromEntries(catalogProducts.map((product) => [product.id, product])),
+    [catalogProducts]
+  );
   const filteredBalances = useMemo(() => {
     const query = balanceSearch.trim().toLowerCase();
     if (!query) return balances;

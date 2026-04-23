@@ -1,7 +1,6 @@
 import { Client, ClientDetails, Seller, Supplier } from '@/types/domain';
 import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
-
-const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
+import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage } from '@/lib/api';
 
 interface ClientsApiRecord {
   id: number;
@@ -165,9 +164,6 @@ export interface CreateSupplierInput {
   isActive: boolean;
 }
 
-const backendHost = getEnv('VITE_BACKEND_HOST') || getEnv('BACKEND_HOST');
-const backendClientId = getEnv('VITE_BACKEND_CLIENT_ID') || getEnv('BACKEND_CLIENT_ID');
-const websiteBackendHost = backendHost ? `${backendHost.replace(/\/$/, '')}/website` : '';
 const buildWebsiteUrl = (path: string) => `${websiteBackendHost}${path}`;
 
 const CLIENTS_ENDPOINT = buildWebsiteUrl('/clients/get_clients');
@@ -182,7 +178,6 @@ const INACTIVATE_SUPPLIER_ENDPOINTS = [
 const CEP_ENDPOINT = buildWebsiteUrl('/clients/get-address-by-cep');
 const SUPPLIERS_ENDPOINT = buildWebsiteUrl('/suppliers/get_suppliers');
 const SELLERS_ENDPOINT = buildWebsiteUrl('/sellers/get_sellers');
-const ACCESS_KEY = 'pharmacom_access_token';
 const CONTACTS_LIST_CACHE_TTL_MS = 30000;
 
 let sellersCache: { value: Seller[]; expiresAt: number } | null = null;
@@ -223,10 +218,6 @@ interface CepPayloadAddress {
 const normalizeText = (value: string | null | undefined) => value ?? '';
 const normalizeUnknownText = (value: unknown) =>
   typeof value === 'string' ? value : value == null ? '' : String(value);
-const getAccessToken = () => {
-  if (typeof window === 'undefined') return '';
-  return window.sessionStorage.getItem(ACCESS_KEY) || '';
-};
 
 const getPagination = (
   records: ClientsApiRecord[],
@@ -291,13 +282,6 @@ const mapClientDetails = (record: ClientsApiRecord): ClientDetails => ({
   updatedAt: record.updated_at
 });
 
-const getErrorMessage = (data: unknown) => {
-  if (!data || typeof data !== 'object') return undefined;
-  const value = data as Record<string, unknown>;
-  const message = value.message;
-  return typeof message === 'string' ? message : undefined;
-};
-
 const parseCepAddress = (data: unknown): CepPayloadAddress | null => {
   if (!data || typeof data !== 'object') return null;
   const source = data as Record<string, unknown>;
@@ -345,11 +329,11 @@ const requestWithContactsMiddleware = async ({
   const accessToken = getAccessToken();
 
   if (!websiteBackendHost || !backendClientId) {
-    throw new Error('ConfiguraÃ§Ã£o do serviÃ§o indisponÃ­vel. Tente novamente em instantes.');
+    throw new Error('Configuração do serviço indisponível. Tente novamente em instantes.');
   }
 
   if (!accessToken) {
-    throw new Error('SessÃ£o expirada. FaÃ§a login novamente.');
+    throw new Error('Sessão expirada. Faça login novamente.');
   }
 
   return fetch(endpoint, {
@@ -429,7 +413,7 @@ export const getClientDetails = async (
   const clientRecord = records[0];
 
   if (!clientRecord) {
-    throw new Error('Cliente nÃ£o encontrado.');
+    throw new Error('Cliente não encontrado.');
   }
 
   return {
@@ -441,7 +425,7 @@ export const getClientDetails = async (
 export const getAddressByCep = async (cep: string): Promise<CepAddressResult> => {
   const normalizedCep = cep.replace(/\D/g, '').slice(0, 8);
   if (normalizedCep.length !== 8) {
-    throw new Error('CEP invÃ¡lido. Informe 8 dÃ­gitos.');
+    throw new Error('CEP inválido. Informe 8 dígitos.');
   }
 
   const requestBodies = [
@@ -738,7 +722,7 @@ export const inactivateClient = async (id: number): Promise<void> => {
 export const inactivateSupplier = async (id: string): Promise<void> => {
   const parsedId = Number(id);
   if (!Number.isFinite(parsedId)) {
-    throw new Error('ID de fornecedor invÃ¡lido.');
+    throw new Error('ID de fornecedor inválido.');
   }
 
   const response = await pickFirstAvailableEndpoint({
@@ -750,7 +734,7 @@ export const inactivateSupplier = async (id: string): Promise<void> => {
   });
 
   if (!response) {
-    throw new Error('Endpoint de inativaÃ§Ã£o de fornecedor nÃ£o encontrado.');
+    throw new Error('Endpoint de inativação de fornecedor não encontrado.');
   }
 
   const data = (await response.json().catch(() => null)) as
@@ -923,7 +907,7 @@ export const getSellers = async ({
     const normalizedSellers = Array.from(allSellers.values());
 
     if (!normalizedSellers.length) {
-      throw new Error('Nenhum vendedor disponÃ­vel para seleÃ§Ã£o.');
+      throw new Error('Nenhum vendedor disponível para seleção.');
     }
 
     sellersCache = {
@@ -1098,8 +1082,6 @@ export const findSupplierByDocument = async (
     ) || null
   );
 };
-
-export const getSuppliersMini = getSuppliers;
 
 
 

@@ -1,3 +1,5 @@
+import { backendClientId, websiteBackendHost } from '@/lib/api';
+
 export interface LoginResult {
   success: boolean;
   message: string;
@@ -13,15 +15,9 @@ export interface LogoutResult {
   message: string;
 }
 
-const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
-
-const backendHost = getEnv('VITE_BACKEND_HOST') || getEnv('BACKEND_HOST');
-const backendClientId = getEnv('VITE_BACKEND_CLIENT_ID') || getEnv('BACKEND_CLIENT_ID');
-const websiteBackendHost = backendHost ? `${backendHost.replace(/\/$/, '')}/website` : undefined;
-
 export async function login(email: string, password: string): Promise<LoginResult> {
   if (!websiteBackendHost || !backendClientId) {
-    throw new Error('ConfiguraÃ§Ã£o ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
+    throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
   }
 
   const response = await fetch(`${websiteBackendHost}/users/login`, {
@@ -35,7 +31,7 @@ export async function login(email: string, password: string): Promise<LoginResul
 
   const data = await response.json();
   if (!response.ok || data?.success === false) {
-    throw new Error(data?.message || 'Login invÃ¡lido.');
+    throw new Error(data?.message || 'Login inválido.');
   }
 
   const payload = Array.isArray(data?.payload) ? data.payload[0] : data?.payload;
@@ -53,7 +49,7 @@ export async function login(email: string, password: string): Promise<LoginResul
 
 export async function logout(accessToken: string): Promise<LogoutResult> {
   if (!websiteBackendHost || !backendClientId) {
-    throw new Error('ConfiguraÃ§Ã£o ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
+    throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
   }
 
   const response = await fetch(`${websiteBackendHost}/users/logout`, {
@@ -76,4 +72,3 @@ export async function logout(accessToken: string): Promise<LogoutResult> {
     message: data?.message || 'Logout realizado com sucesso.'
   };
 }
-

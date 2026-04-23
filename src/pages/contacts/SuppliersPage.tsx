@@ -10,7 +10,7 @@ import {
   CepAddressResult,
   createOrUpdateSupplier,
   getAddressByCep,
-  getSuppliersMini,
+  getSuppliers,
   inactivateSupplier
 } from '@/services/contacts.service';
 import { Supplier } from '@/types/domain';
@@ -192,7 +192,7 @@ const SuppliersPage = () => {
     let active = true;
     setLoadingError(null);
 
-    getSuppliersMini()
+    getSuppliers()
       .then((suppliersData) => {
         if (!active) return;
         setSupplierList(suppliersData.map((supplier) => ({ ...supplier })));
@@ -424,13 +424,9 @@ const SuppliersPage = () => {
         isActive: true
       };
 
-      if (editingSupplierId) {
-        await createOrUpdateSupplier(requestPayload);
-      } else {
-        await createOrUpdateSupplier(requestPayload);
-      }
+      await createOrUpdateSupplier(requestPayload);
 
-      const suppliersData = await getSuppliersMini();
+      const suppliersData = await getSuppliers();
       setSupplierList(suppliersData.map((supplier) => ({ ...supplier })));
       closeEditorModal();
     } catch (error) {
@@ -455,7 +451,7 @@ const SuppliersPage = () => {
     void (async () => {
       try {
         await inactivateSupplier(supplierToDelete.id);
-        const suppliersData = await getSuppliersMini();
+        const suppliersData = await getSuppliers();
         setSupplierList(suppliersData.map((supplier) => ({ ...supplier })));
         setSupplierToDelete(null);
       } catch (error) {

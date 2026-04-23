@@ -1,19 +1,19 @@
 import { products, productGroups, suppliers } from '@/mocks/products';
 import { Product, ProductGroup, Supplier } from '@/types/domain';
 import { sanitizeDateLikeFields } from '@/utils/payloadGuards';
+import {
+  backendClientId,
+  websiteBackendHost,
+  getAccessToken,
+  getErrorMessage,
+  parseNumberSafe
+} from '@/lib/api';
 
 export const getProducts = async (): Promise<Product[]> =>
   products.filter((product) => product.status !== 'inativo');
 export const getProductGroups = async (): Promise<ProductGroup[]> => productGroups;
 export const getSuppliers = async (): Promise<Supplier[]> =>
   suppliers.filter((supplier) => supplier.isActive !== false);
-
-const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
-const ACCESS_KEY = 'pharmacom_access_token';
-
-const backendHost = getEnv('VITE_BACKEND_HOST') || getEnv('BACKEND_HOST');
-const backendClientId = getEnv('VITE_BACKEND_CLIENT_ID') || getEnv('BACKEND_CLIENT_ID');
-const websiteBackendHost = backendHost ? `${backendHost.replace(/\/$/, '')}/website` : '';
 
 const DEFAULT_CREATE_PRODUCT_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/create-product';
@@ -123,9 +123,9 @@ interface GetProductsCatalogPageInput {
 
 type ProductsPageResponse = { items: Product[] };
 
-const PRODUCTS_PAGE_CACHE_TTL_MS = 5000;
-const PRODUCTS_CATALOG_CACHE_TTL_MS = 10000;
-const BRANDS_CACHE_TTL_MS = 60000;
+const PRODUCTS_PAGE_CACHE_TTL_MS = 120_000;
+const PRODUCTS_CATALOG_CACHE_TTL_MS = 120_000;
+const BRANDS_CACHE_TTL_MS = 300_000;
 
 let productsCatalogCache: { value: Product[]; expiresAt: number } | null = null;
 let productsCatalogInFlight: Promise<Product[]> | null = null;
@@ -149,58 +149,6 @@ const clearProductsCatalogCache = () => {
   activeBrandsInFlight = null;
 };
 
-const getAccessToken = () => {
-  if (typeof window === 'undefined') return '';
-  return window.sessionStorage.getItem(ACCESS_KEY) || '';
-};
-
-const parseNumberSafe = (value: unknown, fallback = 0) => {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : fallback;
-  }
-
-  if (typeof value === 'string') {
-    const normalized = value.trim();
-    if (!normalized) return fallback;
-
-    const raw = normalized.replace(/[^\d,.-]/g, '');
-    if (!raw) return fallback;
-
-    const hasComma = raw.includes(',');
-    const hasDot = raw.includes('.');
-
-    let candidate = raw;
-    if (hasComma && hasDot) {
-      candidate = raw.replace(/\./g, '').replace(',', '.');
-    } else if (hasComma) {
-      candidate = raw.replace(',', '.');
-    }
-
-    const parsed = Number(candidate);
-    return Number.isFinite(parsed) ? parsed : fallback;
-  }
-
-  if (typeof value === 'boolean' || value == null) {
-    return fallback;
-  }
-
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-};
-
-const getErrorMessage = (data: unknown) => {
-  if (!data || typeof data !== 'object') return undefined;
-  const value = data as Record<string, unknown>;
-  const payload = Array.isArray(value.payload) ? value.payload[0] : null;
-  const payloadMessage =
-    payload && typeof payload === 'object'
-      ? (payload as Record<string, unknown>).message
-      : undefined;
-  if (typeof payloadMessage === 'string') return payloadMessage;
-  const message = value.message;
-  return typeof message === 'string' ? message : undefined;
-};
-
 const requestWithProductsMiddleware = async ({
   endpoint,
   body
@@ -209,7 +157,7 @@ const requestWithProductsMiddleware = async ({
   body: BodyInit;
 }) => {
   if (!backendClientId) {
-    throw new Error('Configuracao do servico indisponivel. Tente novamente em instantes.');
+    throw new Error('Configuração do serviço indisponível. Tente novamente em instantes.');
   }
 
   const accessToken = getAccessToken();
@@ -603,10 +551,7 @@ export const getProductsCatalog = async ({
 
   const requestCatalog = async () => {
     const requestPage = async (offset: number, limit = PAGE_SIZE) =>
-      getProductsCatalogPage({
-        offset,
-        limit
-      });
+      getProductsCatalogPage({ offset, limit });
 
     const firstBatch = await requestPage(0, PAGE_SIZE);
 
@@ -799,7 +744,6 @@ export const getProductGroupsCatalog = async ({
     } else {
       pagesWithoutNewGroups = 0;
     }
-
   }
 
   return Array.from(allGroups.values());
@@ -928,11 +872,11 @@ export const createBrand = async (input: CreateBrandInput): Promise<void> => {
 
 export const createProduct = async (input: CreateProductInput): Promise<void> => {
   if (!Number.isFinite(input.supplier_id) || !Number.isInteger(input.supplier_id)) {
-    throw new Error('Fornecedor invÃ¡lido. Selecione um fornecedor existente.');
+    throw new Error('Fornecedor inválido. Selecione um fornecedor existente.');
   }
 
   if (!Number.isFinite(input.group_id) || !Number.isInteger(input.group_id)) {
-    throw new Error('Grupo invÃ¡lido. Selecione um grupo existente.');
+    throw new Error('Grupo inválido. Selecione um grupo existente.');
   }
 
   const requestPayload = sanitizeDateLikeFields({
@@ -971,27 +915,26 @@ export const createProduct = async (input: CreateProductInput): Promise<void> =>
   const apiFailed = data?.success === false || payload?.success === false;
 
   if (!response.ok || apiFailed) {
-    throw new Error(getErrorMessage(data) || 'Falha ao criar produto no catÃ¡logo.');
+    throw new Error(getErrorMessage(data) || 'Falha ao criar produto no catálogo.');
   }
 
   clearProductsCatalogCache();
 };
 
-
 export const updateProduct = async (input: UpdateProductInput): Promise<void> => {
   if (!Number.isFinite(input.id) || !Number.isInteger(input.id)) {
-    throw new Error('ID de produto invÃ¡lido para ediÃ§Ã£o.');
+    throw new Error('ID de produto inválido para edição.');
   }
 
   if (!Number.isFinite(input.group_id) || !Number.isInteger(input.group_id)) {
-    throw new Error('Grupo invÃ¡lido. Selecione um grupo existente.');
+    throw new Error('Grupo inválido. Selecione um grupo existente.');
   }
 
   if (
     input.supplier_id != null &&
     (!Number.isFinite(input.supplier_id) || !Number.isInteger(input.supplier_id))
   ) {
-    throw new Error('Fornecedor invÃ¡lido. Selecione um fornecedor existente.');
+    throw new Error('Fornecedor inválido. Selecione um fornecedor existente.');
   }
 
   const requestPayload = sanitizeDateLikeFields({
@@ -1031,9 +974,8 @@ export const updateProduct = async (input: UpdateProductInput): Promise<void> =>
   const apiFailed = data?.success === false || payload?.success === false;
 
   if (!response.ok || apiFailed) {
-    throw new Error(getErrorMessage(data) || 'Falha ao atualizar produto no catÃ¡logo.');
+    throw new Error(getErrorMessage(data) || 'Falha ao atualizar produto no catálogo.');
   }
 
   clearProductsCatalogCache();
 };
-
