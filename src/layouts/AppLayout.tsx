@@ -27,7 +27,7 @@ const AppLayout = () => {
       </div>
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-        <main className="scroll-area flex-1 space-y-6 bg-background px-4 pb-[calc(6.8rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:py-6 lg:space-y-8 lg:px-8 lg:py-6">
+        <main className="scroll-area flex-1 space-y-5 bg-background px-3 pb-[calc(6.8rem+env(safe-area-inset-bottom))] pt-3 sm:space-y-6 sm:px-6 sm:py-6 lg:space-y-8 lg:px-8 lg:py-6">
           <Outlet />
         </main>
         <MobileBottomNav />

@@ -44,7 +44,7 @@ function DataTable<T>({
   }, [scrollRegionLabel]);
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#0d1828]/90">
+    <div className="responsive-data-table overflow-hidden rounded-2xl border border-white/15 bg-[#0d1828]/90">
       <div
         ref={scrollContainerRef}
         className={
@@ -101,6 +101,7 @@ function DataTable<T>({
                 {columns.map((col) => (
                   <td
                     key={col.key as string}
+                    data-label={col.header}
                     className={[
                       'text-[13px] text-[#edf5ff]',
                       col.stickyRight ? 'table-sticky-right sticky right-0 z-[1] bg-[#0b1422]/95 backdrop-blur-sm' : '',

@@ -25,12 +25,22 @@ const DEFAULT_UPDATE_PRODUCT_ENDPOINT =
 const UPDATE_PRODUCT_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/catalog/update_product`
   : DEFAULT_UPDATE_PRODUCT_ENDPOINT;
+const DEFAULT_UPDATE_MINIMUM_STOCK_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/update_minimum_stock_service_role';
+const UPDATE_MINIMUM_STOCK_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/catalog/update_minimum_stock_service_role`
+  : DEFAULT_UPDATE_MINIMUM_STOCK_ENDPOINT;
 
 const DEFAULT_LIST_PRODUCTS_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/list_products';
 const LIST_PRODUCTS_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/catalog/list_products`
   : DEFAULT_LIST_PRODUCTS_ENDPOINT;
+const DEFAULT_SEARCH_PRODUCTS_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/search_products';
+const SEARCH_PRODUCTS_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/catalog/search_products`
+  : DEFAULT_SEARCH_PRODUCTS_ENDPOINT;
 
 const DEFAULT_GET_PRODUCT_GROUPS_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/get_product_groups';
@@ -102,6 +112,11 @@ export interface UpdateProductInput {
   is_active?: boolean;
 }
 
+export interface UpdateMinimumStockInput {
+  productId: number;
+  minimumStock: number;
+}
+
 export interface ProductGroupOption {
   id: number;
   name: string;
@@ -132,6 +147,11 @@ export interface CreateBrandInput {
 interface GetProductsCatalogPageInput {
   page?: number;
   offset?: number;
+  limit?: number;
+}
+
+interface SearchProductsInput {
+  search: string;
   limit?: number;
 }
 
@@ -334,13 +354,22 @@ const extractProducts = (data: unknown): Product[] | null => {
       record.group && typeof record.group === 'object'
         ? (record.group as Record<string, unknown>)
         : null;
+    const rawId = String(record.id ?? record.product_id ?? record.item_id ?? '').trim();
     const code =
       (typeof record.code === 'string' ? record.code : '').trim() ||
+      (typeof record.product_code === 'string' ? record.product_code : '').trim() ||
+      (typeof record.item_code === 'string' ? record.item_code : '').trim() ||
+      rawId ||
       `P${index + 1}`;
     const name =
       (typeof record.name === 'string' ? record.name : '').trim() ||
+      (typeof record.product_name === 'string' ? record.product_name : '').trim() ||
+      (typeof record.item_name === 'string' ? record.item_name : '').trim() ||
+      (typeof record.public_name === 'string' ? record.public_name : '').trim() ||
+      (typeof record.short_name === 'string' ? record.short_name : '').trim() ||
+      (typeof record.nome === 'string' ? record.nome : '').trim() ||
       `Produto ${index + 1}`;
-    const id = String(record.id ?? code);
+    const id = rawId || code;
     const groupId = String(
       record.group_id ??
         record.groupId ??
@@ -405,6 +434,12 @@ const extractProducts = (data: unknown): Product[] | null => {
         ? record.description.trim()
         : typeof record.product_description === 'string'
           ? record.product_description.trim()
+          : typeof record.active_ingredient === 'string'
+            ? record.active_ingredient.trim()
+            : typeof record.public_name === 'string'
+              ? record.public_name.trim()
+              : typeof record.short_name === 'string'
+                ? record.short_name.trim()
           : typeof record.descricao === 'string'
             ? record.descricao.trim()
             : typeof record.desc === 'string'
@@ -516,6 +551,16 @@ const extractProducts = (data: unknown): Product[] | null => {
     };
   };
 
+  if (typeof data === 'string') {
+    const trimmed = data.trim();
+    if (!trimmed) return null;
+    try {
+      return extractProducts(JSON.parse(trimmed) as unknown);
+    } catch {
+      return null;
+    }
+  }
+
   if (Array.isArray(data)) {
     return data
       .map((item, index) => {
@@ -527,18 +572,64 @@ const extractProducts = (data: unknown): Product[] | null => {
 
   if (!data || typeof data !== 'object') return null;
   const source = data as Record<string, unknown>;
+  const directProduct = mapRecordToProduct(source, 0);
+  if (
+    directProduct &&
+    Object.keys(source).some((key) =>
+      [
+        'id',
+        'product_id',
+        'item_id',
+        'name',
+        'product_name',
+        'item_name',
+        'code',
+        'product_code',
+        'item_code'
+      ].includes(key)
+    ) &&
+    !('success' in source && !('name' in source || 'product_name' in source || 'item_name' in source))
+  ) {
+    return [directProduct];
+  }
+
   const plainData = source.data;
   if (Array.isArray(plainData)) return extractProducts(plainData);
+  if (typeof plainData === 'string') return extractProducts(plainData);
+  if (plainData && typeof plainData === 'object') {
+    const productsFromData = extractProducts(plainData);
+    if (productsFromData) return productsFromData;
+  }
   const body = source.body;
   if (Array.isArray(body)) return extractProducts(body);
+  if (typeof body === 'string') return extractProducts(body);
+  if (body && typeof body === 'object') {
+    const productsFromBody = extractProducts(body);
+    if (productsFromBody) return productsFromBody;
+  }
   const payload = source.payload;
   if (Array.isArray(payload)) return extractProducts(payload);
+  if (typeof payload === 'string') return extractProducts(payload);
+  if (payload && typeof payload === 'object') {
+    const productsFromPayload = extractProducts(payload);
+    if (productsFromPayload) return productsFromPayload;
+  }
   const returned = source.return;
   if (Array.isArray(returned)) return extractProducts(returned);
+  if (typeof returned === 'string') return extractProducts(returned);
   if (returned && typeof returned === 'object') {
     const returnedObject = returned as Record<string, unknown>;
     if (Array.isArray(returnedObject.items)) return extractProducts(returnedObject.items);
     if (Array.isArray(returnedObject.products)) return extractProducts(returnedObject.products);
+    if (Array.isArray(returnedObject.records)) return extractProducts(returnedObject.records);
+    if (Array.isArray(returnedObject.results)) return extractProducts(returnedObject.results);
+    if (Array.isArray(returnedObject.matches)) return extractProducts(returnedObject.matches);
+  }
+
+  const nestedArrayKeys = ['items', 'products', 'records', 'results', 'matches', 'rows'];
+  for (const key of nestedArrayKeys) {
+    const nested = source[key];
+    if (Array.isArray(nested)) return extractProducts(nested);
   }
 
   return null;
@@ -749,6 +840,32 @@ export const getProductsCatalogPage = async ({
   }
 };
 
+export const searchProducts = async ({
+  search,
+  limit = 10
+}: SearchProductsInput): Promise<Product[]> => {
+  const normalizedSearch = search.trim();
+  if (!normalizedSearch) return [];
+
+  const safeLimit = Math.max(1, Math.trunc(limit));
+  const response = await requestWithProductsMiddleware({
+    endpoint: SEARCH_PRODUCTS_ENDPOINT,
+    body: JSON.stringify({
+      limit: safeLimit,
+      search: normalizedSearch
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as unknown;
+  const items = extractProducts(data);
+
+  if (!response.ok) {
+    throw new Error(getErrorMessage(data) || 'Falha ao buscar produtos.');
+  }
+
+  return (items ?? []).filter((product) => product.status !== 'inativo');
+};
+
 export const getProductGroupsCatalog = async ({
   page = 1,
   limit = 50
@@ -911,15 +1028,24 @@ export const createBrand = async (input: CreateBrandInput): Promise<void> => {
     | {
         success?: boolean;
         message?: string;
+        body?: { message?: string } | string;
         payload?: Array<{ success?: boolean; message?: string }>;
       }
     | null;
 
   const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
   const apiFailed = data?.success === false || payload?.success === false;
+  const bodyMessage =
+    typeof data?.body === 'string'
+      ? data.body
+      : data?.body && typeof data.body === 'object'
+        ? data.body.message
+        : '';
+  const apiMessage = getErrorMessage(data) || bodyMessage || '';
+  const duplicateBrandAccepted = /j[aá]\s*existe.*marca|marca.*j[aá]\s*existe/i.test(apiMessage);
 
-  if (!response.ok || apiFailed) {
-    throw new Error(getErrorMessage(data) || 'Falha ao criar marca.');
+  if ((!response.ok || apiFailed) && !duplicateBrandAccepted) {
+    throw new Error(apiMessage || 'Falha ao criar marca.');
   }
 
   activeBrandsCache = null;
@@ -957,6 +1083,46 @@ export const deactivateBrand = async (id: number): Promise<void> => {
 
   activeBrandsCache = null;
   activeBrandsInFlight = null;
+};
+
+export const updateMinimumStock = async ({
+  productId,
+  minimumStock
+}: UpdateMinimumStockInput): Promise<void> => {
+  if (!Number.isInteger(productId) || productId <= 0) {
+    throw new Error('ID de produto inválido para atualização de estoque mínimo.');
+  }
+
+  if (!Number.isInteger(minimumStock) || minimumStock < 0) {
+    throw new Error('Estoque mínimo inválido.');
+  }
+
+  const requestPayload = sanitizeDateLikeFields({
+    product_id: productId,
+    minimum_stock: minimumStock
+  });
+
+  const response = await requestWithProductsMiddleware({
+    endpoint: UPDATE_MINIMUM_STOCK_ENDPOINT,
+    body: JSON.stringify(requestPayload)
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        message?: string;
+        payload?: Array<{ success?: boolean; message?: string }>;
+      }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    throw new Error(getErrorMessage(data) || 'Falha ao atualizar estoque mínimo.');
+  }
+
+  clearProductsCatalogCache();
 };
 
 export const createProduct = async (input: CreateProductInput): Promise<void> => {
@@ -1043,7 +1209,7 @@ export const updateProduct = async (input: UpdateProductInput): Promise<void> =>
     margin_percent: input.margin_percent,
     minimum_stock: input.minimum_stock ?? null,
     group_id: input.group_id,
-    supplier_id: input.supplier_id,
+    supplier_id: input.supplier_id && input.supplier_id > 0 ? input.supplier_id : null,
     notes: input.notes ?? null,
     image_url: input.image_url ?? null,
     is_active: input.is_active ?? true

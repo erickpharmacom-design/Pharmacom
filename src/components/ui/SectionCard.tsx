@@ -12,7 +12,7 @@ interface SectionCardProps {
 const SectionCard = ({ title, subtitle, action, children, padded = true }: SectionCardProps) => {
   return (
     <section className="card-surface">
-      <div className={clsx('flex flex-col gap-3', padded ? 'p-4 md:p-6' : '')}>
+      <div className={clsx('flex min-w-0 flex-col gap-3', padded ? 'p-3 sm:p-4 md:p-6' : '')}>
         {(title || subtitle || action) && (
           <div className="flex flex-col gap-3 border-b border-white/5 pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
             <div className="min-w-0">

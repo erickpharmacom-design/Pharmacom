@@ -9,10 +9,22 @@ export const websiteBackendHost = backendHost
   : '';
 
 export const ACCESS_KEY = 'pharmacom_access_token';
+export const USER_ID_KEY = 'pharmacom_user_id';
+export const USER_NAME_KEY = 'pharmacom_user_name';
 
 export const getAccessToken = () => {
   if (typeof window === 'undefined') return '';
   return window.sessionStorage.getItem(ACCESS_KEY) || '';
+};
+
+export const getCurrentUserId = () => {
+  if (typeof window === 'undefined') return '';
+  return window.sessionStorage.getItem(USER_ID_KEY) || '';
+};
+
+export const getCurrentUserName = () => {
+  if (typeof window === 'undefined') return '';
+  return window.sessionStorage.getItem(USER_NAME_KEY) || '';
 };
 
 export const getErrorMessage = (data: unknown): string | undefined => {
