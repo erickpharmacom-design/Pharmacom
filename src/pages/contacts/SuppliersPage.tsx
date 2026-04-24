@@ -372,7 +372,7 @@ const SuppliersPage = () => {
       !normalized.state
     ) {
       setFormError(
-        'Preencha razao social, contato, telefone, cidade e UF para salvar.'
+        'Preencha razão social, contato, telefone, cidade e UF para salvar.'
       );
       return;
     }

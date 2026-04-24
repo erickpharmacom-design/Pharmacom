@@ -19,7 +19,7 @@ import { getProductsCatalog } from '@/services/products.service';
 
 const movementReasonLabels: Record<StockMovement['type'], string> = {
   entrada: 'Entrada de estoque',
-  saida: 'SaÃ­da de estoque',
+  saida: 'Saída de estoque',
   ajuste: 'Ajuste de estoque'
 };
 
@@ -86,7 +86,7 @@ const InventoryPage = () => {
       setInventoryError(
         error instanceof Error
           ? error.message
-          : 'NÃ£o foi possÃ­vel carregar os dados de estoque.'
+          : 'Não foi possível carregar os dados de estoque.'
       );
     } finally {
       loadingRef.current = false;
@@ -236,7 +236,7 @@ const InventoryPage = () => {
     if (!selectedBalance || !pendingAdjustment || applyingAdjustment) return;
     const productId = Number(selectedBalance.productId);
     if (!Number.isInteger(productId)) {
-      setInventoryError('Produto invÃ¡lido para movimentaÃ§Ã£o.');
+      setInventoryError('Produto inválido para movimentação.');
       return;
     }
 
@@ -265,7 +265,7 @@ const InventoryPage = () => {
       setInventoryError(
         error instanceof Error
           ? error.message
-          : 'NÃ£o foi possÃ­vel criar movimentaÃ§Ã£o de estoque.'
+          : 'Não foi possível criar movimentação de estoque.'
       );
     } finally {
       setApplyingAdjustment(false);
@@ -277,7 +277,7 @@ const InventoryPage = () => {
       <div className="space-y-6">
         <PageHeader
           title="Estoque"
-          description="Controle de inventÃ¡rio com visÃ£o executiva"
+          description="Controle de inventário com visão executiva"
         />
         <SectionCard>
           <ListPageSkeleton loadingLabel="Carregando estoque..." />
@@ -290,7 +290,7 @@ const InventoryPage = () => {
     <div className="space-y-6">
       <PageHeader
         title="Estoque"
-        description="Controle de inventÃ¡rio com visÃ£o executiva"
+        description="Controle de inventário com visão executiva"
       />
       {inventoryError ? (
         <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
@@ -302,18 +302,18 @@ const InventoryPage = () => {
       ) : null}
 
 
-      <SectionCard title="Saldo atual" subtitle="VisÃ£o por item">
+      <SectionCard title="Saldo atual" subtitle="Visão por item">
         <div className="mb-3 flex flex-wrap gap-2">
           <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-text-secondary">
             Produtos: <strong className="text-white">{filteredBalances.length}</strong>
           </span>
           <span className="rounded-full border border-rose-400/25 bg-rose-500/10 px-3 py-1 text-xs text-rose-200">
-            CrÃ­ticos: <strong>{critical.length}</strong>
+            Críticos: <strong>{critical.length}</strong>
           </span>
         </div>
         <div className="mb-3">
           <SearchInput
-            placeholder="Buscar produto por nome ou cÃ³digo"
+            placeholder="Buscar produto por nome ou código"
             value={balanceSearch}
             onChange={(event) => setBalanceSearch(event.target.value)}
           />
@@ -329,15 +329,15 @@ const InventoryPage = () => {
               render: (row) => productMap[row.productId]?.name || row.productId
             },
             { key: 'quantity', header: 'Quantidade', align: 'right' },
-            { key: 'minThreshold', header: 'MÃ­nimo', align: 'right' },
+            { key: 'minThreshold', header: 'Mínimo', align: 'right' },
             {
               key: 'status',
-              header: 'SaÃºde',
+              header: 'Saúde',
               render: (row) => {
                 const healthy = row.quantity >= row.minThreshold;
                 return (
                   <StatusBadge
-                    label={healthy ? 'Ok' : 'CrÃ­tico'}
+                    label={healthy ? 'Ok' : 'Crítico'}
                     tone={healthy ? 'success' : 'warning'}
                     subtle
                   />
@@ -371,8 +371,8 @@ const InventoryPage = () => {
       </SectionCard>
 
       <SectionCard
-        title="MovimentaÃ§Ãµes recentes"
-        subtitle="Ãšltimas entradas, saÃ­das e ajustes"
+        title="Movimentações recentes"
+        subtitle="Últimas entradas, saídas e ajustes"
       >
         <DataTable
           data={recentMovements}
@@ -439,7 +439,7 @@ const InventoryPage = () => {
         />
         {recentMovements.length === 0 ? (
           <p className="mt-3 text-sm text-text-secondary">
-            Nenhuma movimentaÃ§Ã£o recente encontrada.
+            Nenhuma movimentação recente encontrada.
           </p>
         ) : null}
       </SectionCard>
@@ -457,7 +457,7 @@ const InventoryPage = () => {
                 <p className="mt-1 text-2xl font-semibold text-white">{selectedBalance.quantity} un</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
-                <p className="text-xs uppercase tracking-[0.08em] text-text-secondary">Estoque mÃ­nimo</p>
+                <p className="text-xs uppercase tracking-[0.08em] text-text-secondary">Estoque mínimo</p>
                 <p className="mt-1 text-2xl font-semibold text-white">{selectedBalance.minThreshold} un</p>
               </div>
             </div>
@@ -490,7 +490,7 @@ const InventoryPage = () => {
                   className="pharma-select themed-select w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 pr-10 text-sm text-white outline-none transition focus:border-primary/50"
                 >
                   <option value="entrada">Entrada de estoque</option>
-                  <option value="saida">SaÃ­da de estoque</option>
+                  <option value="saida">Saída de estoque</option>
                   <option value="ajuste">Ajuste de estoque</option>
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
@@ -521,7 +521,7 @@ const InventoryPage = () => {
                     onClick={() => reviewStockAdjustment()}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background transition hover:bg-primary-dark"
                   >
-                    Revisar alteraÃ§Ã£o
+                    Revisar alteração
                   </button>
                 </div>
               )}
@@ -533,7 +533,7 @@ const InventoryPage = () => {
       <ModalShell
         open={Boolean(selectedBalance && pendingAdjustment)}
         onClose={() => setPendingAdjustment(null)}
-        title="Confirmar movimentaÃ§Ã£o"
+        title="Confirmar movimentação"
       >
         {selectedBalance && pendingAdjustment ? (
           <div className="space-y-5">
@@ -560,8 +560,8 @@ const InventoryPage = () => {
 
             <p className="text-sm text-text-secondary">
               {pendingAdjustment.movementType === 'ajuste'
-                ? 'O saldo serÃ¡ ajustado para o valor informado.'
-                : `A movimentaÃ§Ã£o registrarÃ¡ ${formatSignedQuantity( pendingAdjustment.movementType === 'entrada' ? Math.abs(pendingAdjustment.movementQuantity) : -Math.abs(pendingAdjustment.movementQuantity) )} un neste item.`}
+                ? 'O saldo será ajustado para o valor informado.'
+                : `A movimentação registrará ${formatSignedQuantity( pendingAdjustment.movementType === 'entrada' ? Math.abs(pendingAdjustment.movementQuantity) : -Math.abs(pendingAdjustment.movementQuantity) )} un neste item.`}
             </p>
 
             <div className="flex justify-end gap-3">
@@ -582,10 +582,10 @@ const InventoryPage = () => {
                 {applyingAdjustment ? (
                   <>
                     <ButtonSpinner className="text-background" />
-                    Criando movimentaÃ§Ã£o...
+                    Criando movimentação...
                   </>
                 ) : (
-                  'Confirmar alteraÃ§Ã£o'
+                  'Confirmar alteração'
                 )}
               </button>
             </div>

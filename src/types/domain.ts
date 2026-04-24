@@ -15,6 +15,7 @@ export interface Product {
   code: string;
   description?: string;
   brand?: string;
+  brandId?: string;
   barcode?: string;
   productType?: string;
   unitType?: string;

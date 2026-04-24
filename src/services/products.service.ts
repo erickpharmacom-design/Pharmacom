@@ -53,15 +53,10 @@ const DEFAULT_LIST_ACTIVE_BRANDS_ENDPOINT =
 const LIST_ACTIVE_BRANDS_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/catalog/list_active_brands`
   : DEFAULT_LIST_ACTIVE_BRANDS_ENDPOINT;
-const DEFAULT_UPDATE_BRAND_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/update_brand';
-const UPDATE_BRAND_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/catalog/update_brand`
-  : DEFAULT_UPDATE_BRAND_ENDPOINT;
 const DEFAULT_DEACTIVATE_BRAND_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/deactivate_brand';
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/deactivate_brand_service_role';
 const DEACTIVATE_BRAND_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/catalog/deactivate_brand`
+  ? `${websiteBackendHost}/catalog/deactivate_brand_service_role`
   : DEFAULT_DEACTIVATE_BRAND_ENDPOINT;
 
 export interface CreateProductInput {
@@ -69,6 +64,7 @@ export interface CreateProductInput {
   name: string;
   description?: string | null;
   brand?: string | null;
+  brand_id?: number | null;
   barcode?: string | null;
   product_type?: string | null;
   unit_type?: string | null;
@@ -90,6 +86,7 @@ export interface UpdateProductInput {
   name: string;
   description?: string | null;
   brand?: string | null;
+  brand_id?: number | null;
   barcode?: string | null;
   product_type?: string | null;
   unit_type?: string | null;
@@ -106,6 +103,13 @@ export interface UpdateProductInput {
 }
 
 export interface ProductGroupOption {
+  id: number;
+  name: string;
+  description?: string;
+  isActive: boolean;
+}
+
+export interface ProductBrandOption {
   id: number;
   name: string;
   description?: string;
@@ -141,11 +145,11 @@ let productsCatalogCache: { value: Product[]; expiresAt: number } | null = null;
 let productsCatalogInFlight: Promise<Product[]> | null = null;
 const productsPageCache = new Map<string, { value: ProductsPageResponse; expiresAt: number }>();
 const productsPageInFlight = new Map<string, Promise<ProductsPageResponse>>();
-let activeBrandsCache: { value: string[]; expiresAt: number } | null = null;
-let activeBrandsInFlight: Promise<string[]> | null = null;
+let activeBrandsCache: { value: ProductBrandOption[]; expiresAt: number } | null = null;
+let activeBrandsInFlight: Promise<ProductBrandOption[]> | null = null;
 
 const cloneProducts = (items: Product[]) => items.map((item) => ({ ...item }));
-const cloneBrands = (items: string[]) => [...items];
+const cloneBrands = (items: ProductBrandOption[]) => items.map((item) => ({ ...item }));
 const cloneProductsPage = (response: ProductsPageResponse): ProductsPageResponse => ({
   items: cloneProducts(response.items)
 });
@@ -233,11 +237,11 @@ const extractProductGroups = (data: unknown): ProductGroupOption[] | null => {
   return null;
 };
 
-const extractActiveBrands = (data: unknown): string[] | null => {
+const extractActiveBrands = (data: unknown): ProductBrandOption[] | null => {
   const normalizeBrand = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-  const results = new Set<string>();
+  const results = new Map<string, ProductBrandOption>();
 
-  const readBrandFromRecord = (record: Record<string, unknown>) => {
+  const readBrandFromRecord = (record: Record<string, unknown>): ProductBrandOption | null => {
     const direct =
       normalizeBrand(record.brand) ||
       normalizeBrand(record.brand_name) ||
@@ -247,9 +251,17 @@ const extractActiveBrands = (data: unknown): string[] | null => {
       normalizeBrand(record.title) ||
       normalizeBrand(record.brandLabel) ||
       normalizeBrand(record.brand_title);
+    const id = Number(record.id ?? record.brand_id ?? record.brandId ?? record.p_brand_id);
     const isActive = typeof record.is_active === 'boolean' ? record.is_active : true;
     const isDeleted = typeof record.is_deleted === 'boolean' ? record.is_deleted : false;
-    if (direct && isActive && !isDeleted) return direct;
+    if (direct && isActive && !isDeleted) {
+      return {
+        id: Number.isFinite(id) ? id : 0,
+        name: direct,
+        description: typeof record.description === 'string' ? record.description : undefined,
+        isActive
+      };
+    }
 
     const keys = Object.keys(record);
     const hasBrandHint = keys.some((key) => {
@@ -258,22 +270,33 @@ const extractActiveBrands = (data: unknown): string[] | null => {
     });
 
     if (hasBrandHint) {
-      return (
+      const name =
         (isActive && !isDeleted ? normalizeBrand(record.name) : '') ||
         (isActive && !isDeleted ? normalizeBrand(record.label) : '') ||
-        (isActive && !isDeleted ? normalizeBrand(record.title) : '')
-      );
+        (isActive && !isDeleted ? normalizeBrand(record.title) : '');
+      if (!name) return null;
+      return {
+        id: Number.isFinite(id) ? id : 0,
+        name,
+        description: typeof record.description === 'string' ? record.description : undefined,
+        isActive
+      };
     }
 
     // Dedicated list endpoints sometimes return compact records like { id, name }.
     if (keys.length <= 3) {
-      return (
+      const name =
         (isActive && !isDeleted ? normalizeBrand(record.name) : '') ||
-        (isActive && !isDeleted ? normalizeBrand(record.label) : '')
-      );
+        (isActive && !isDeleted ? normalizeBrand(record.label) : '');
+      if (!name) return null;
+      return {
+        id: Number.isFinite(id) ? id : 0,
+        name,
+        isActive
+      };
     }
 
-    return '';
+    return null;
   };
 
   const visit = (node: unknown, depth = 0) => {
@@ -287,7 +310,10 @@ const extractActiveBrands = (data: unknown): string[] | null => {
     if (typeof node !== 'object') return;
     const objectNode = node as Record<string, unknown>;
     const brand = readBrandFromRecord(objectNode);
-    if (brand) results.add(brand);
+    if (brand) {
+      const key = brand.id ? String(brand.id) : brand.name.toLowerCase();
+      results.set(key, brand);
+    }
 
     Object.values(objectNode).forEach((value) => {
       if (value && (Array.isArray(value) || typeof value === 'object')) {
@@ -299,7 +325,7 @@ const extractActiveBrands = (data: unknown): string[] | null => {
   visit(data);
 
   if (results.size === 0) return null;
-  return Array.from(results);
+  return Array.from(results.values());
 };
 
 const extractProducts = (data: unknown): Product[] | null => {
@@ -344,6 +370,18 @@ const extractProducts = (data: unknown): Product[] | null => {
                         ? record.category.trim()
                         : '';
     const supplierId = String(record.supplier_id ?? record.supplierId ?? '');
+    const brandObject =
+      record.brand && typeof record.brand === 'object'
+        ? (record.brand as Record<string, unknown>)
+        : null;
+    const brandId = String(
+      record.brand_id ??
+        record.brandId ??
+        record.p_brand_id ??
+        brandObject?.id ??
+        brandObject?.brand_id ??
+        ''
+    ).trim();
     const brand =
       typeof record.brand === 'string'
         ? record.brand.trim()
@@ -351,7 +389,11 @@ const extractProducts = (data: unknown): Product[] | null => {
           ? record.brand_name.trim()
           : typeof record.marca === 'string'
             ? record.marca.trim()
-            : '';
+            : typeof brandObject?.name === 'string'
+              ? brandObject.name.trim()
+              : typeof brandObject?.brand_name === 'string'
+                ? brandObject.brand_name.trim()
+                : '';
     const barcode =
       typeof record.barcode === 'string'
         ? record.barcode.trim()
@@ -455,6 +497,7 @@ const extractProducts = (data: unknown): Product[] | null => {
       code,
       description: description || undefined,
       brand: brand || undefined,
+      brandId: brandId || undefined,
       barcode: barcode || undefined,
       productType: productType || undefined,
       unitType: unitType || undefined,
@@ -767,7 +810,7 @@ export const getActiveBrandsCatalog = async ({
   force?: boolean;
   limit?: number;
   page?: number;
-} = {}): Promise<string[]> => {
+} = {}): Promise<ProductBrandOption[]> => {
   if (!force) {
     const cached = activeBrandsCache;
     if (cached && cached.expiresAt > Date.now()) {
@@ -800,9 +843,12 @@ export const getActiveBrandsCatalog = async ({
     }
 
     const normalizedBrands = brands
-      .map((brand) => brand.trim())
-      .filter(Boolean)
-      .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+      .map((brand) => ({
+        ...brand,
+        name: brand.name.trim()
+      }))
+      .filter((brand) => brand.name)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
 
     activeBrandsCache = {
       value: cloneBrands(normalizedBrands),
@@ -880,62 +926,37 @@ export const createBrand = async (input: CreateBrandInput): Promise<void> => {
   activeBrandsInFlight = null;
 };
 
-export const deactivateBrand = async (name: string): Promise<void> => {
-  const normalizedName = name.trim();
-  if (!normalizedName) {
-    throw new Error('Informe a marca para remover.');
+export const deactivateBrand = async (id: number): Promise<void> => {
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error('ID de marca inválido para remoção.');
   }
 
   const requestPayload = sanitizeDateLikeFields({
-    name: normalizedName,
-    is_active: false
+    id
   });
-  const requestBody = JSON.stringify(requestPayload);
-  const endpoints = [
-    UPDATE_BRAND_ENDPOINT,
-    DEACTIVATE_BRAND_ENDPOINT,
-    CREATE_BRAND_ENDPOINT
-  ];
 
-  let lastErrorMessage = 'Falha ao remover marca.';
+  const response = await requestWithProductsMiddleware({
+    endpoint: DEACTIVATE_BRAND_ENDPOINT,
+    body: JSON.stringify(requestPayload)
+  });
 
-  for (const endpoint of endpoints) {
-    try {
-      const response = await requestWithProductsMiddleware({
-        endpoint,
-        body: requestBody
-      });
-
-      const data = (await response.json().catch(() => null)) as
-        | {
-            success?: boolean;
-            message?: string;
-            payload?: Array<{ success?: boolean; message?: string }>;
-          }
-        | null;
-
-      if (response.status === 404) {
-        continue;
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        message?: string;
+        payload?: Array<{ success?: boolean; message?: string }>;
       }
+    | null;
 
-      const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
-      const apiFailed = data?.success === false || payload?.success === false;
+  const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
 
-      if (!response.ok || apiFailed) {
-        lastErrorMessage = getErrorMessage(data) || 'Falha ao remover marca.';
-        continue;
-      }
-
-      activeBrandsCache = null;
-      activeBrandsInFlight = null;
-      return;
-    } catch (error) {
-      lastErrorMessage =
-        error instanceof Error ? error.message : 'Falha ao remover marca.';
-    }
+  if (!response.ok || apiFailed) {
+    throw new Error(getErrorMessage(data) || 'Falha ao remover marca.');
   }
 
-  throw new Error(lastErrorMessage);
+  activeBrandsCache = null;
+  activeBrandsInFlight = null;
 };
 
 export const createProduct = async (input: CreateProductInput): Promise<void> => {
@@ -952,6 +973,7 @@ export const createProduct = async (input: CreateProductInput): Promise<void> =>
     name: input.name.trim(),
     description: input.description ?? null,
     brand: input.brand ?? null,
+    brand_id: input.brand_id ?? null,
     barcode: input.barcode ?? null,
     product_type: input.product_type ?? null,
     unit_type: input.unit_type ?? null,
@@ -1011,6 +1033,7 @@ export const updateProduct = async (input: UpdateProductInput): Promise<void> =>
     name: input.name.trim(),
     description: input.description ?? null,
     brand: input.brand ?? null,
+    brand_id: input.brand_id ?? null,
     barcode: input.barcode ?? null,
     product_type: input.product_type ?? null,
     unit_type: input.unit_type ?? null,
