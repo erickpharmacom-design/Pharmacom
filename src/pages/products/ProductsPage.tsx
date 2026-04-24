@@ -191,6 +191,7 @@ const ProductsPage = () => {
   const stockTotalsRef = useRef<Map<string, number>>(new Map());
   const stockTotalsLoadedRef = useRef(false);
   const searchRequestIdRef = useRef(0);
+  const listRef = useRef<Product[]>(list);
 
   const applyStockTotals = useCallback((items: Product[]) => items.map((product) => {
     const movementQuantity = stockTotalsRef.current.get(product.id);
@@ -366,6 +367,8 @@ const ProductsPage = () => {
     };
   }, [refreshProducts]);
 
+  useEffect(() => { listRef.current = list; }, [list]);
+
   useEffect(() => {
     const searchText = search.trim();
     searchRequestIdRef.current += 1;
@@ -390,7 +393,9 @@ const ProductsPage = () => {
           });
           if (searchRequestIdRef.current !== currentRequestId) return;
           if (results.length > 0) {
-            setSearchResults(applyStockTotals(results));
+            const localById = new Map(listRef.current.map((p) => [p.id, p]));
+            const enriched = results.map((r) => localById.get(r.id) ?? r);
+            setSearchResults(applyStockTotals(enriched));
             return;
           }
 
