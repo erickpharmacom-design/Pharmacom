@@ -1590,7 +1590,7 @@ const ClientsPage = () => {
           setClientToDelete(null);
           setDeleteClientError(null);
         }}
-        title="Confirmar Exclusão"
+        title="Confirmar exclusão"
       >
         <p className="text-sm text-text-secondary">
           Tem certeza que deseja inativar o cliente{' '}

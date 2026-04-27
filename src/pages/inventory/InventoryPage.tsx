@@ -240,33 +240,20 @@ const InventoryPage = () => {
           });
           if (balanceSearchRequestIdRef.current !== currentRequestId) return;
 
-          if (productsResponse.length > 0) {
-            const minimumStockOverrides = minimumStockOverridesRef.current;
-            const normalizedProducts = productsResponse.map((product) => {
-              const overriddenMinimumStock = minimumStockOverrides.get(String(product.id));
-              return overriddenMinimumStock == null
-                ? product
-                : { ...product, minimumStock: overriddenMinimumStock };
-            });
-            setSearchedProducts(normalizedProducts);
+          const minimumStockOverrides = minimumStockOverridesRef.current;
+          const normalizedProducts = productsResponse.map((product) => {
+            const overriddenMinimumStock = minimumStockOverrides.get(String(product.id));
+            return overriddenMinimumStock == null
+              ? product
+              : { ...product, minimumStock: overriddenMinimumStock };
+          });
+          setSearchedProducts(normalizedProducts);
+          if (normalizedProducts.length > 0) {
             setCatalogProducts((current) => {
               const byId = new Map(current.map((product) => [String(product.id), product]));
               normalizedProducts.forEach((product) => byId.set(String(product.id), product));
               return Array.from(byId.values());
             });
-          } else {
-            const catalogResponse = await getProductsCatalog({ force: true });
-            if (balanceSearchRequestIdRef.current !== currentRequestId) return;
-            const minimumStockOverrides = minimumStockOverridesRef.current;
-            setCatalogProducts(
-              catalogResponse.map((product) => {
-                const overriddenMinimumStock = minimumStockOverrides.get(String(product.id));
-                return overriddenMinimumStock == null
-                  ? product
-                  : { ...product, minimumStock: overriddenMinimumStock };
-              })
-            );
-            setSearchedProducts(null);
           }
         } catch {
           if (balanceSearchRequestIdRef.current !== currentRequestId) return;
@@ -327,18 +314,27 @@ const InventoryPage = () => {
     const query = balanceSearch.trim();
     if (!query) return balances;
 
-    const remoteProductIds = searchedProducts?.length
-      ? new Set(searchedProducts.map((product) => String(product.id)))
-      : null;
+    if (searchedProducts) {
+      const remoteProductOrder = new Map(
+        searchedProducts.map((product, index) => [String(product.id), index])
+      );
+
+      return balances
+        .filter((balance) => remoteProductOrder.has(String(balance.productId)))
+        .sort(
+          (left, right) =>
+            (remoteProductOrder.get(String(left.productId)) ?? 0) -
+            (remoteProductOrder.get(String(right.productId)) ?? 0)
+        );
+    }
 
     return balances
       .map((balance) => {
         const product = productMap[balance.productId];
-        const remoteScore = remoteProductIds?.has(String(balance.productId)) ? 1000 : 0;
         const localScore = getProductSearchScore(product, query, String(balance.productId));
         return {
           balance,
-          score: Math.max(remoteScore, localScore)
+          score: localScore
         };
       })
       .filter((item) => item.score > 0)
@@ -655,7 +651,7 @@ const InventoryPage = () => {
         />
         {filteredBalances.length === 0 ? (
           <p className="mt-3 text-sm text-text-secondary">
-            Nenhum produto encontrado para essa busca.
+            Nenhum produto encontrado para esta busca.
           </p>
         ) : null}
       </SectionCard>

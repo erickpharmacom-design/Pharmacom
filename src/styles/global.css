@@ -4,11 +4,11 @@
 
 :root {
   color-scheme: dark;
-  --color-primary: #3fa9f5;
-  --color-primary-dark: #1f5e8a;
-  --color-background: #070d16;
-  --color-surface: #0d1624;
-  --color-surface-elevated: #111f32;
+  --color-primary: #62b6f7;
+  --color-primary-dark: #2f7fba;
+  --color-background: #090f18;
+  --color-surface: #111927;
+  --color-surface-elevated: #162234;
   --color-text-primary: #f3f8ff;
   --color-text-secondary: #aebed2;
   --color-accent-metal: #bfc3c7;
@@ -52,9 +52,7 @@ body::-webkit-scrollbar-thumb,
 body {
   margin: 0;
   background:
-    radial-gradient(1200px 720px at -10% -20%, rgba(63, 169, 245, 0.12), transparent 60%),
-    radial-gradient(900px 640px at 110% -10%, rgba(31, 94, 138, 0.18), transparent 58%),
-    linear-gradient(180deg, #060b14 0%, #070d16 38%, #060b13 100%);
+    linear-gradient(180deg, #0b121d 0%, #090f18 46%, #080d15 100%);
   background-color: var(--color-background);
   color: var(--color-text-primary);
   font-family: 'Manrope', 'Inter', system-ui, -apple-system, sans-serif;
@@ -69,10 +67,10 @@ body {
 }
 
 .command-card {
-  background: rgba(26, 26, 26, 0.8);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(63, 169, 245, 0.2);
-  box-shadow: 0 0 40px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(63, 169, 245, 0.05);
+  background: rgba(17, 25, 39, 0.92);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.34);
 }
 
 .metallic-border {
@@ -95,11 +93,10 @@ body {
 
 .login-card {
   background:
-    radial-gradient(700px 240px at 8% -24%, rgba(74, 188, 255, 0.12), transparent 60%),
-    linear-gradient(154deg, rgba(9, 14, 22, 0.92), rgba(11, 17, 26, 0.86));
-  border: 1px solid rgba(111, 173, 226, 0.22);
+    linear-gradient(154deg, rgba(16, 24, 37, 0.96), rgba(11, 17, 27, 0.94));
+  border: 1px solid rgba(148, 163, 184, 0.18);
   box-shadow:
-    0 28px 90px rgba(2, 7, 14, 0.65),
+    0 24px 70px rgba(2, 7, 14, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(16px);
 }
@@ -120,8 +117,8 @@ body {
   margin-bottom: 0.85rem;
   padding: 0.3rem 0.7rem;
   border-radius: 999px;
-  border: 1px solid rgba(106, 179, 231, 0.35);
-  background: rgba(63, 169, 245, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(255, 255, 255, 0.04);
   color: #b8d7f2;
   font-size: 0.63rem;
   font-weight: 700;
@@ -130,19 +127,18 @@ body {
 }
 
 .login-cta {
-  box-shadow: 0 12px 30px rgba(48, 153, 223, 0.3);
+  box-shadow: 0 12px 24px rgba(36, 109, 166, 0.24);
 }
 
 .login-cta:hover {
-  box-shadow: 0 18px 36px rgba(56, 166, 238, 0.38);
+  box-shadow: 0 16px 30px rgba(52, 130, 190, 0.28);
   transform: translateY(-1px);
 }
 
 .app-shell {
   @apply bg-background text-text-primary min-h-screen flex;
   background:
-    linear-gradient(90deg, rgba(63, 169, 245, 0.03) 0%, rgba(63, 169, 245, 0) 24%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0));
+    linear-gradient(180deg, rgba(255, 255, 255, 0.018), rgba(255, 255, 255, 0));
 }
 
 .scroll-area {
@@ -182,14 +178,10 @@ body {
 }
 
 .card-surface {
-  background:
-    radial-gradient(circle at 14% 18%, rgba(63, 169, 245, 0.16), rgba(12, 20, 28, 0.2) 38%, transparent 80%),
-    linear-gradient(155deg, rgba(17, 31, 50, 0.86), rgba(11, 20, 34, 0.82));
-  @apply border rounded-2xl shadow-card;
-  border-color: rgba(111, 147, 183, 0.2);
-  box-shadow:
-    0 14px 40px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background: rgba(17, 25, 39, 0.86);
+  @apply border rounded-xl shadow-card;
+  border-color: rgba(148, 163, 184, 0.16);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
 }
 
 .glow-ring {
@@ -221,7 +213,7 @@ body {
 }
 
 .table-grid tr:hover td {
-  background: rgba(86, 150, 214, 0.12);
+  background: rgba(148, 163, 184, 0.08);
 }
 
 .table-scroll-area:focus-visible {
@@ -635,10 +627,9 @@ body {
   position: relative;
   overflow: hidden;
   border: 1px solid rgba(111, 147, 183, 0.24);
-  border-radius: 1rem;
+  border-radius: 0.75rem;
   background:
-    radial-gradient(700px 220px at 8% -60%, rgba(63, 169, 245, 0.2), transparent 70%),
-    linear-gradient(150deg, rgba(15, 28, 45, 0.78), rgba(10, 18, 30, 0.7));
+    linear-gradient(150deg, rgba(18, 30, 46, 0.84), rgba(11, 18, 29, 0.78));
 }
 
 .products-hero-panel::after {
@@ -809,6 +800,7 @@ body {
 }
 
 .login-orb {
+  display: none;
   position: absolute;
   border-radius: 999px;
   border: 1px solid rgba(111, 173, 226, 0.22);
@@ -848,6 +840,7 @@ body {
 }
 
 .login-floating {
+  display: none;
   position: absolute;
   color: rgba(157, 214, 255, 0.55);
   border: 1px solid rgba(85, 156, 210, 0.26);

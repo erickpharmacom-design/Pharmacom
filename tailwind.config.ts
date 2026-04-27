@@ -6,10 +6,10 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        primary: '#3FA9F5',
-        'primary-dark': '#1F5E8A',
-        background: '#0D1117',
-        surface: '#1A1A1A',
+        primary: '#62B6F7',
+        'primary-dark': '#2F7FBA',
+        background: '#090F18',
+        surface: '#111927',
         'text-primary': '#FFFFFF',
         'text-secondary': '#CFCFCF',
         'accent-metal': '#BFC3C7'

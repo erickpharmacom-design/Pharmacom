@@ -694,7 +694,7 @@ const SuppliersPage = () => {
                   value={formState.companyName}
                   onChange={(event) => updateFormField('companyName', event.target.value)}
                   className={modalInputClassName}
-                  placeholder="Nome juridico da empresa"
+                  placeholder="Nome jurídico da empresa"
                 />
               </div>
               <div className="space-y-2">
@@ -744,7 +744,7 @@ const SuppliersPage = () => {
                   value={formState.contactName}
                   onChange={(event) => updateFormField('contactName', event.target.value)}
                   className={modalInputClassName}
-                  placeholder="Pessoa responsavel"
+                  placeholder="Pessoa responsável"
                 />
               </div>
               <div className="space-y-2">
@@ -930,7 +930,7 @@ const SuppliersPage = () => {
           setSupplierToDelete(null);
           setDeleteSupplierError(null);
         }}
-        title="Confirmar Exclusão"
+        title="Confirmar exclusão"
       >
         <p className="text-sm text-text-secondary">
           Tem certeza que deseja inativar o fornecedor{' '}

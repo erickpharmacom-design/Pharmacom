@@ -22,10 +22,10 @@ const CommandPalette = () => {
       <div className="command-palette-panel scroll-area">
         <div className="flex items-center gap-3 mb-2 text-text-secondary">
           <Command className="h-5 w-5" />
-          <p className="text-sm">Command Palette (placeholder) — integre ações rápidas futuramente.</p>
+          <p className="text-sm">Paleta de comandos</p>
         </div>
         <div className="h-32 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-text-secondary">
-          Em breve: busca de comandos, navegação, atalhos e ações rápidas.
+          Nenhuma ação disponível.
         </div>
       </div>
     </div>
