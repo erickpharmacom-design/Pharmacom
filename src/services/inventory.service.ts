@@ -76,9 +76,9 @@ const requestWithInventoryMiddleware = async ({
 };
 
 const getMovementTypeFromId = (movementTypeId: number): StockMovement['type'] => {
-  if (movementTypeId === 1) return 'entrada';
+  if (movementTypeId === 1 || movementTypeId === 3) return 'entrada';
   if (movementTypeId === 2) return 'saida';
-  if (movementTypeId === 3) return 'ajuste';
+  if (movementTypeId === 4 || movementTypeId === 5) return 'ajuste';
   return 'ajuste';
 };
 
