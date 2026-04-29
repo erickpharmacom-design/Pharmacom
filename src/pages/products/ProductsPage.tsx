@@ -236,7 +236,7 @@ const ProductsPage = () => {
   }, []);
 
   const loadProducts = useCallback(async ({ reset = false }: { reset?: boolean } = {}) => {
-    if (loadingProductsRef.current) return;
+    if (loadingProductsRef.current && !reset) return;
     if (!reset && !hasMoreProductsRef.current) return;
 
     loadingProductsRef.current = true;
