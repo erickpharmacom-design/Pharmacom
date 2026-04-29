@@ -125,8 +125,8 @@ const getMoneyCentsDigits = (value: string) => {
 const calculateMarginPercent = (costPrice: string, salePrice: string) => {
   const cost = parseMoney(costPrice);
   const sale = parseMoney(salePrice);
-  if (sale <= 0) return 0;
-  return ((sale - cost) / sale) * 100;
+  if (cost <= 0 || sale <= 0) return 0;
+  return ((sale - cost) / cost) * 100;
 };
 const formatMarginPercent = (value: number) =>
   new Intl.NumberFormat('pt-BR', {
@@ -259,7 +259,7 @@ const ProductsPage = () => {
 
     try {
       if (reset || !stockTotalsLoadedRef.current) {
-        const stockMovements = await getStockMovements();
+        const stockMovements = await getStockMovements({ force: reset });
         const movementTotals = new Map<string, number>();
         stockMovements.forEach((movement) => {
           const current = movementTotals.get(movement.productId) ?? 0;
@@ -701,7 +701,7 @@ const ProductsPage = () => {
       }
       const next = list.length + 1;
       if (!editingProductId) {
-        setList((c) => [{ id: `prd-${String(next).padStart(3, '0')}`, code, name, description: form.description.trim() || undefined, brand: form.brand.trim() || undefined, brandId: brandId ? String(brandId) : undefined, groupId: String(groupId), groupName: groupMatch?.name || undefined, supplierId: String(supplierId), costPrice: cost, price: sale, margin: sale > 0 ? (sale - cost) / sale : 0, stock: Math.floor(min), minimumStock: Math.floor(min), notes: form.notes.trim() || undefined, imageUrl: form.imageUrl.trim() || undefined, status: form.isActive ? 'ativo' : 'inativo' }, ...c]);
+        setList((c) => [{ id: `prd-${String(next).padStart(3, '0')}`, code, name, description: form.description.trim() || undefined, brand: form.brand.trim() || undefined, brandId: brandId ? String(brandId) : undefined, groupId: String(groupId), groupName: groupMatch?.name || undefined, supplierId: String(supplierId), costPrice: cost, price: sale, margin: sale > 0 ? (sale - cost) / sale : 0, stock: 0, minimumStock: Math.floor(min), notes: form.notes.trim() || undefined, imageUrl: form.imageUrl.trim() || undefined, status: form.isActive ? 'ativo' : 'inativo' }, ...c]);
       }
       resetProductsPagination();
       await Promise.all([loadGroups(), loadProducts({ reset: true })]);

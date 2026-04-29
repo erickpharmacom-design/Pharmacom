@@ -293,9 +293,7 @@ const InventoryPage = () => {
 
     return catalogProducts.map((product) => {
       const productId = String(product.id).trim();
-      const movementQuantity = movementTotals.get(productId) ?? 0;
-      const stockFromProducts = Math.max(0, parseSafeNumber(product.stock, 0));
-      const quantity = Math.max(0, stockFromProducts + movementQuantity);
+      const quantity = Math.max(0, movementTotals.get(productId) ?? 0);
 
       return {
         productId,
