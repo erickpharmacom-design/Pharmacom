@@ -472,10 +472,11 @@ export const findClientByDocument = async (cpf: string): Promise<Client | null> 
   if (!normalizedCpf) return null;
 
   const PAGE_SIZE = 100;
+  const MAX_PAGES = 50;
   let page = 1;
   let totalPages = 1;
 
-  while (page <= totalPages) {
+  while (page <= totalPages && page <= MAX_PAGES) {
     const result = await getClients({
       page,
       perPage: PAGE_SIZE,
@@ -485,11 +486,10 @@ export const findClientByDocument = async (cpf: string): Promise<Client | null> 
     const found = result.items.find(
       (client) => stripDigits(client.cpf || '').slice(0, 11) === normalizedCpf
     );
-    if (found) {
-      return found;
-    }
+    if (found) return found;
 
-    totalPages = Math.max(result.totalPages, page);
+    if (result.items.length === 0) break;
+    totalPages = result.totalPages > 0 ? result.totalPages : totalPages;
     page += 1;
   }
 

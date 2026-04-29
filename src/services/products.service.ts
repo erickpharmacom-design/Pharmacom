@@ -692,7 +692,7 @@ export const getProductsCatalog = async ({
   }
 
   const PAGE_SIZE = 1000;
-  const MAX_BATCHES = 120;
+  const MAX_BATCHES = 20;
 
   const requestCatalog = async () => {
     const requestPage = async (offset: number, limit = PAGE_SIZE) =>
@@ -718,6 +718,7 @@ export const getProductsCatalog = async ({
     const likelyPageOffsetMode =
       firstBatch.items.length === PAGE_SIZE && secondRecordBatch.items.length === 0;
 
+    // In page-offset mode (backend uses page numbers not record offsets) cap at MAX_BATCHES pages
     const step = likelyPageOffsetMode ? 1 : PAGE_SIZE;
     let currentOffset = likelyPageOffsetMode ? 1 : PAGE_SIZE;
     let noNewDataStreak = 0;
@@ -1029,11 +1030,7 @@ export const createProductGroup = async (
     throw new Error(getErrorMessage(data) || 'Falha ao criar grupo de produto.');
   }
 
-  if (createdId == null) {
-    throw new Error('Grupo criado com sucesso.');
-  }
-
-  return createdId;
+  return createdId ?? 0;
 };
 
 export const createBrand = async (input: CreateBrandInput): Promise<void> => {

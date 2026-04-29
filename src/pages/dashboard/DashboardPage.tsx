@@ -52,7 +52,10 @@ const DashboardPage = () => {
 
   const activeOrders = saleOrders.filter((order) => order.status !== 'finalizado' && order.status !== 'cancelado');
   const activeClients = clients.filter((client) => client.isActive);
-  const stockValue = products.reduce((acc, item) => acc + item.stock * item.price * (1 - item.margin), 0);
+  const stockValue = products.reduce((acc, item) => {
+    const val = (item.stock ?? 0) * (item.price ?? 0) * (1 - (Number.isFinite(item.margin) ? item.margin : 0));
+    return acc + (Number.isFinite(val) ? val : 0);
+  }, 0);
 
   const salesYear = saleOrders.length > 0 ? new Date(saleOrders[0].createdAt).getUTCFullYear() : dashboardSalesYear;
   const currentMonthIndex = new Date().getUTCFullYear() === salesYear ? new Date().getUTCMonth() : 11;

@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, RefreshCw, Search, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
@@ -453,6 +453,9 @@ const ClientsPage = () => {
   const [deleteClientError, setDeleteClientError] = useState<string | null>(null);
   const hasMoreClients = currentPage < Math.max(totalPages, 1);
 
+  const pendingEditTokenRef = useRef<symbol | null>(null);
+  const loadingMoreRef = useRef(false);
+
   const appendUniqueClients = (current: Client[], incoming: Client[]) => {
     if (!incoming.length) return current;
     const seen = new Set(current.map((item) => item.id));
@@ -505,8 +508,8 @@ const ClientsPage = () => {
   }, []);
 
   const loadMoreClients = useCallback(async () => {
-    if (loading || loadingMore || !hasMoreClients) return;
-
+    if (loading || loadingMoreRef.current || !hasMoreClients) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
       const nextPage = currentPage + 1;
@@ -526,9 +529,10 @@ const ClientsPage = () => {
     } catch (error) {
       setLoadingError(error instanceof Error ? error.message : 'Falha ao carregar mais clientes.');
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [currentPage, hasMoreClients, loading, loadingMore]);
+  }, [currentPage, hasMoreClients, loading]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -597,6 +601,9 @@ const ClientsPage = () => {
   };
 
   const openEditModal = async (client: Client) => {
+    const editToken = Symbol();
+    pendingEditTokenRef.current = editToken;
+
     const fallbackFormState: ClientFormState = {
       ...emptyFormState,
       sellerId: client.sellerId,
@@ -623,6 +630,7 @@ const ClientsPage = () => {
 
     try {
       const detailsResult = await getClientDetails(parsedId, 1, CLIENTS_PAGE_SIZE);
+      if (pendingEditTokenRef.current !== editToken) return;
       setSellerList((current) =>
         ensureSellerOption(
           current,
@@ -637,6 +645,7 @@ const ClientsPage = () => {
         deliveryResolvedCep: getZipCodeDigits(detailsResult.client.deliveryZipCode)
       }));
     } catch (error) {
+      if (pendingEditTokenRef.current !== editToken) return;
       setFormState(fallbackFormState);
       setFormError(
         error instanceof Error
@@ -644,11 +653,12 @@ const ClientsPage = () => {
           : 'Falha ao carregar detalhes do cliente.'
       );
     } finally {
-      setEditorLoading(false);
+      if (pendingEditTokenRef.current === editToken) setEditorLoading(false);
     }
   };
 
   const closeEditorModal = () => {
+    pendingEditTokenRef.current = null;
     setIsEditorOpen(false);
     setEditingClientId(null);
     setEditorLoading(false);
@@ -900,6 +910,15 @@ const ClientsPage = () => {
       return;
     }
 
+    const parsedSellerId = parseSellerId(normalized.sellerId);
+    if (parsedSellerId == null) {
+      setFormError('Vendedor inválido para criação do cliente.');
+      return;
+    }
+
+    setFormError(null);
+    setSavingClient(true);
+
     if (!editingClientId && normalized.cpf) {
       const normalizedCpf = digitsOnly(normalized.cpf).slice(0, 11);
       if (normalizedCpf) {
@@ -915,19 +934,11 @@ const ClientsPage = () => {
 
         if (duplicateClient) {
           setFormError(`O cliente com CPF ${formatCpfBR(normalized.cpf)} já existe na base.`);
+          setSavingClient(false);
           return;
         }
       }
     }
-
-    const parsedSellerId = parseSellerId(normalized.sellerId);
-    if (parsedSellerId == null) {
-      setFormError('Vendedor inválido para criação do cliente.');
-      return;
-    }
-
-    setFormError(null);
-    setSavingClient(true);
 
     try {
       const requestPayload = {
