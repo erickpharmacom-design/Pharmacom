@@ -146,7 +146,7 @@ const InventoryPage = () => {
   );
 
   const loadInventoryData = useCallback(async ({ force = false }: { force?: boolean } = {}) => {
-    if (loadingRef.current) return;
+    if (!force && loadingRef.current) return;
     if (!force) {
       const now = Date.now();
       if (now - lastInventoryLoadAtRef.current < INVENTORY_MIN_REFRESH_GAP_MS) return;
