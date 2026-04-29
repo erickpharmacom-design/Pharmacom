@@ -91,7 +91,6 @@ const LoginPage = () => {
           <div className="w-full max-w-[460px]">
             <div className="login-card relative overflow-hidden rounded-2xl p-8 sm:p-10">
               <div className="mb-10 text-center">
-                <span className="login-badge">Plataforma B2B</span>
                 <div className="flex items-center justify-center">
                   <img
                     src={pharmacomSportsLogo}
