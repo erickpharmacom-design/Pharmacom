@@ -76,9 +76,9 @@ const requestWithInventoryMiddleware = async ({
 };
 
 const getMovementTypeFromId = (movementTypeId: number): StockMovement['type'] => {
-  if (movementTypeId === 1) return 'entrada';
+  if (movementTypeId === 1 || movementTypeId === 3) return 'entrada';
   if (movementTypeId === 2) return 'saida';
-  if (movementTypeId === 3) return 'ajuste';
+  if (movementTypeId === 4 || movementTypeId === 5) return 'ajuste';
   return 'ajuste';
 };
 
@@ -208,10 +208,33 @@ const extractStockMovements = (data: unknown): StockMovement[] | null => {
 };
 
 export const getStockBalances = async (): Promise<StockBalance[]> => {
-  const catalogProducts = await getProductsCatalog();
+  const [catalogProducts, stockMovements] = await Promise.all([
+    getProductsCatalog(),
+    getStockMovements()
+  ]);
+  const movementTotals = new Map<string, number>();
+
+  stockMovements.forEach((movement) => {
+    const productId = String(movement.productId).trim();
+    const current = movementTotals.get(productId) ?? 0;
+    const absoluteQuantity = Math.abs(movement.quantity);
+
+    if (movement.type === 'entrada') {
+      movementTotals.set(productId, current + absoluteQuantity);
+      return;
+    }
+
+    if (movement.type === 'saida') {
+      movementTotals.set(productId, current - absoluteQuantity);
+      return;
+    }
+
+    movementTotals.set(productId, current + movement.quantity);
+  });
+
   return catalogProducts.map((product) => ({
     productId: product.id,
-    quantity: product.stock,
+    quantity: Math.max(0, movementTotals.get(String(product.id).trim()) ?? 0),
     minThreshold: product.minimumStock ?? 0,
     warehouse: 'Principal'
   }));

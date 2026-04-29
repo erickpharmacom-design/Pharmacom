@@ -354,7 +354,9 @@ const extractProducts = (data: unknown): Product[] | null => {
       record.group && typeof record.group === 'object'
         ? (record.group as Record<string, unknown>)
         : null;
-    const rawId = String(record.id ?? record.product_id ?? record.item_id ?? '').trim();
+    const rawId = String(
+      record.id ?? record.p_id ?? record.product_id ?? record.productId ?? record.item_id ?? ''
+    ).trim();
     const code =
       (typeof record.code === 'string' ? record.code : '').trim() ||
       (typeof record.product_code === 'string' ? record.product_code : '').trim() ||
@@ -503,8 +505,7 @@ const extractProducts = (data: unknown): Product[] | null => {
         record.balance ??
         record.qtd ??
         record.qtde ??
-        record.qty ??
-        record.minimum_stock,
+        record.qty,
       0
     );
     const minimumStock = parseNumberSafe(
@@ -691,7 +692,7 @@ export const getProductsCatalog = async ({
   }
 
   const PAGE_SIZE = 1000;
-  const MAX_BATCHES = 120;
+  const MAX_BATCHES = 20;
 
   const requestCatalog = async () => {
     const requestPage = async (offset: number, limit = PAGE_SIZE) =>
@@ -717,6 +718,7 @@ export const getProductsCatalog = async ({
     const likelyPageOffsetMode =
       firstBatch.items.length === PAGE_SIZE && secondRecordBatch.items.length === 0;
 
+    // In page-offset mode (backend uses page numbers not record offsets) cap at MAX_BATCHES pages
     const step = likelyPageOffsetMode ? 1 : PAGE_SIZE;
     let currentOffset = likelyPageOffsetMode ? 1 : PAGE_SIZE;
     let noNewDataStreak = 0;
@@ -1028,11 +1030,7 @@ export const createProductGroup = async (
     throw new Error(getErrorMessage(data) || 'Falha ao criar grupo de produto.');
   }
 
-  if (createdId == null) {
-    throw new Error('Grupo criado com sucesso.');
-  }
-
-  return createdId;
+  return createdId ?? 0;
 };
 
 export const createBrand = async (input: CreateBrandInput): Promise<void> => {
@@ -1220,19 +1218,17 @@ export const updateProduct = async (input: UpdateProductInput): Promise<void> =>
     id: input.id,
     code: input.code.trim(),
     name: input.name.trim(),
+    supplier_id: input.supplier_id && input.supplier_id > 0 ? input.supplier_id : null,
+    group_id: input.group_id,
+    cost_price: input.cost_price,
+    margin_percent: input.margin_percent,
     description: input.description ?? null,
-    brand: input.brand ?? null,
     brand_id: input.brand_id ?? null,
     barcode: input.barcode ?? null,
     product_type: input.product_type ?? null,
     unit_type: input.unit_type ?? null,
     is_service: input.is_service ?? false,
-    cost_price: input.cost_price,
-    sale_price: input.sale_price ?? null,
-    margin_percent: input.margin_percent,
     minimum_stock: input.minimum_stock ?? null,
-    group_id: input.group_id,
-    supplier_id: input.supplier_id && input.supplier_id > 0 ? input.supplier_id : null,
     notes: input.notes ?? null,
     image_url: input.image_url ?? null,
     is_active: input.is_active ?? true

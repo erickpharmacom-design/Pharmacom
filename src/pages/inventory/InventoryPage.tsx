@@ -272,39 +272,14 @@ const InventoryPage = () => {
     };
   }, [balanceSearch]);
 
-  const balances = useMemo<StockBalance[]>(() => {
-    const movementTotals = new Map<string, number>();
-
-    for (const movement of movements) {
-      const movementProductId = String(movement.productId).trim();
-      const current = movementTotals.get(movementProductId) ?? 0;
-      const absoluteQuantity = Math.abs(movement.quantity);
-
-      if (movement.type === 'entrada') {
-        movementTotals.set(movementProductId, current + absoluteQuantity);
-        continue;
-      }
-      if (movement.type === 'saida') {
-        movementTotals.set(movementProductId, current - absoluteQuantity);
-        continue;
-      }
-      movementTotals.set(movementProductId, current + movement.quantity);
-    }
-
-    return catalogProducts.map((product) => {
-      const productId = String(product.id).trim();
-      const movementQuantity = movementTotals.get(productId) ?? 0;
-      const stockFromProducts = Math.max(0, parseSafeNumber(product.stock, 0));
-      const quantity = Math.max(0, stockFromProducts + movementQuantity);
-
-      return {
-        productId,
-        quantity,
-        minThreshold: Math.max(0, parseSafeNumber(product.minimumStock, 0)),
-        warehouse: 'Principal'
-      };
-    });
-  }, [catalogProducts, movements]);
+  const balances = useMemo<StockBalance[]>(() =>
+    catalogProducts.map((product) => ({
+      productId: String(product.id).trim(),
+      quantity: Math.max(0, parseSafeNumber(product.stock, 0)),
+      minThreshold: Math.max(0, parseSafeNumber(product.minimumStock, 0)),
+      warehouse: 'Principal'
+    })),
+  [catalogProducts]);
 
   const productMap = useMemo(
     () => Object.fromEntries(catalogProducts.map((product) => [product.id, product])),
@@ -484,7 +459,9 @@ const InventoryPage = () => {
         ? 1
         : pendingAdjustment.movementType === 'saida'
           ? 2
-          : 3;
+          : pendingAdjustment.movementQuantity >= 0
+            ? 4
+            : 5;
 
     const product = productMap[selectedBalance.productId];
     const movedAt = new Date().toISOString();
@@ -527,7 +504,22 @@ const InventoryPage = () => {
         userName: optimisticMovement.userName
       });
       setMovements((current) => [optimisticMovement, ...current]);
-      await loadInventoryData({ force: true });
+
+      const stockDelta =
+        pendingAdjustment.movementType === 'entrada'
+          ? Math.abs(pendingAdjustment.movementQuantity)
+          : pendingAdjustment.movementType === 'saida'
+            ? -Math.abs(pendingAdjustment.movementQuantity)
+            : pendingAdjustment.movementQuantity;
+      setCatalogProducts((current) =>
+        current.map((item) =>
+          String(item.id) === String(productId)
+            ? { ...item, stock: Math.max(0, (item.stock ?? 0) + stockDelta) }
+            : item
+        )
+      );
+
+      void loadInventoryData({ force: true });
       closeStockEditor();
     } catch (error) {
       const errorMessage =

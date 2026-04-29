@@ -24,7 +24,6 @@ import {
   updateProduct
 } from '@/services/products.service';
 import { getSuppliers as getSuppliersCatalog } from '@/services/contacts.service';
-import { getStockMovements } from '@/services/inventory.service';
 import { Product, Supplier } from '@/types/domain';
 import { formatCurrency } from '@/utils/format';
 
@@ -125,8 +124,8 @@ const getMoneyCentsDigits = (value: string) => {
 const calculateMarginPercent = (costPrice: string, salePrice: string) => {
   const cost = parseMoney(costPrice);
   const sale = parseMoney(salePrice);
-  if (sale <= 0) return 0;
-  return ((sale - cost) / sale) * 100;
+  if (cost <= 0 || sale <= 0) return 0;
+  return ((sale - cost) / cost) * 100;
 };
 const formatMarginPercent = (value: number) =>
   new Intl.NumberFormat('pt-BR', {
@@ -188,18 +187,8 @@ const ProductsPage = () => {
   const nextProductsPageRef = useRef(0);
   const effectivePageSizeRef = useRef<number | null>(null);
   const loadedProductIdsRef = useRef<Set<string>>(new Set(products.map((item) => item.id)));
-  const stockTotalsRef = useRef<Map<string, number>>(new Map());
-  const stockTotalsLoadedRef = useRef(false);
   const searchRequestIdRef = useRef(0);
   const listRef = useRef<Product[]>(list);
-
-  const applyStockTotals = useCallback((items: Product[]) => items.map((product) => {
-    const movementQuantity = stockTotalsRef.current.get(product.id);
-    if (movementQuantity == null) {
-      return { ...product, stock: Math.max(0, product.stock) };
-    }
-    return { ...product, stock: Math.max(0, movementQuantity) };
-  }), []);
 
   const loadGroups = useCallback(async () => {
     try {
@@ -258,36 +247,13 @@ const ProductsPage = () => {
     }
 
     try {
-      if (reset || !stockTotalsLoadedRef.current) {
-        const stockMovements = await getStockMovements();
-        const movementTotals = new Map<string, number>();
-        stockMovements.forEach((movement) => {
-          const current = movementTotals.get(movement.productId) ?? 0;
-          const absoluteQuantity = Math.abs(movement.quantity);
-
-          if (movement.type === 'entrada') {
-            movementTotals.set(movement.productId, current + absoluteQuantity);
-            return;
-          }
-
-          if (movement.type === 'saida') {
-            movementTotals.set(movement.productId, current - absoluteQuantity);
-            return;
-          }
-
-          movementTotals.set(movement.productId, current + movement.quantity);
-        });
-        stockTotalsRef.current = movementTotals;
-        stockTotalsLoadedRef.current = true;
-      }
-
       const pageToLoad = reset ? 0 : nextProductsPageRef.current;
       const response = await getProductsCatalogPage({
         offset: pageToLoad * PRODUCTS_PAGE_SIZE,
         limit: PRODUCTS_PAGE_SIZE
       });
 
-      const syncedProducts = applyStockTotals(response.items);
+      const syncedProducts = response.items;
 
       let newUniqueProducts = 0;
       if (reset) {
@@ -338,7 +304,7 @@ const ProductsPage = () => {
       setRefreshingProducts(false);
       setLoading(false);
     }
-  }, [applyStockTotals]);
+  }, []);
 
   const refreshProducts = useCallback(() => {
     resetProductsPagination();
@@ -395,14 +361,13 @@ const ProductsPage = () => {
           if (results.length > 0) {
             const localById = new Map(listRef.current.map((p) => [p.id, p]));
             const enriched = results.map((r) => localById.get(r.id) ?? r);
-            setSearchResults(applyStockTotals(enriched));
+            setSearchResults(enriched);
             return;
           }
 
           const catalogResults = await getProductsCatalog({ force: true });
           if (searchRequestIdRef.current !== currentRequestId) return;
-          const syncedCatalogResults = applyStockTotals(catalogResults);
-          setList(syncedCatalogResults);
+          setList(catalogResults);
           setSearchResults(null);
         } catch {
           if (searchRequestIdRef.current !== currentRequestId) return;
@@ -419,7 +384,7 @@ const ProductsPage = () => {
     return () => {
       window.clearTimeout(timeoutId);
     };
-  }, [applyStockTotals, search]);
+  }, [search]);
 
   const groupOptions = useMemo(() => apiGroups.map((g) => ({ id: String(g.id).trim(), name: g.name })), [apiGroups]);
   const activeSupplierOptions = useMemo(
@@ -699,13 +664,38 @@ const ProductsPage = () => {
           is_active: form.isActive
         });
       }
-      const next = list.length + 1;
-      if (!editingProductId) {
-        setList((c) => [{ id: `prd-${String(next).padStart(3, '0')}`, code, name, description: form.description.trim() || undefined, brand: form.brand.trim() || undefined, brandId: brandId ? String(brandId) : undefined, groupId: String(groupId), groupName: groupMatch?.name || undefined, supplierId: String(supplierId), costPrice: cost, price: sale, margin: sale > 0 ? (sale - cost) / sale : 0, stock: Math.floor(min), minimumStock: Math.floor(min), notes: form.notes.trim() || undefined, imageUrl: form.imageUrl.trim() || undefined, status: form.isActive ? 'ativo' : 'inativo' }, ...c]);
+      if (editingProductId) {
+        setList((current) =>
+          current.map((item) =>
+            item.id === editingProductId
+              ? {
+                  ...item,
+                  code,
+                  name,
+                  description: form.description.trim() || undefined,
+                  brand: form.brand.trim() || undefined,
+                  brandId: brandId ? String(brandId) : item.brandId,
+                  groupId: String(groupId),
+                  groupName: groupMatch?.name || item.groupName,
+                  supplierId: String(supplierId),
+                  costPrice: cost,
+                  price: sale,
+                  margin: sale > 0 ? (sale - cost) / sale : 0,
+                  minimumStock: Math.floor(min),
+                  notes: form.notes.trim() || undefined,
+                  imageUrl: form.imageUrl.trim() || undefined,
+                  status: form.isActive ? 'ativo' : 'inativo'
+                }
+              : item
+          )
+        );
+      } else {
+        const next = list.length + 1;
+        setList((c) => [{ id: `prd-${String(next).padStart(3, '0')}`, code, name, description: form.description.trim() || undefined, brand: form.brand.trim() || undefined, brandId: brandId ? String(brandId) : undefined, groupId: String(groupId), groupName: groupMatch?.name || undefined, supplierId: String(supplierId), costPrice: cost, price: sale, margin: sale > 0 ? (sale - cost) / sale : 0, stock: 0, minimumStock: Math.floor(min), notes: form.notes.trim() || undefined, imageUrl: form.imageUrl.trim() || undefined, status: form.isActive ? 'ativo' : 'inativo' }, ...c]);
       }
-      resetProductsPagination();
-      await Promise.all([loadGroups(), loadProducts({ reset: true })]);
       closeModal();
+      resetProductsPagination();
+      void Promise.all([loadGroups(), loadProducts({ reset: true })]);
     } catch (err) {
       setSaving(false);
       setError(
