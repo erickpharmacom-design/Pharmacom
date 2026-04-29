@@ -5,6 +5,7 @@ import {
   backendClientId,
   websiteBackendHost,
   getAccessToken,
+  getCurrentUserId,
   getErrorMessage,
   parseNumberSafe
 } from '@/lib/api';
@@ -18,7 +19,6 @@ const DEFAULT_GET_STOCK_MOVEMENTS_ENDPOINT =
 const GET_STOCK_MOVEMENTS_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/inventory/get_stock_movements`
   : DEFAULT_GET_STOCK_MOVEMENTS_ENDPOINT;
-
 const DEFAULT_CREATE_STOCK_MOVEMENT_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/inventory/create_stock_movement';
 const CREATE_STOCK_MOVEMENT_ENDPOINT = websiteBackendHost
@@ -43,6 +43,7 @@ export interface CreateStockMovementInput {
   movementTypeId: number;
   quantity: number;
   unitCost: number;
+  userId?: string | null;
   referenceType?: string | null;
   referenceId?: number | null;
   notes?: string | null;
@@ -81,27 +82,100 @@ const getMovementTypeFromId = (movementTypeId: number): StockMovement['type'] =>
   return 'ajuste';
 };
 
+const readString = (record: Record<string, unknown>, keys: string[]): string => {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+};
+
+const readUserName = (record: Record<string, unknown>): string => {
+  const direct = readString(record, [
+    'user_name',
+    'userName',
+    'user_full_name',
+    'full_name',
+    'display_name',
+    'created_by_name',
+    'responsible_name',
+    'responsible_user_name',
+    'responsavel',
+    'user_email',
+    'email'
+  ]);
+  if (direct) return direct;
+
+  const nestedKeys = ['user', 'profile', 'responsible', 'responsible_user', 'created_by'];
+  for (const key of nestedKeys) {
+    const value = record[key];
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const nested: string = readUserName(value as Record<string, unknown>);
+      if (nested) return nested;
+    }
+  }
+
+  return '';
+};
+
 const extractStockMovements = (data: unknown): StockMovement[] | null => {
   const mapRecordToMovement = (
     record: Record<string, unknown>,
     index: number
   ): StockMovement | null => {
-    const id = String(record.id ?? `mov-${index + 1}`);
-    const productId = String(record.product_id ?? record.productId ?? '');
-    const movementTypeId = parseNumberSafe(record.movement_type_id, 3);
+    const movementObject =
+      record.movement && typeof record.movement === 'object'
+        ? (record.movement as Record<string, unknown>)
+        : record.stock_movement && typeof record.stock_movement === 'object'
+          ? (record.stock_movement as Record<string, unknown>)
+          : record.stockMovement && typeof record.stockMovement === 'object'
+            ? (record.stockMovement as Record<string, unknown>)
+            : record;
+
+    const id = String(movementObject.id ?? record.id ?? `mov-${index + 1}`);
+    const productId = String(
+      movementObject.product_id ?? movementObject.productId ?? record.product_id ?? record.productId ?? ''
+    );
+    const userId = String(
+      record.user_id ??
+        record.userId ??
+        record.p_user_id ??
+        movementObject.user_id ??
+        movementObject.userId ??
+        ''
+    ).trim();
+    const userName = readUserName(record) || readUserName(movementObject);
+    const movementTypeId = parseNumberSafe(
+      movementObject.movement_type_id ?? record.movement_type_id,
+      3
+    );
     const type = getMovementTypeFromId(movementTypeId);
-    const quantity = parseNumberSafe(record.quantity, 0);
-    const unitCost = parseNumberSafe(record.unit_cost, 0);
+    const quantity = parseNumberSafe(movementObject.quantity ?? record.quantity, 0);
+    const unitCost = parseNumberSafe(movementObject.unit_cost ?? record.unit_cost, 0);
     const createdAt =
+      (typeof movementObject.moved_at === 'string' ? movementObject.moved_at : '') ||
+      (typeof movementObject.created_at === 'string' ? movementObject.created_at : '') ||
       (typeof record.moved_at === 'string' ? record.moved_at : '') ||
       (typeof record.created_at === 'string' ? record.created_at : '') ||
       new Date().toISOString();
     const note =
+      (typeof movementObject.notes === 'string' ? movementObject.notes : '') ||
+      (typeof movementObject.note === 'string' ? movementObject.note : '') ||
       (typeof record.notes === 'string' ? record.notes : '') ||
       (typeof record.note === 'string' ? record.note : '') ||
       '';
 
-    return { id, productId, type, quantity, unitCost, createdAt, note };
+    return {
+      id,
+      productId,
+      userId: userId || undefined,
+      userName: userName || undefined,
+      type,
+      quantity,
+      unitCost,
+      createdAt,
+      note
+    };
   };
 
   if (Array.isArray(data)) {
@@ -204,8 +278,13 @@ export const getStockMovements = async ({
 
 export const createStockMovement = async (
   input: CreateStockMovementInput
-): Promise<void> => {
+): Promise<StockMovement | null> => {
   const normalizedMovedAt = normalizeOptionalDate(input.movedAt) ?? new Date().toISOString();
+  const userId = input.userId || getCurrentUserId();
+  if (!userId) {
+    throw new Error('Usuário não identificado para movimentação de estoque.');
+  }
+
   const requestPayload = sanitizeDateLikeFields({
     product_id: input.productId,
     movement_type_id: input.movementTypeId,
@@ -214,7 +293,8 @@ export const createStockMovement = async (
     reference_type: input.referenceType ?? null,
     reference_id: input.referenceId ?? null,
     notes: input.notes ?? null,
-    moved_at: normalizedMovedAt
+    moved_at: normalizedMovedAt,
+    user_id: userId
   });
 
   const response = await requestWithInventoryMiddleware({
@@ -232,10 +312,30 @@ export const createStockMovement = async (
 
   const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
   const apiFailed = data?.success === false || payload?.success === false;
+  const body =
+    data && typeof data === 'object' && 'body' in data
+      ? (data as { body?: unknown }).body
+      : null;
+  const bodyMessage =
+    typeof body === 'string'
+      ? body
+      : body && typeof body === 'object' && 'message' in body
+        ? String((body as { message?: unknown }).message ?? '')
+        : '';
+  const apiMessage = getErrorMessage(data) || data?.message || payload?.message || bodyMessage || '';
+  const responseText = JSON.stringify(data ?? {});
+  const apiSucceeded =
+    response.ok &&
+    (data?.success === true ||
+      payload?.success === true ||
+      /sucesso|realizada/i.test(apiMessage) ||
+      /sucesso|realizada/i.test(responseText));
 
-  if (!response.ok || apiFailed) {
-    throw new Error(getErrorMessage(data) || 'Falha ao criar movimentação de estoque.');
+  if ((!response.ok || apiFailed) && !apiSucceeded) {
+    throw new Error(apiMessage || 'Falha ao criar movimentação de estoque.');
   }
 
   clearStockMovementsCache();
+  const createdMovement = extractStockMovements(data);
+  return createdMovement?.[0] ?? null;
 };

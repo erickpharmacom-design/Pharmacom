@@ -42,7 +42,7 @@ const StatCard = ({
   return (
     <div
       className={clsx(
-        'card-surface rounded-2xl border border-white/5 transition hover:border-white/15',
+        'card-surface rounded-xl border border-white/10 transition hover:border-white/20',
         mobileCompact ? 'p-3.5 md:p-5' : 'p-4 md:p-5',
         tone === 'alert' && 'ring-1 ring-orange-400/30',
         tone === 'positive' && 'ring-1 ring-emerald-400/30'

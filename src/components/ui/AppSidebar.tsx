@@ -43,7 +43,7 @@ const AppSidebar = ({ mobile = false, onNavigate, onRequestClose }: AppSidebarPr
   return (
     <aside
       className={clsx(
-        'flex flex-col justify-between border-r border-white/10 bg-[#0c1625]/92 backdrop-blur-xl transition-all duration-300',
+        'flex flex-col justify-between border-r border-white/10 bg-[#0d1522]/95 backdrop-blur-xl transition-all duration-300',
         mobile ? 'h-full w-[18.5rem] max-w-[85vw]' : 'sticky top-0 h-screen w-56'
       )}
     >
@@ -94,7 +94,7 @@ const AppSidebar = ({ mobile = false, onNavigate, onRequestClose }: AppSidebarPr
       </div>
 
       <div className="border-t border-white/5 px-3 py-3">
-        <div className="relative rounded-xl border border-white/8 bg-white/[0.03] px-3 py-2.5">
+        <div className="relative rounded-xl border border-white/10 bg-white/[0.035] px-3 py-2.5">
           <div className="flex items-center gap-3">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-primary/15 text-xs font-semibold text-primary">
               {userInitial}

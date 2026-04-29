@@ -8,6 +8,7 @@ import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import {
   CepAddressResult,
   createOrUpdateClient,
+  findClientByDocument,
   getAddressByCep,
   getClientDetails,
   getClients,
@@ -393,6 +394,7 @@ const normalizeForSearch = (value: string) =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
+const digitsOnly = (value: string) => value.replace(/\D/g, '');
 
 const getMatchScore = (client: Client, rawSearch: string) => {
   const search = normalizeForSearch(rawSearch);
@@ -896,6 +898,26 @@ const ClientsPage = () => {
     if (editingClientId && !normalized.cpf) {
       setFormError('CPF é obrigatório para atualizar cliente.');
       return;
+    }
+
+    if (!editingClientId && normalized.cpf) {
+      const normalizedCpf = digitsOnly(normalized.cpf).slice(0, 11);
+      if (normalizedCpf) {
+        let duplicateClient = null as Client | null;
+        try {
+          duplicateClient = await findClientByDocument(normalized.cpf);
+        } catch {
+          duplicateClient =
+            clientList.find(
+              (client) => digitsOnly(client.cpf || '').slice(0, 11) === normalizedCpf
+            ) || null;
+        }
+
+        if (duplicateClient) {
+          setFormError(`O cliente com CPF ${formatCpfBR(normalized.cpf)} já existe na base.`);
+          return;
+        }
+      }
     }
 
     const parsedSellerId = parseSellerId(normalized.sellerId);
@@ -1521,11 +1543,18 @@ const ClientsPage = () => {
               </div>
             )}
 
-            {formError && (
-              <p className="text-sm text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
-                {formError}
-              </p>
-            )}
+          {formError && (
+            <p
+              className={`text-sm rounded-lg px-3 py-2 border ${
+                formError.toLowerCase().includes('já existe') ||
+                formError.toLowerCase().includes('ja existe')
+                  ? 'text-emerald-200 bg-emerald-500/10 border-emerald-500/30'
+                  : 'text-rose-300 bg-rose-500/10 border-rose-500/30'
+              }`}
+            >
+              {formError}
+            </p>
+          )}
 
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
@@ -1561,7 +1590,7 @@ const ClientsPage = () => {
           setClientToDelete(null);
           setDeleteClientError(null);
         }}
-        title="Confirmar Exclusão"
+        title="Confirmar exclusão"
       >
         <p className="text-sm text-text-secondary">
           Tem certeza que deseja inativar o cliente{' '}

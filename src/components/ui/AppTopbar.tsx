@@ -7,7 +7,7 @@ interface AppTopbarProps {
 
 const AppTopbar = ({ title, onOpenMenu }: AppTopbarProps) => {
   return (
-    <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0c1625]/92 backdrop-blur-xl lg:hidden">
+    <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0d1522]/95 backdrop-blur-xl lg:hidden">
       <div className="flex h-14 items-center justify-between px-4">
         <button
           type="button"

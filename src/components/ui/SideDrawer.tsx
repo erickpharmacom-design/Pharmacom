@@ -36,10 +36,10 @@ const SideDrawer = ({ open, onClose, title, children }: SideDrawerProps) => {
       }}
       role="presentation"
     >
-      <div className="card-surface scroll-area ml-auto h-full w-full max-w-xl overflow-y-auto rounded-none border-l border-white/10 p-4 sm:p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            {title && <h3 className="text-lg font-semibold sm:text-xl">{title}</h3>}
+      <div className="card-surface scroll-area ml-auto h-full w-full max-w-xl overflow-y-auto rounded-none border-l border-white/10 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {title && <h3 className="break-words text-lg font-semibold leading-tight sm:text-xl">{title}</h3>}
             <p className="text-sm text-text-secondary">Detalhes</p>
           </div>
           <button
