@@ -1,6 +1,7 @@
 ﻿
 import { ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Menu, PackagePlus, Pencil, Plus, RefreshCw, Tags, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -146,6 +147,7 @@ const initial = (): FormState => ({
 });
 
 const ProductsPage = () => {
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [refreshingProducts, setRefreshingProducts] = useState(false);
   const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
@@ -1193,12 +1195,12 @@ const ProductsPage = () => {
             type="button"
             onClick={() => {
               setOpenQuickActionsModal(false);
-              openBrandManager();
+              navigate('/brands');
             }}
             className="inline-flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/[0.03] px-4 py-3 text-left text-sm font-semibold text-[#dce8f8] transition hover:border-primary/45 hover:bg-primary/10"
           >
             <Tags className="h-4 w-4" />
-            Ver ou adicionar marcas
+            Abrir módulo de marcas
           </button>
           <div className="flex justify-end pt-2">
             <button

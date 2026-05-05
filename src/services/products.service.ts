@@ -128,7 +128,10 @@ export interface ProductBrandOption {
   id: number;
   name: string;
   description?: string;
+  logoUrl?: string | null;
   isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface CreateProductGroupInput {
@@ -142,6 +145,10 @@ export interface CreateBrandInput {
   description?: string;
   logo_url?: string | null;
   is_active?: boolean;
+}
+
+export interface UpdateBrandInput extends CreateBrandInput {
+  id: number;
 }
 
 interface GetProductsCatalogPageInput {
@@ -279,7 +286,10 @@ const extractActiveBrands = (data: unknown): ProductBrandOption[] | null => {
         id: Number.isFinite(id) ? id : 0,
         name: direct,
         description: typeof record.description === 'string' ? record.description : undefined,
-        isActive
+        logoUrl: typeof record.logo_url === 'string' ? record.logo_url : null,
+        isActive,
+        createdAt: typeof record.created_at === 'string' ? record.created_at : undefined,
+        updatedAt: typeof record.updated_at === 'string' ? record.updated_at : undefined
       };
     }
 
@@ -299,7 +309,10 @@ const extractActiveBrands = (data: unknown): ProductBrandOption[] | null => {
         id: Number.isFinite(id) ? id : 0,
         name,
         description: typeof record.description === 'string' ? record.description : undefined,
-        isActive
+        logoUrl: typeof record.logo_url === 'string' ? record.logo_url : null,
+        isActive,
+        createdAt: typeof record.created_at === 'string' ? record.created_at : undefined,
+        updatedAt: typeof record.updated_at === 'string' ? record.updated_at : undefined
       };
     }
 
@@ -312,7 +325,10 @@ const extractActiveBrands = (data: unknown): ProductBrandOption[] | null => {
       return {
         id: Number.isFinite(id) ? id : 0,
         name,
-        isActive
+        logoUrl: typeof record.logo_url === 'string' ? record.logo_url : null,
+        isActive,
+        createdAt: typeof record.created_at === 'string' ? record.created_at : undefined,
+        updatedAt: typeof record.updated_at === 'string' ? record.updated_at : undefined
       };
     }
 
@@ -1033,8 +1049,24 @@ export const createProductGroup = async (
   return createdId ?? 0;
 };
 
-export const createBrand = async (input: CreateBrandInput): Promise<void> => {
+const persistBrand = async (
+  input: CreateBrandInput | UpdateBrandInput,
+  {
+    duplicateMessageAllowed = false,
+    fallbackErrorMessage
+  }: {
+    duplicateMessageAllowed?: boolean;
+    fallbackErrorMessage: string;
+  }
+): Promise<void> => {
   const requestPayload = sanitizeDateLikeFields({
+    ...(typeof (input as UpdateBrandInput).id === 'number'
+      ? {
+          id: (input as UpdateBrandInput).id,
+          brand_id: (input as UpdateBrandInput).id,
+          p_brand_id: (input as UpdateBrandInput).id
+        }
+      : {}),
     name: input.name.trim(),
     description: input.description?.trim() || null,
     logo_url: input.logo_url ?? null,
@@ -1065,12 +1097,28 @@ export const createBrand = async (input: CreateBrandInput): Promise<void> => {
   const apiMessage = getErrorMessage(data) || bodyMessage || '';
   const duplicateBrandAccepted = /j[aá]\s*existe.*marca|marca.*j[aá]\s*existe/i.test(apiMessage);
 
-  if ((!response.ok || apiFailed) && !duplicateBrandAccepted) {
-    throw new Error(apiMessage || 'Falha ao criar marca.');
+  if ((!response.ok || apiFailed) && !(duplicateMessageAllowed && duplicateBrandAccepted)) {
+    throw new Error(apiMessage || fallbackErrorMessage);
   }
 
   activeBrandsCache = null;
   activeBrandsInFlight = null;
+};
+
+export const createBrand = async (input: CreateBrandInput): Promise<void> =>
+  persistBrand(input, {
+    duplicateMessageAllowed: true,
+    fallbackErrorMessage: 'Falha ao criar marca.'
+  });
+
+export const updateBrand = async (input: UpdateBrandInput): Promise<void> => {
+  if (!Number.isInteger(input.id) || input.id <= 0) {
+    throw new Error('ID de marca inválido para atualização.');
+  }
+
+  await persistBrand(input, {
+    fallbackErrorMessage: 'Falha ao atualizar marca.'
+  });
 };
 
 export const deactivateBrand = async (id: number): Promise<void> => {

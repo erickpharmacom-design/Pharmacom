@@ -7,7 +7,10 @@ const MobileBottomNav = () => {
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0d1522]/95 shadow-[0_-8px_24px_rgba(0,0,0,0.28)] backdrop-blur-xl lg:hidden">
-      <div className="mx-auto grid max-w-full grid-cols-4 gap-1 px-2 pb-[calc(0.55rem+env(safe-area-inset-bottom))] pt-2">
+      <div
+        className="mx-auto grid max-w-full gap-1 px-2 pb-[calc(0.55rem+env(safe-area-inset-bottom))] pt-2"
+        style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
+      >
         {navItems.map((item) => {
           const active = location.pathname.startsWith(item.path);
           return (

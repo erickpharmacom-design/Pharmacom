@@ -1,6 +1,7 @@
 import { Navigate, useRoutes } from 'react-router-dom';
 import DashboardPage from '@/pages/dashboard/DashboardPage';
 import ProductsPage from '@/pages/products/ProductsPage';
+import BrandsPage from '@/pages/brands/BrandsPage';
 import InventoryPage from '@/pages/inventory/InventoryPage';
 import SalesOrdersPage from '@/pages/sales/SalesOrdersPage';
 import PurchaseOrdersPage from '@/pages/purchases/PurchaseOrdersPage';
@@ -23,6 +24,7 @@ const Router = () => {
         { path: '/', element: <Navigate to="/inventory" replace /> },
         { path: '/dashboard', element: <DashboardPage /> },
         { path: '/products', element: <ProductsPage /> },
+        { path: '/brands', element: <BrandsPage /> },
         { path: '/inventory', element: <InventoryPage /> },
         { path: '/orders/sales', element: <SalesOrdersPage /> },
         { path: '/orders/purchases', element: <PurchaseOrdersPage /> },
