@@ -606,6 +606,11 @@ const InventoryPage = () => {
               header: 'Produto',
               render: (row) => productMap[row.productId]?.name || row.productId
             },
+            {
+              key: 'brand',
+              header: 'Marca',
+              render: (row) => productMap[row.productId]?.brand || '-'
+            },
             { key: 'quantity', header: 'Quantidade', align: 'right' },
             { key: 'minThreshold', header: 'Mínimo', align: 'right' },
             {
