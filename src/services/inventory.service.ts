@@ -1,4 +1,4 @@
-import { getProductsCatalog } from '@/services/products.service';
+import { clearProductsCatalogCache, getProductsCatalog } from '@/services/products.service';
 import { StockBalance, StockMovement } from '@/types/domain';
 import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
 import {
@@ -359,6 +359,7 @@ export const createStockMovement = async (
   }
 
   clearStockMovementsCache();
+  clearProductsCatalogCache();
   const createdMovement = extractStockMovements(data);
   return createdMovement?.[0] ?? null;
 };

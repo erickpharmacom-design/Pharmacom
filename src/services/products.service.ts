@@ -181,7 +181,7 @@ const cloneProductsPage = (response: ProductsPageResponse): ProductsPageResponse
   items: cloneProducts(response.items)
 });
 
-const clearProductsCatalogCache = () => {
+export const clearProductsCatalogCache = () => {
   productsCatalogCache = null;
   productsCatalogInFlight = null;
   productsPageCache.clear();
