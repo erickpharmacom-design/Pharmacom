@@ -42,13 +42,10 @@ const getMovementResponsibleKey = (
 ) => `${movement.productId}:${movement.type}:${movement.quantity}:${new Date(movement.createdAt).getTime()}`;
 
 type PendingAdjustment = {
-  movementType: StockMovement['type'];
   nextQuantity: number;
   movementQuantity: number;
-  reasonLabel: string;
 };
 
-type AdjustmentAction = 'add' | 'remove';
 const INVENTORY_REFRESH_INTERVAL_MS = 30000;
 const INVENTORY_MIN_REFRESH_GAP_MS = 5000;
 const INVENTORY_SEARCH_LIMIT = 50;
@@ -346,8 +343,8 @@ const InventoryPage = () => {
   );
   const openStockEditor = (balance: StockBalance) => {
     setSelectedBalance(balance);
-    setAdjustmentQuantity('1');
-    setAdjustmentReason('entrada');
+    setAdjustmentQuantity(String(balance.quantity));
+    setAdjustmentReason('ajuste');
     setMinimumStockInput(String(Math.max(0, balance.minThreshold)));
     setMinimumStockMessage(null);
     setPendingAdjustment(null);
@@ -355,8 +352,8 @@ const InventoryPage = () => {
 
   const closeStockEditor = () => {
     setSelectedBalance(null);
-    setAdjustmentQuantity('1');
-    setAdjustmentReason('entrada');
+    setAdjustmentQuantity('');
+    setAdjustmentReason('ajuste');
     setMinimumStockInput('0');
     setMinimumStockMessage(null);
     setPendingAdjustment(null);
@@ -411,39 +408,25 @@ const InventoryPage = () => {
     }
   };
 
-  const reviewStockAdjustment = (adjustmentAction?: AdjustmentAction) => {
+  const reviewStockAdjustment = () => {
     if (!selectedBalance) return;
-
     const parsedQuantity = Number(adjustmentQuantity);
-    const isValidQuantity = Number.isFinite(parsedQuantity) && parsedQuantity > 0;
-    if (!isValidQuantity) return;
+    if (!Number.isFinite(parsedQuantity) || parsedQuantity < 0) return;
+    const nextQuantity = Math.max(0, parsedQuantity);
+    const movementQuantity = nextQuantity - selectedBalance.quantity;
+    setAdjustmentReason('ajuste');
+    setPendingAdjustment({ nextQuantity, movementQuantity });
+  };
 
-    let nextQuantity = selectedBalance.quantity;
-    let movementQuantity = parsedQuantity;
-    let movementType: StockMovement['type'] = adjustmentReason;
-
-    if (adjustmentReason === 'entrada') {
-      nextQuantity = selectedBalance.quantity + parsedQuantity;
-    } else if (adjustmentReason === 'saida') {
-      nextQuantity = Math.max(0, selectedBalance.quantity - parsedQuantity);
-      movementQuantity = selectedBalance.quantity - nextQuantity;
+  const handleSave = () => {
+    if (!selectedBalance) return;
+    const parsedBalance = Number(adjustmentQuantity);
+    const balanceChanged = Number.isFinite(parsedBalance) && parsedBalance >= 0 && parsedBalance !== selectedBalance.quantity;
+    if (balanceChanged) {
+      reviewStockAdjustment();
     } else {
-      movementType = 'ajuste';
-      if (adjustmentAction === 'remove') {
-        nextQuantity = Math.max(0, selectedBalance.quantity - parsedQuantity);
-        movementQuantity = -(selectedBalance.quantity - nextQuantity);
-      } else {
-        nextQuantity = selectedBalance.quantity + parsedQuantity;
-        movementQuantity = parsedQuantity;
-      }
+      void saveMinimumStock();
     }
-
-    setPendingAdjustment({
-      movementType,
-      nextQuantity,
-      movementQuantity,
-      reasonLabel: movementReasonLabels[adjustmentReason]
-    });
   };
 
   const applyStockAdjustment = async () => {
@@ -455,9 +438,9 @@ const InventoryPage = () => {
     }
 
     const movementTypeId =
-      pendingAdjustment.movementType === 'entrada'
+      adjustmentReason === 'entrada'
         ? 1
-        : pendingAdjustment.movementType === 'saida'
+        : adjustmentReason === 'saida'
           ? 2
           : pendingAdjustment.movementQuantity >= 0
             ? 4
@@ -479,7 +462,7 @@ const InventoryPage = () => {
         movementTypeId,
         quantity: pendingAdjustment.movementQuantity,
         unitCost: product ? product.price * (1 - product.margin) : 0,
-        notes: pendingAdjustment.reasonLabel,
+        notes: movementReasonLabels[adjustmentReason],
         movedAt,
         userId: currentUserId
       });
@@ -493,11 +476,11 @@ const InventoryPage = () => {
         productId: createdMovement?.productId || selectedBalance.productId,
         userId: createdUserId,
         userName: createdUserName,
-        type: createdMovement?.type || pendingAdjustment.movementType,
+        type: createdMovement?.type || adjustmentReason,
         quantity: createdMovement?.quantity ?? pendingAdjustment.movementQuantity,
         unitCost: createdMovement?.unitCost ?? (product ? product.price * (1 - product.margin) : 0),
         createdAt: createdMovement?.createdAt || movedAt,
-        note: createdMovement?.note || pendingAdjustment.reasonLabel
+        note: createdMovement?.note || movementReasonLabels[adjustmentReason]
       };
       movementResponsibleOverridesRef.current.set(getMovementResponsibleKey(optimisticMovement), {
         userId: optimisticMovement.userId,
@@ -505,12 +488,7 @@ const InventoryPage = () => {
       });
       setMovements((current) => [optimisticMovement, ...current]);
 
-      const stockDelta =
-        pendingAdjustment.movementType === 'entrada'
-          ? Math.abs(pendingAdjustment.movementQuantity)
-          : pendingAdjustment.movementType === 'saida'
-            ? -Math.abs(pendingAdjustment.movementQuantity)
-            : pendingAdjustment.movementQuantity;
+      const stockDelta = pendingAdjustment.movementQuantity;
       setCatalogProducts((current) =>
         current.map((item) =>
           String(item.id) === String(productId)
@@ -518,6 +496,22 @@ const InventoryPage = () => {
             : item
         )
       );
+
+      const parsedMin = Number(minimumStockInput);
+      const nextMin = Math.floor(parsedMin);
+      if (Number.isFinite(parsedMin) && parsedMin >= 0 && nextMin !== selectedBalance.minThreshold) {
+        try {
+          await updateMinimumStock({ productId, minimumStock: nextMin });
+          minimumStockOverridesRef.current.set(String(productId), nextMin);
+          setCatalogProducts((current) =>
+            current.map((item) =>
+              String(item.id) === String(productId) ? { ...item, minimumStock: nextMin } : item
+            )
+          );
+        } catch {
+          // stock movement succeeded; ignore min stock failure silently
+        }
+      }
 
       void loadInventoryData({ force: true });
       closeStockEditor();
@@ -742,129 +736,53 @@ const InventoryPage = () => {
         title={selectedBalance ? productMap[selectedBalance.productId]?.name || selectedBalance.productId : undefined}
       >
         {selectedBalance ? (
-          <div className="space-y-5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
-                <p className="text-xs uppercase tracking-[0.08em] text-text-secondary">Saldo atual</p>
-                <p className="mt-1 text-2xl font-semibold text-white">{selectedBalance.quantity} un</p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
-                <p className="text-xs uppercase tracking-[0.08em] text-text-secondary">Estoque mínimo</p>
-                <p className="mt-1 text-2xl font-semibold text-white">{selectedBalance.minThreshold} un</p>
-              </div>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="inventory-balance-input" className="text-xs uppercase tracking-[0.08em] text-text-secondary">
+                Saldo atual
+              </label>
+              <input
+                id="inventory-balance-input"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={adjustmentQuantity}
+                onChange={(event) => setAdjustmentQuantity(event.target.value.replace(/\D/g, ''))}
+                className="w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 text-sm text-white outline-none transition focus:border-primary/50"
+              />
             </div>
 
-            <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
-              <div>
-                <label htmlFor="inventory-minimum-stock" className="text-xs uppercase tracking-[0.08em] text-text-secondary">
-                  Estoque mínimo para alerta crítico
-                </label>
-                <input
-                  id="inventory-minimum-stock"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  value={minimumStockInput}
-                  onChange={(event) => {
-                    setMinimumStockInput(event.target.value.replace(/\D/g, ''));
-                    setMinimumStockMessage(null);
-                  }}
-                  className="mt-2 w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 text-sm text-white outline-none transition focus:border-primary/50"
-                />
-              </div>
+            <div className="space-y-2">
+              <label htmlFor="inventory-minimum-stock" className="text-xs uppercase tracking-[0.08em] text-text-secondary">
+                Estoque mínimo
+              </label>
+              <input
+                id="inventory-minimum-stock"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                value={minimumStockInput}
+                onChange={(event) => {
+                  setMinimumStockInput(event.target.value.replace(/\D/g, ''));
+                  setMinimumStockMessage(null);
+                }}
+                className="w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 text-sm text-white outline-none transition focus:border-primary/50"
+              />
               {minimumStockMessage ? (
-                <p
-                  className={[
-                    'text-xs',
-                    minimumStockMessage.toLowerCase().includes('salvo')
-                      ? 'text-emerald-300'
-                      : 'text-rose-300'
-                  ].join(' ')}
-                >
+                <p className={['text-xs', minimumStockMessage.toLowerCase().includes('salvo') ? 'text-emerald-300' : 'text-rose-300'].join(' ')}>
                   {minimumStockMessage}
                 </p>
               ) : null}
-              <button
-                type="button"
-                onClick={() => void saveMinimumStock()}
-                disabled={savingMinimumStock}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-primary/45 bg-primary/15 px-4 py-3 text-sm font-semibold text-primary transition hover:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {savingMinimumStock ? (
-                  <>
-                    <ButtonSpinner className="text-primary" />
-                    Salvando mínimo...
-                  </>
-                ) : (
-                  'Salvar estoque mínimo'
-                )}
-              </button>
             </div>
 
-            <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-4">
-              <div>
-                <label htmlFor="inventory-adjustment-quantity" className="text-xs uppercase tracking-[0.08em] text-text-secondary">
-                  Quantidade
-                </label>
-                <input
-                  id="inventory-adjustment-quantity"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  value={adjustmentQuantity}
-                  onChange={(event) => setAdjustmentQuantity(event.target.value.replace(/\D/g, ''))}
-                  className="mt-2 w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 text-sm text-white outline-none transition focus:border-primary/50"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="inventory-adjustment-reason" className="text-xs uppercase tracking-[0.08em] text-text-secondary">
-                  Motivo
-                </label>
-                <div className="relative mt-2">
-                  <select
-                  id="inventory-adjustment-reason"
-                  value={adjustmentReason}
-                  onChange={(event) => setAdjustmentReason(event.target.value as StockMovement['type'])}
-                  className="pharma-select themed-select w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 pr-10 text-sm text-white outline-none transition focus:border-primary/50"
-                >
-                  <option value="entrada">Entrada de estoque</option>
-                  <option value="saida">Saída de estoque</option>
-                  <option value="ajuste">Ajuste de estoque</option>
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
-                </div>
-              </div>
-
-              {adjustmentReason === 'ajuste' ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => reviewStockAdjustment('add')}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background transition hover:bg-primary-dark"
-                  >
-                    Adicionar ao estoque
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => reviewStockAdjustment('remove')}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm font-semibold text-white transition hover:border-white/20"
-                  >
-                    Remover do estoque
-                  </button>
-                </div>
-              ) : (
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => reviewStockAdjustment()}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background transition hover:bg-primary-dark"
-                  >
-                    Revisar alteração
-                  </button>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={savingMinimumStock || applyingAdjustment}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {savingMinimumStock ? <><ButtonSpinner className="text-background" />Salvando...</> : 'Salvar'}
+            </button>
           </div>
         ) : null}
       </SideDrawer>
@@ -876,32 +794,32 @@ const InventoryPage = () => {
       >
         {selectedBalance && pendingAdjustment ? (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
-                <p className="text-xs uppercase tracking-[0.08em] text-text-secondary">Produto</p>
-                <p className="mt-1 text-base font-semibold text-white">
-                  {productMap[selectedBalance.productId]?.name || selectedBalance.productId}
-                </p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
-                <p className="text-xs uppercase tracking-[0.08em] text-text-secondary">Motivo</p>
-                <p className="mt-1 text-base font-semibold text-white">{pendingAdjustment.reasonLabel}</p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
-                <p className="text-xs uppercase tracking-[0.08em] text-text-secondary">Saldo atual</p>
-                <p className="mt-1 text-2xl font-semibold text-white">{selectedBalance.quantity} un</p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
-                <p className="text-xs uppercase tracking-[0.08em] text-text-secondary">Novo saldo</p>
-                <p className="mt-1 text-2xl font-semibold text-white">{pendingAdjustment.nextQuantity} un</p>
+            <p className="text-sm text-text-secondary">
+              Saldo de <strong className="text-white">{selectedBalance.quantity}</strong> para{' '}
+              <strong className={pendingAdjustment.movementQuantity > 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                {pendingAdjustment.nextQuantity}
+              </strong>{' '}
+              un ({pendingAdjustment.movementQuantity > 0 ? `+${pendingAdjustment.movementQuantity}` : pendingAdjustment.movementQuantity} un)
+            </p>
+
+            <div className="space-y-2">
+              <label htmlFor="confirm-movement-reason" className="text-xs uppercase tracking-[0.08em] text-text-secondary">
+                Motivo
+              </label>
+              <div className="relative">
+                <select
+                  id="confirm-movement-reason"
+                  value={adjustmentReason}
+                  onChange={(event) => setAdjustmentReason(event.target.value as StockMovement['type'])}
+                  className="pharma-select themed-select w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 pr-10 text-sm text-white outline-none transition focus:border-primary/50"
+                >
+                  <option value="ajuste">Ajuste de estoque</option>
+                  {pendingAdjustment.movementQuantity > 0 && <option value="entrada">Entrada de estoque</option>}
+                  {pendingAdjustment.movementQuantity < 0 && <option value="saida">Saída de estoque</option>}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
               </div>
             </div>
-
-            <p className="text-sm text-text-secondary">
-              {pendingAdjustment.movementType === 'ajuste'
-                ? 'O saldo será ajustado para o valor informado.'
-                : `A movimentação registrará ${formatSignedQuantity( pendingAdjustment.movementType === 'entrada' ? Math.abs(pendingAdjustment.movementQuantity) : -Math.abs(pendingAdjustment.movementQuantity) )} un neste item.`}
-            </p>
 
             <div className="flex justify-end gap-3">
               <button
@@ -918,14 +836,7 @@ const InventoryPage = () => {
                 disabled={applyingAdjustment}
                 className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-70"
               >
-                {applyingAdjustment ? (
-                  <>
-                    <ButtonSpinner className="text-background" />
-                    Criando movimentação...
-                  </>
-                ) : (
-                  'Confirmar alteração'
-                )}
+                {applyingAdjustment ? <><ButtonSpinner className="text-background" />Salvando...</> : 'Confirmar'}
               </button>
             </div>
           </div>
