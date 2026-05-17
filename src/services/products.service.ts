@@ -68,6 +68,11 @@ const DEFAULT_DEACTIVATE_BRAND_ENDPOINT =
 const DEACTIVATE_BRAND_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/catalog/deactivate_brand_service_role`
   : DEFAULT_DEACTIVATE_BRAND_ENDPOINT;
+const DEFAULT_DELETE_PRODUCT_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/delete_product';
+const DELETE_PRODUCT_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/catalog/delete_product`
+  : DEFAULT_DELETE_PRODUCT_ENDPOINT;
 
 export interface CreateProductInput {
   code: string;
@@ -1276,6 +1281,30 @@ export const updateProduct = async (input: UpdateProductInput): Promise<void> =>
 
   if (!response.ok || apiFailed) {
     throw new Error(getErrorMessage(data) || 'Falha ao atualizar produto no catálogo.');
+  }
+
+  clearProductsCatalogCache();
+};
+
+export const deleteProduct = async (id: number): Promise<void> => {
+  if (!Number.isFinite(id) || !Number.isInteger(id)) {
+    throw new Error('ID de produto inválido para exclusão.');
+  }
+
+  const response = await requestWithProductsMiddleware({
+    endpoint: DELETE_PRODUCT_ENDPOINT,
+    body: JSON.stringify({ id })
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | { success?: boolean; message?: string; payload?: Array<{ success?: boolean; message?: string }> }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    throw new Error(getErrorMessage(data) || 'Falha ao excluir produto.');
   }
 
   clearProductsCatalogCache();

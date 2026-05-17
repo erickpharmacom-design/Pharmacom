@@ -1,7 +1,7 @@
 ﻿
 import { ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ChevronDown, ImagePlus, Pencil, Plus, RefreshCw, X } from 'lucide-react';
+import { ChevronDown, ImagePlus, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { uploadProductImage } from '@/services/storage.service';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
@@ -16,6 +16,7 @@ import {
   createProduct,
   createProductGroup,
   deactivateBrand,
+  deleteProduct,
   getProductsCatalog,
   getActiveBrandsCatalog,
   getProductGroupsCatalog,
@@ -183,6 +184,8 @@ const ProductsPage = () => {
   const [brandDeleting, setBrandDeleting] = useState(false);
   const [brandToDelete, setBrandToDelete] = useState<ProductBrandOption | null>(null);
   const [brandSearch, setBrandSearch] = useState('');
+  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -818,6 +821,26 @@ const ProductsPage = () => {
     }
   };
 
+  const onConfirmDeleteProduct = async () => {
+    if (!productToDelete || deletingProduct) return;
+    const id = Number(productToDelete.id);
+    if (!Number.isFinite(id)) {
+      toast.error('ID de produto inválido.');
+      return;
+    }
+    setDeletingProduct(true);
+    try {
+      await deleteProduct(id);
+      setList((current) => current.filter((item) => item.id !== productToDelete.id));
+      setProductToDelete(null);
+      toast.success('Produto excluído com sucesso.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Não foi possível excluir o produto.');
+    } finally {
+      setDeletingProduct(false);
+    }
+  };
+
   const actionBtn = (
     <button
       type="button"
@@ -925,17 +948,27 @@ const ProductsPage = () => {
             key: 'actions',
             header: '',
             align: 'center',
-            width: '80px',
+            width: '110px',
             stickyRight: true,
             render: (row) => (
-              <button
-                type="button"
-                onClick={() => openEditModal(row)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary/10 hover:text-primary"
-                aria-label={`Editar ${row.name}`}
-              >
-                <Pencil className="h-4 w-4" />
-              </button>
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(row)}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary/10 hover:text-primary"
+                  aria-label={`Editar ${row.name}`}
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProductToDelete(row)}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-400/50 hover:bg-rose-500/10 hover:text-rose-300"
+                  aria-label={`Excluir ${row.name}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
             )
           }
         ]} />
@@ -1360,6 +1393,50 @@ const ProductsPage = () => {
               className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white"
             >
               Fechar
+            </button>
+          </div>
+        </div>
+      </ModalShell>
+
+      <ModalShell
+        open={Boolean(productToDelete)}
+        onClose={() => {
+          if (deletingProduct) return;
+          setProductToDelete(null);
+        }}
+        title="Confirmar exclusão"
+      >
+        <div className="space-y-5">
+          <p className="text-sm text-text-secondary">
+            Tem certeza que deseja excluir o produto{' '}
+            <span className="font-semibold text-white">{productToDelete?.name}</span>?
+          </p>
+          <p className="text-xs text-[#9fb2ca]">
+            Esta ação não pode ser desfeita.
+          </p>
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setProductToDelete(null)}
+              disabled={deletingProduct}
+              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => { void onConfirmDeleteProduct(); }}
+              disabled={deletingProduct}
+              className="inline-flex items-center gap-2 rounded-lg bg-rose-500/90 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {deletingProduct ? (
+                <>
+                  <ButtonSpinner />
+                  Excluindo...
+                </>
+              ) : (
+                'Excluir produto'
+              )}
             </button>
           </div>
         </div>
