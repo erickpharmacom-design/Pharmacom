@@ -876,35 +876,12 @@ export const searchProducts = async ({
 
   const data = (await response.json().catch(() => null)) as unknown;
 
-  const rawResults = (data as Record<string, unknown>)?.results;
-  const scoreById = new Map<string, number>();
-  if (Array.isArray(rawResults)) {
-    rawResults.forEach((item: unknown) => {
-      if (item && typeof item === 'object') {
-        const record = item as Record<string, unknown>;
-        const id = String(record.id ?? '');
-        const score = Number(record.similarity_score ?? 0);
-        if (id) scoreById.set(id, score);
-      }
-    });
-  }
-
-  const items = extractProducts(data);
-
   if (!response.ok) {
     throw new Error(getErrorMessage(data) || 'Falha ao buscar produtos.');
   }
 
-  const filtered = (items ?? []).filter((product) => product.status !== 'inativo');
-
-  if (scoreById.size > 0) {
-    filtered.sort((a, b) => {
-      const diff = (scoreById.get(b.id) ?? 0) - (scoreById.get(a.id) ?? 0);
-      return diff !== 0 ? diff : a.name.localeCompare(b.name, 'pt-BR');
-    });
-  }
-
-  return filtered;
+  const items = extractProducts(data);
+  return (items ?? []).filter((product) => product.status !== 'inativo');
 };
 
 export const getProductGroupsCatalog = async ({

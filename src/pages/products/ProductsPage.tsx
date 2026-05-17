@@ -1,7 +1,8 @@
 ﻿
 import { ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Menu, PackagePlus, Pencil, Plus, RefreshCw, Tags, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { ChevronDown, ImagePlus, Pencil, Plus, RefreshCw, X } from 'lucide-react';
+import { uploadProductImage } from '@/services/storage.service';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -147,7 +148,6 @@ const initial = (): FormState => ({
 });
 
 const ProductsPage = () => {
-  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [refreshingProducts, setRefreshingProducts] = useState(false);
   const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
@@ -183,7 +183,9 @@ const ProductsPage = () => {
   const [brandDeleting, setBrandDeleting] = useState(false);
   const [brandToDelete, setBrandToDelete] = useState<ProductBrandOption | null>(null);
   const [brandSearch, setBrandSearch] = useState('');
-  const [openQuickActionsModal, setOpenQuickActionsModal] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const loadingProductsRef = useRef(false);
   const hasMoreProductsRef = useRef(true);
   const nextProductsPageRef = useRef(0);
@@ -539,11 +541,25 @@ const ProductsPage = () => {
     setCustomProductType(false);
     setCustomUnitType(false);
     setCustomBrand(false);
+    setImageUploadError(null);
   };
 
   const openCreateModal = () => {
     closeModal();
     setOpen(true);
+  };
+
+  const handleImageUpload = async (file: File) => {
+    setUploadingImage(true);
+    setImageUploadError(null);
+    try {
+      const url = await uploadProductImage(file);
+      setField('imageUrl', url);
+    } catch (err) {
+      setImageUploadError(err instanceof Error ? err.message : 'Falha ao enviar imagem.');
+    } finally {
+      setUploadingImage(false);
+    }
   };
 
   const openEditModal = (product: Product) => {
@@ -595,6 +611,18 @@ const ProductsPage = () => {
     const brandId = selectedBrandOption && selectedBrandOption.id > 0 ? selectedBrandOption.id : null;
 
     if (!code || !name) return setError('Preencha código e nome.');
+    if (!form.brand.trim()) {
+      toast.error('Marca obrigatória', { description: 'Selecione ou informe a marca do produto.' });
+      return;
+    }
+    if (!form.notes.trim()) {
+      toast.error('Notas do catálogo obrigatórias', { description: 'Preencha as notas do catálogo antes de salvar.' });
+      return;
+    }
+    if (!form.imageUrl.trim()) {
+      toast.error('Imagem obrigatória', { description: 'Adicione uma imagem antes de salvar o produto.' });
+      return;
+    }
     if (!Number.isInteger(supplierId)) return setError('Fornecedor inválido.');
     if (!Number.isInteger(groupId)) return setError('Grupo inválido.');
     if (!editingProductId) {
@@ -791,17 +819,14 @@ const ProductsPage = () => {
   };
 
   const actionBtn = (
-    <div className="flex items-center">
-      <button
-        type="button"
-        onClick={() => setOpenQuickActionsModal(true)}
-        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e5f7] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary/10 hover:text-[#8fc8f8]"
-        aria-label="Abrir ações rápidas"
-        title="Ações rápidas"
-      >
-        <Menu className="h-5 w-5" />
-      </button>
-    </div>
+    <button
+      type="button"
+      onClick={openCreateModal}
+      className="inline-flex items-center gap-2 rounded-xl border border-primary/45 bg-primary/15 px-4 py-2 text-sm font-semibold text-[#8fc8f8] transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary/25"
+    >
+      <Plus className="h-4 w-4" />
+      Adicionar produto
+    </button>
   );
 
   if (loading) return <div className="space-y-6"><PageHeader title="Produtos" description="Controle completo do seu estoque" /><SectionCard><ListPageSkeleton loadingLabel="Carregando produtos..." /></SectionCard></div>;
@@ -1062,7 +1087,7 @@ const ProductsPage = () => {
                   )}
                 </label>
                 <label className="space-y-2">
-                  <span className={labelCls}>Marca</span>
+                  <span className={labelCls}>Marca *</span>
                   {customBrand ? (
                     <div className="relative">
                       <input
@@ -1126,19 +1151,63 @@ const ProductsPage = () => {
             </div>
 
             <div className="space-y-4">
-              <p className="text-sm font-semibold uppercase tracking-[0.08em] text-[#e3ebf7]">Extras</p>
+              <p className="text-sm font-semibold uppercase tracking-[0.08em] text-[#e3ebf7]">Catálogo</p>
               <div className="grid gap-4">
-                <label className="space-y-2">
-                  <span className={labelCls}>Link da imagem do produto</span>
+                <div className="space-y-2">
+                  <span className={labelCls}>Imagem do produto *</span>
                   <input
-                    className={inputCls}
-                    value={form.imageUrl}
-                    onChange={(e) => setField('imageUrl', e.target.value)}
-                    placeholder="URL da imagem"
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleImageUpload(file);
+                      e.target.value = '';
+                    }}
                   />
-                </label>
+                  <div className="flex items-center gap-3">
+                    {form.imageUrl ? (
+                      <img
+                        src={form.imageUrl}
+                        alt="Prévia"
+                        className="h-16 w-16 rounded-lg border border-white/15 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-white/15 bg-white/[0.03] text-[#6f8299]">
+                        <ImagePlus className="h-6 w-6" />
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-2">
+                      <button
+                        type="button"
+                        onClick={() => imageInputRef.current?.click()}
+                        disabled={uploadingImage}
+                        className="inline-flex items-center gap-2 rounded-lg border border-primary/45 bg-primary/15 px-4 py-2 text-sm font-semibold text-[#8fc8f8] transition hover:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {uploadingImage ? (
+                          <><ButtonSpinner className="text-[#8fc8f8]" />Enviando...</>
+                        ) : (
+                          <><ImagePlus className="h-4 w-4" />{form.imageUrl ? 'Trocar imagem' : 'Adicionar imagem'}</>
+                        )}
+                      </button>
+                      {form.imageUrl && !uploadingImage && (
+                        <button
+                          type="button"
+                          onClick={() => setField('imageUrl', '')}
+                          className="text-left text-xs text-[#9fb2ca] transition hover:text-rose-300"
+                        >
+                          Remover imagem
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {imageUploadError && (
+                    <p className="text-xs text-rose-300">{imageUploadError}</p>
+                  )}
+                </div>
                 <label className="space-y-2">
-                  <span className={labelCls}>Notas internas (não visível ao cliente)</span>
+                  <span className={labelCls}>Notas do catálogo *</span>
                   <textarea
                     className={`${inputCls} min-h-[100px] resize-y`}
                     value={form.notes}
@@ -1171,47 +1240,6 @@ const ProductsPage = () => {
           <div className="space-y-2"><span className={labelCls}>Descrição</span><textarea className={`${inputCls} min-h-[96px] resize-y`} value={groupDescription} onChange={(e) => setGroupDescription(e.target.value)} placeholder="Descrição opcional do grupo" /></div>
           <div className="flex justify-end gap-3"><button type="button" onClick={() => { if (!groupSaving) { setOpenGroupModal(false); setGroupName(''); setGroupDescription(''); setGroupError(null); } }} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={groupSaving} className="inline-flex min-w-[140px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{groupSaving ? (<><ButtonSpinner className="text-background" />Criando...</>) : 'Criar grupo'}</button></div>
         </form>
-      </ModalShell>
-
-      <ModalShell
-        open={openQuickActionsModal}
-        onClose={() => setOpenQuickActionsModal(false)}
-        title="Escolha uma ação"
-        panelClassName="w-[min(560px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
-      >
-        <div className="space-y-3">
-          <button
-            type="button"
-            onClick={() => {
-              setOpenQuickActionsModal(false);
-              openCreateModal();
-            }}
-            className="inline-flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/[0.03] px-4 py-3 text-left text-sm font-semibold text-[#dce8f8] transition hover:border-primary/45 hover:bg-primary/10"
-          >
-            <PackagePlus className="h-4 w-4" />
-            Novo produto
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setOpenQuickActionsModal(false);
-              navigate('/brands');
-            }}
-            className="inline-flex w-full items-center gap-3 rounded-xl border border-white/15 bg-white/[0.03] px-4 py-3 text-left text-sm font-semibold text-[#dce8f8] transition hover:border-primary/45 hover:bg-primary/10"
-          >
-            <Tags className="h-4 w-4" />
-            Abrir módulo de marcas
-          </button>
-          <div className="flex justify-end pt-2">
-            <button
-              type="button"
-              onClick={() => setOpenQuickActionsModal(false)}
-              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white"
-            >
-              Fechar
-            </button>
-          </div>
-        </div>
       </ModalShell>
 
       <ModalShell

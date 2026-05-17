@@ -10,3 +10,8 @@ dist
 stitch-assets/
 .agents/
 .codex/
+
+# Claude / local tooling
+.claude/
+.mcp.json
+skills-lock.json
