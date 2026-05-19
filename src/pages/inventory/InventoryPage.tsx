@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Pencil } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
@@ -14,7 +14,8 @@ import { formatShortDate } from '@/utils/format';
 import { getCurrentUserId, getCurrentUserName } from '@/lib/api';
 import {
   createStockMovement,
-  getStockMovements
+  getStockMovements,
+  STOCK_MOVEMENTS_PAGE_SIZE
 } from '@/services/inventory.service';
 import { getProductsCatalog, searchProducts, updateMinimumStock } from '@/services/products.service';
 
@@ -130,9 +131,14 @@ const InventoryPage = () => {
   const [savingMinimumStock, setSavingMinimumStock] = useState(false);
   const [minimumStockMessage, setMinimumStockMessage] = useState<string | null>(null);
   const [balanceSearch, setBalanceSearch] = useState('');
+  const deferredBalanceSearch = useDeferredValue(balanceSearch);
   const [searchedProducts, setSearchedProducts] = useState<Product[] | null>(null);
   const [searchingProducts, setSearchingProducts] = useState(false);
   const [balanceSearchError, setBalanceSearchError] = useState<string | null>(null);
+  const [loadingMoreMovements, setLoadingMoreMovements] = useState(false);
+  const [hasMoreMovements, setHasMoreMovements] = useState(true);
+  const movementsNextOffsetRef = useRef(STOCK_MOVEMENTS_PAGE_SIZE);
+  const loadingMoreMovementsRef = useRef(false);
   const loadingRef = useRef(false);
   const lastInventoryLoadAtRef = useRef(0);
   const minimumStockOverridesRef = useRef<Map<string, number>>(new Map());
@@ -169,17 +175,18 @@ const InventoryPage = () => {
         })
       );
       const movementResponsibleOverrides = movementResponsibleOverridesRef.current;
-      setMovements(
-        movementsResponse.map((movement) => {
-          if (movement.userName) return movement;
-          if (movement.userId) {
-            const userName = userNameByIdRef.current.get(movement.userId);
-            return userName ? { ...movement, userName } : movement;
-          }
-          const responsible = movementResponsibleOverrides.get(getMovementResponsibleKey(movement));
-          return responsible ? { ...movement, ...responsible } : movement;
-        })
-      );
+      const normalizedMovements = movementsResponse.map((movement) => {
+        if (movement.userName) return movement;
+        if (movement.userId) {
+          const userName = userNameByIdRef.current.get(movement.userId);
+          return userName ? { ...movement, userName } : movement;
+        }
+        const responsible = movementResponsibleOverrides.get(getMovementResponsibleKey(movement));
+        return responsible ? { ...movement, ...responsible } : movement;
+      });
+      setMovements(normalizedMovements);
+      movementsNextOffsetRef.current = STOCK_MOVEMENTS_PAGE_SIZE;
+      setHasMoreMovements(movementsResponse.length >= STOCK_MOVEMENTS_PAGE_SIZE);
     } catch (error) {
       setInventoryError(
         error instanceof Error
@@ -192,6 +199,42 @@ const InventoryPage = () => {
       setPageLoading(false);
     }
   }, []);
+
+  const loadMoreMovements = useCallback(async () => {
+    if (loadingMoreMovementsRef.current || !hasMoreMovements) return;
+    loadingMoreMovementsRef.current = true;
+    setLoadingMoreMovements(true);
+    try {
+      const offset = movementsNextOffsetRef.current;
+      const page = await getStockMovements({ offset, limit: STOCK_MOVEMENTS_PAGE_SIZE });
+      if (page.length === 0) {
+        setHasMoreMovements(false);
+        return;
+      }
+      const movementResponsibleOverrides = movementResponsibleOverridesRef.current;
+      const normalized = page.map((movement) => {
+        if (movement.userName) return movement;
+        if (movement.userId) {
+          const userName = userNameByIdRef.current.get(movement.userId);
+          return userName ? { ...movement, userName } : movement;
+        }
+        const responsible = movementResponsibleOverrides.get(getMovementResponsibleKey(movement));
+        return responsible ? { ...movement, ...responsible } : movement;
+      });
+      setMovements((current) => {
+        const existingIds = new Set(current.map((m) => String(m.id)));
+        const fresh = normalized.filter((m) => !existingIds.has(String(m.id)));
+        return [...current, ...fresh];
+      });
+      movementsNextOffsetRef.current = offset + STOCK_MOVEMENTS_PAGE_SIZE;
+      setHasMoreMovements(page.length >= STOCK_MOVEMENTS_PAGE_SIZE);
+    } catch {
+      // silently ignore load-more errors
+    } finally {
+      loadingMoreMovementsRef.current = false;
+      setLoadingMoreMovements(false);
+    }
+  }, [hasMoreMovements]);
 
   useEffect(() => {
     void loadInventoryData({ force: true });
@@ -283,7 +326,7 @@ const InventoryPage = () => {
     [catalogProducts]
   );
   const filteredBalances = useMemo(() => {
-    const query = balanceSearch.trim();
+    const query = deferredBalanceSearch.trim();
     if (!query) return balances;
 
     if (searchedProducts) {
@@ -304,10 +347,7 @@ const InventoryPage = () => {
       .map((balance) => {
         const product = productMap[balance.productId];
         const localScore = getProductSearchScore(product, query, String(balance.productId));
-        return {
-          balance,
-          score: localScore
-        };
+        return { balance, score: localScore };
       })
       .filter((item) => item.score > 0)
       .sort((left, right) => {
@@ -316,17 +356,16 @@ const InventoryPage = () => {
         return right.score - left.score || leftName.localeCompare(rightName, 'pt-BR');
       })
       .map((item) => item.balance);
-  }, [balanceSearch, balances, productMap, searchedProducts]);
-  const recentMovements = useMemo(
+  }, [deferredBalanceSearch, balances, productMap, searchedProducts]);
+
+  const sortedMovements = useMemo(
     () =>
-      [...movements]
-        .sort(
-          (a, b) =>
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        )
-        .slice(0, 10),
+      [...movements].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      ),
     [movements]
   );
+
   const resolveResponsibleName = useCallback((movement: StockMovement) => {
     const currentUserName = getCurrentUserName();
     if (movement.userName) return movement.userName;
@@ -643,6 +682,7 @@ const InventoryPage = () => {
         {filteredBalances.length === 0 ? (
           <p className="mt-3 text-sm text-text-secondary">
             Nenhum produto encontrado para esta busca.
+
           </p>
         ) : null}
       </SectionCard>
@@ -652,9 +692,10 @@ const InventoryPage = () => {
         subtitle="Últimas entradas, saídas e ajustes"
       >
         <DataTable
-          data={recentMovements}
+          data={sortedMovements}
           stickyHeader
           maxBodyHeight="min(42vh, 22rem)"
+          onReachEnd={() => void loadMoreMovements()}
           columns={[
             {
               key: 'createdAt',
@@ -723,10 +764,15 @@ const InventoryPage = () => {
             }
           ]}
         />
-        {recentMovements.length === 0 ? (
+        {sortedMovements.length === 0 ? (
           <p className="mt-3 text-sm text-text-secondary">
             Nenhuma movimentação recente encontrada.
           </p>
+        ) : null}
+        {loadingMoreMovements ? (
+          <div className="mt-3 text-xs text-text-secondary">Carregando mais movimentações...</div>
+        ) : !hasMoreMovements && sortedMovements.length > 0 ? (
+          <div className="mt-3 text-xs text-text-secondary">Todas as movimentações carregadas.</div>
         ) : null}
       </SectionCard>
 

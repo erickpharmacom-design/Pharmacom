@@ -240,24 +240,34 @@ export const getStockBalances = async (): Promise<StockBalance[]> => {
   }));
 };
 
+export const STOCK_MOVEMENTS_PAGE_SIZE = 50;
+
 export const getStockMovements = async ({
-  force = false
+  force = false,
+  limit = STOCK_MOVEMENTS_PAGE_SIZE,
+  offset = 0
 }: {
   force?: boolean;
+  limit?: number;
+  offset?: number;
 } = {}): Promise<StockMovement[]> => {
-  if (!force) {
-    const cached = stockMovementsCache;
-    if (cached && cached.expiresAt > Date.now()) {
-      return cloneStockMovements(cached.value);
+  const isPaginated = offset > 0;
+
+  if (!isPaginated) {
+    if (!force) {
+      const cached = stockMovementsCache;
+      if (cached && cached.expiresAt > Date.now()) {
+        return cloneStockMovements(cached.value);
+      }
+    }
+
+    if (stockMovementsInFlight) {
+      const ongoing = await stockMovementsInFlight;
+      return cloneStockMovements(ongoing);
     }
   }
 
-  if (stockMovementsInFlight) {
-    const ongoing = await stockMovementsInFlight;
-    return cloneStockMovements(ongoing);
-  }
-
-  const movementsPromise = (async () => {
+  const fetchPage = async () => {
     const response = await requestWithInventoryMiddleware({
       endpoint: GET_STOCK_MOVEMENTS_ENDPOINT,
       body: JSON.stringify({
@@ -269,8 +279,8 @@ export const getStockMovements = async ({
         notes: null,
         moved_at_from: null,
         moved_at_to: null,
-        limit: 50,
-        offset: 0
+        limit,
+        offset
       })
     });
 
@@ -281,11 +291,19 @@ export const getStockMovements = async ({
       throw new Error(getErrorMessage(data) || 'Falha ao listar movimentações de estoque.');
     }
 
+    return movements;
+  };
+
+  if (isPaginated) {
+    return fetchPage();
+  }
+
+  const movementsPromise = (async () => {
+    const movements = await fetchPage();
     stockMovementsCache = {
       value: cloneStockMovements(movements),
       expiresAt: Date.now() + STOCK_MOVEMENTS_CACHE_TTL_MS
     };
-
     return movements;
   })();
 
