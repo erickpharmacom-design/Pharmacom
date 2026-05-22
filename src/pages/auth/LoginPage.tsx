@@ -53,7 +53,7 @@ const LoginPage = () => {
           window.sessionStorage.setItem('pharmacom_user_id', result.user_id || '');
           window.sessionStorage.setItem('pharmacom_user_email', email.trim());
           window.sessionStorage.setItem('pharmacom_user_name', deriveNameFromEmail(email));
-          navigate('/inventory', { replace: true });
+          navigate('/products', { replace: true });
         }
       })
       .catch((err: Error) => {

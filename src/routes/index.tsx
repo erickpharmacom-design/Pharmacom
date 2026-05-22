@@ -21,7 +21,7 @@ const Router = () => {
       path: '/',
       element: <AppLayout />,
       children: [
-        { path: '/', element: <Navigate to="/inventory" replace /> },
+        { path: '/', element: <Navigate to="/products" replace /> },
         { path: '/dashboard', element: <DashboardPage /> },
         { path: '/products', element: <ProductsPage /> },
         { path: '/brands', element: <BrandsPage /> },
