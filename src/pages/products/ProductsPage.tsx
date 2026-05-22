@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { ChevronDown, ImagePlus, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { uploadProductImage } from '@/services/storage.service';
 import { createStockMovement } from '@/services/inventory.service';
-import { getCurrentUserId, getCurrentUserName } from '@/lib/api';
+import { getCurrentUserId, getCurrentUserName, getAccessToken } from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -338,8 +338,12 @@ const ProductsPage = () => {
   }, [loadGroups, loadBrands, loadProducts, loadSuppliers]);
 
   useEffect(() => {
-    const intervalId = window.setInterval(refreshProducts, 60000);
+    const intervalId = window.setInterval(() => {
+      if (!getAccessToken()) return;
+      refreshProducts();
+    }, 60000);
     const onFocus = () => {
+      if (!getAccessToken()) return;
       refreshProducts();
     };
 

@@ -7,6 +7,7 @@ import {
   getAccessToken,
   getCurrentUserId,
   getErrorMessage,
+  notifyUnauthorized,
   parseNumberSafe
 } from '@/lib/api';
 
@@ -62,17 +63,29 @@ const requestWithInventoryMiddleware = async ({
   }
 
   const accessToken = getAccessToken();
+  if (!accessToken) {
+    notifyUnauthorized();
+    throw new Error('Sessão encerrada. Faça login novamente.');
+  }
 
-  return fetch(endpoint, {
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       client_id: backendClientId,
       ...(backendClientSecret ? { client_secret: backendClientSecret } : {}),
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+      Authorization: `Bearer ${accessToken}`
     },
     body
   });
+
+  if (response.status === 401) {
+    notifyUnauthorized();
+    clearStockMovementsCache();
+    throw new Error('Sessão encerrada. Faça login novamente.');
+  }
+
+  return response;
 };
 
 const getMovementTypeFromId = (movementTypeId: number): StockMovement['type'] => {

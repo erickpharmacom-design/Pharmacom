@@ -6,6 +6,7 @@ import {
   websiteBackendHost,
   getAccessToken,
   getErrorMessage,
+  notifyUnauthorized,
   parseNumberSafe
 } from '@/lib/api';
 
@@ -207,16 +208,28 @@ const requestWithProductsMiddleware = async ({
   }
 
   const accessToken = getAccessToken();
+  if (!accessToken) {
+    notifyUnauthorized();
+    throw new Error('Sessão encerrada. Faça login novamente.');
+  }
 
-  return fetch(endpoint, {
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       client_id: backendClientId,
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+      Authorization: `Bearer ${accessToken}`
     },
     body
   });
+
+  if (response.status === 401) {
+    notifyUnauthorized();
+    clearProductsCatalogCache();
+    throw new Error('Sessão encerrada. Faça login novamente.');
+  }
+
+  return response;
 };
 
 const extractProductGroups = (data: unknown): ProductGroupOption[] | null => {

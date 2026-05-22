@@ -17,6 +17,23 @@ export const getAccessToken = () => {
   return window.sessionStorage.getItem(ACCESS_KEY) || '';
 };
 
+export const clearSession = () => {
+  if (typeof window === 'undefined') return;
+  window.sessionStorage.removeItem(ACCESS_KEY);
+  window.sessionStorage.removeItem('pharmacom_refresh_token');
+  window.sessionStorage.removeItem('pharmacom_session_id');
+  window.sessionStorage.removeItem(USER_ID_KEY);
+  window.sessionStorage.removeItem('pharmacom_user_email');
+  window.sessionStorage.removeItem(USER_NAME_KEY);
+};
+
+export const notifyUnauthorized = () => {
+  clearSession();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('pharmacom:unauthorized'));
+  }
+};
+
 export const getCurrentUserId = () => {
   if (typeof window === 'undefined') return '';
   return window.sessionStorage.getItem(USER_ID_KEY) || '';

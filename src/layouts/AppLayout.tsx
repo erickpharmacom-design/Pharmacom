@@ -23,6 +23,15 @@ const AppLayout = () => {
     }
   }, [isAuthenticated, navigate]);
 
+  useEffect(() => {
+    const handler = () => {
+      clear();
+      navigate('/login', { replace: true });
+    };
+    window.addEventListener('pharmacom:unauthorized', handler);
+    return () => window.removeEventListener('pharmacom:unauthorized', handler);
+  }, [clear, navigate]);
+
   if (!isAuthenticated) {
     return null;
   }

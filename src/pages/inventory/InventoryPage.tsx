@@ -11,7 +11,7 @@ import SearchInput from '@/components/ui/SearchInput';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { Product, StockBalance, StockMovement } from '@/types/domain';
 import { formatShortDate } from '@/utils/format';
-import { getCurrentUserId, getCurrentUserName } from '@/lib/api';
+import { getCurrentUserId, getCurrentUserName, getAccessToken } from '@/lib/api';
 import {
   createStockMovement,
   getStockMovements,
@@ -242,10 +242,12 @@ const InventoryPage = () => {
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
+      if (!getAccessToken()) return;
       void loadInventoryData();
     }, INVENTORY_REFRESH_INTERVAL_MS);
 
     const onFocus = () => {
+      if (!getAccessToken()) return;
       void loadInventoryData({ force: true });
     };
 
