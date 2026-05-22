@@ -3,6 +3,8 @@ import { ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMe
 import { toast } from 'sonner';
 import { ChevronDown, ImagePlus, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { uploadProductImage } from '@/services/storage.service';
+import { createStockMovement } from '@/services/inventory.service';
+import { getCurrentUserId, getCurrentUserName } from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -188,6 +190,14 @@ const ProductsPage = () => {
   const [deletingProduct, setDeletingProduct] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const [filterBrand, setFilterBrand] = useState('');
+  const [filterStock, setFilterStock] = useState<'all' | 'has' | 'none'>('all');
+  const [editingProductStock, setEditingProductStock] = useState(0);
+  const [stockAdjProduct, setStockAdjProduct] = useState<Product | null>(null);
+  const [stockAdjQuantity, setStockAdjQuantity] = useState('');
+  const [stockAdjType, setStockAdjType] = useState<'entrada' | 'saida' | 'ajuste'>('ajuste');
+  const [stockAdjSaving, setStockAdjSaving] = useState(false);
+  const [stockAdjError, setStockAdjError] = useState<string | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const loadingProductsRef = useRef(false);
   const hasMoreProductsRef = useRef(true);
@@ -444,23 +454,41 @@ const ProductsPage = () => {
   }, [open, form.supplierId, activeSupplierOptions]);
 
   const filtered = useMemo(() => {
-    if (searchResults) return searchResults;
+    let base: Product[];
 
-    const term = search.trim();
-    if (!term) return list;
+    if (searchResults) {
+      base = searchResults;
+    } else {
+      const term = search.trim();
+      if (!term) {
+        base = list;
+      } else {
+        base = list
+          .map((product) => {
+            const brandName = product.brand || (product.brandId ? brandNameById[product.brandId] : '');
+            return { product, score: getProductSearchScore(product, term, brandName) };
+          })
+          .filter((item) => item.score > 0)
+          .sort((left, right) => right.score - left.score || left.product.name.localeCompare(right.product.name, 'pt-BR'))
+          .map((item) => item.product);
+      }
+    }
 
-    return list
-      .map((product) => {
-        const brandName = product.brand || (product.brandId ? brandNameById[product.brandId] : '');
-        return {
-          product,
-          score: getProductSearchScore(product, term, brandName)
-        };
-      })
-      .filter((item) => item.score > 0)
-      .sort((left, right) => right.score - left.score || left.product.name.localeCompare(right.product.name, 'pt-BR'))
-      .map((item) => item.product);
-  }, [brandNameById, list, search, searchResults]);
+    if (filterBrand) {
+      base = base.filter((p) => {
+        const brand = p.brand?.trim() || (p.brandId ? brandNameById[p.brandId] : '') || '';
+        return normalize(brand) === normalize(filterBrand);
+      });
+    }
+
+    if (filterStock === 'has') {
+      base = base.filter((p) => (p.stock ?? 0) > 0);
+    } else if (filterStock === 'none') {
+      base = base.filter((p) => (p.stock ?? 0) <= 0);
+    }
+
+    return base;
+  }, [brandNameById, filterBrand, filterStock, list, search, searchResults]);
   const computedMarginPercent = useMemo(
     () => calculateMarginPercent(form.costPrice, form.salePrice),
     [form.costPrice, form.salePrice]
@@ -545,6 +573,7 @@ const ProductsPage = () => {
     setCustomUnitType(false);
     setCustomBrand(false);
     setImageUploadError(null);
+    setEditingProductStock(0);
   };
 
   const openCreateModal = () => {
@@ -571,6 +600,7 @@ const ProductsPage = () => {
     const resolvedBrand = (product.brand || (product.brandId ? brandNameById[product.brandId] : '') || '').trim();
 
     setEditingProductId(product.id);
+    setEditingProductStock(product.stock ?? 0);
     setOpen(true);
     setError(null);
     setSaving(false);
@@ -592,7 +622,7 @@ const ProductsPage = () => {
       isService: product.isService ?? false,
       costPrice: formatMoney(String(Math.round(getProductCost(product) * 100))),
       salePrice: formatMoney(String(Math.round((product.price || 0) * 100))),
-      minimumStock: String(Number.isFinite(product.minimumStock) ? product.minimumStock : product.stock ?? 0),
+      minimumStock: String(Number.isFinite(product.minimumStock) ? product.minimumStock : 0),
       notes: product.notes || '',
       isActive: product.status !== 'inativo',
       supplierId: product.supplierId || '',
@@ -841,6 +871,84 @@ const ProductsPage = () => {
     }
   };
 
+  const openStockAdj = (product: Product) => {
+    setStockAdjProduct(product);
+    setStockAdjQuantity(String(product.stock ?? 0));
+    setStockAdjType('ajuste');
+    setStockAdjError(null);
+  };
+
+  const closeStockAdj = () => {
+    if (stockAdjSaving) return;
+    setStockAdjProduct(null);
+    setStockAdjQuantity('');
+    setStockAdjType('ajuste');
+    setStockAdjError(null);
+  };
+
+  const applyStockAdj = async () => {
+    if (!stockAdjProduct || stockAdjSaving) return;
+    const newQty = Number(stockAdjQuantity);
+    if (!Number.isFinite(newQty) || newQty < 0) {
+      setStockAdjError('Informe uma quantidade válida.');
+      return;
+    }
+    const currentQty = stockAdjProduct.stock ?? 0;
+    const delta = Math.round(newQty) - Math.round(currentQty);
+    if (delta === 0) { closeStockAdj(); return; }
+
+    const productId = Number(stockAdjProduct.id);
+    if (!Number.isInteger(productId) || productId <= 0) {
+      setStockAdjError('ID de produto inválido.');
+      return;
+    }
+
+    const movementTypeId =
+      stockAdjType === 'entrada' ? 1
+      : stockAdjType === 'saida' ? 2
+      : delta >= 0 ? 4 : 5;
+    const movementLabels: Record<string, string> = {
+      entrada: 'Entrada de estoque',
+      saida: 'Saída de estoque',
+      ajuste: 'Ajuste de estoque'
+    };
+    const unitCost = getProductCost(stockAdjProduct);
+    const movedAt = new Date().toISOString();
+    const currentUserId = getCurrentUserId();
+    const currentUserName = getCurrentUserName();
+
+    setStockAdjSaving(true);
+    setStockAdjError(null);
+    try {
+      await createStockMovement({
+        productId,
+        movementTypeId,
+        quantity: delta,
+        unitCost,
+        notes: movementLabels[stockAdjType],
+        movedAt,
+        userId: currentUserId
+      });
+      void currentUserName;
+      const nextQty = Math.max(0, Math.round(currentQty) + delta);
+      setList((current) =>
+        current.map((item) =>
+          item.id === stockAdjProduct.id ? { ...item, stock: nextQty } : item
+        )
+      );
+      if (stockAdjProduct.id === editingProductId) {
+        setEditingProductStock(nextQty);
+      }
+      closeStockAdj();
+      resetProductsPagination();
+      void loadProducts({ reset: true });
+    } catch (err) {
+      setStockAdjError(err instanceof Error ? err.message : 'Não foi possível ajustar o estoque.');
+    } finally {
+      setStockAdjSaving(false);
+    }
+  };
+
   const actionBtn = (
     <button
       type="button"
@@ -869,80 +977,103 @@ const ProductsPage = () => {
         </div>
       ) : null}
       <SectionCard padded={false}>
-        <div className="border-b border-white/5 p-4"><FilterBar searchPlaceholder="Buscar por nome, código ou marca" searchValue={search} onSearchChange={setSearch} actions={actionBtn} /></div>
-        <div className="products-table p-4"><DataTable data={filtered} stickyHeader maxBodyHeight="min(70dvh, 44rem)" minTableWidth="1180px" scrollRegionLabel="Tabela de produtos" onReachEnd={() => { if (!search.trim() && hasMoreProducts && !loadingMoreProducts) void loadProducts(); }} columns={[
-          {
-            key: 'name',
-            header: 'Produto',
-            width: '15rem',
-            render: (row) => <span className="text-[1.05rem] font-semibold text-[#f2f7ff]">{row.name}</span>
-          },
-          {
-            key: 'description',
-            header: 'Descrição',
-            width: '34rem',
-            render: (row) => {
-              const fullDescription = row.description?.trim() || '';
-              const preview = getDescriptionPreview(fullDescription);
-              return (
-                <p
-                  title={fullDescription || undefined}
-                  className="text-[0.98rem] leading-7 text-[#cad7e8]"
+        <div className="border-b border-white/5 p-4">
+          <FilterBar searchPlaceholder="Buscar por nome, código ou marca" searchValue={search} onSearchChange={setSearch} actions={actionBtn}>
+            <div className="relative">
+              <select
+                className="h-10 min-w-[140px] rounded-lg border border-white/12 bg-surface/70 pl-3 pr-8 text-sm text-[#eef3f9] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25 appearance-none"
+                value={filterBrand}
+                onChange={(e) => setFilterBrand(e.target.value)}
+                aria-label="Filtrar por marca"
+              >
+                <option value="">Todas as marcas</option>
+                {brandOptions.map((b) => <option key={b} value={b}>{b}</option>)}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
+            </div>
+            <div className="flex gap-1">
+              {(['all', 'has', 'none'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setFilterStock(v)}
+                  className={`h-10 rounded-lg border px-3 text-xs font-semibold transition ${
+                    filterStock === v
+                      ? 'border-primary/60 bg-primary/20 text-[#8fc8f8]'
+                      : 'border-white/12 bg-white/[0.03] text-[#9fb2ca] hover:border-white/25 hover:text-[#dbe7f7]'
+                  }`}
                 >
-                  {preview}
-                </p>
-              );
-            }
-          },
-          {
-            key: 'code',
-            header: 'Código',
-            width: '11rem',
-            render: (row) => <span className="font-mono text-[1rem] text-[#dfe9f7]">{row.code}</span>
-          },
-          {
-            key: 'groupId',
-            header: 'Grupo',
-            width: '10rem',
-            render: (row) => {
-              const rawGroupId = String(row.groupId ?? '').trim();
-              const normalizedNumericId = Number(rawGroupId);
-              const normalizedGroupId = Number.isFinite(normalizedNumericId)
-                ? String(normalizedNumericId)
-                : rawGroupId;
-              return (
-                <span className="text-[1rem] text-[#e6eefb]">
-                  {row.groupName ||
-                    groupMap[rawGroupId] ||
-                    groupMap[normalizedGroupId] ||
-                    rawGroupId}
-                </span>
-              );
-            }
-          },
+                  {v === 'all' ? 'Todos' : v === 'has' ? 'Tem estoque' : 'Sem estoque'}
+                </button>
+              ))}
+            </div>
+          </FilterBar>
+        </div>
+        <div className="products-table p-4"><DataTable data={filtered} stickyHeader maxBodyHeight="min(70dvh, 44rem)" minTableWidth="900px" scrollRegionLabel="Tabela de produtos" onReachEnd={() => { if (!search.trim() && hasMoreProducts && !loadingMoreProducts) void loadProducts(); }} columns={[
           {
             key: 'brand',
             header: 'Marca',
             width: '11rem',
             render: (row) => {
-              const resolvedBrand =
-                row.brand?.trim() || (row.brandId ? brandNameById[row.brandId] : '') || '-';
+              const resolvedBrand = row.brand?.trim() || (row.brandId ? brandNameById[row.brandId] : '') || '-';
               return <span className="text-[0.98rem] text-[#dbe7f7]">{resolvedBrand}</span>;
             }
           },
           {
-            key: 'salePrice',
-            header: 'Preço de venda',
-            width: '9rem',
-            align: 'right',
-            render: (row) => <span className="font-semibold tabular-nums text-[1rem] text-[#f1f7ff]">{formatCurrency(row.price)}</span>
+            key: 'name',
+            header: 'Nome do Produto',
+            width: '18rem',
+            render: (row) => <span className="text-[1.05rem] font-semibold text-[#f2f7ff]">{row.name}</span>
           },
           {
             key: 'stock',
-            header: 'Quantidade',
-            width: '7rem',
+            header: 'Qtd em Estoque',
+            width: '8rem',
+            align: 'center',
+            render: (row) => {
+              const qty = row.stock ?? 0;
+              return (
+                <div className="flex items-center justify-center gap-1.5">
+                  <span className={`font-semibold tabular-nums text-[1rem] ${qty > 0 ? 'text-[#f1f7ff]' : 'text-[#9fb2ca]'}`}>
+                    {qty}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openStockAdj(row)}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/12 bg-white/[0.03] text-[#7a8fa8] transition hover:border-primary/45 hover:bg-primary/10 hover:text-primary"
+                    aria-label={`Ajustar estoque de ${row.name}`}
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+            }
+          },
+          {
+            key: 'costPrice',
+            header: 'Custo',
+            width: '9rem',
             align: 'right',
-            render: (row) => <span className="font-semibold tabular-nums text-[1rem] text-[#f1f7ff]">{row.stock}</span>
+            render: (row) => <span className="tabular-nums text-[1rem] text-[#dfe9f7]">{formatCurrency(getProductCost(row))}</span>
+          },
+          {
+            key: 'margin',
+            header: 'Margem',
+            width: '8rem',
+            align: 'right',
+            render: (row) => {
+              const cost = getProductCost(row);
+              const sale = row.price;
+              const pct = cost > 0 && sale > 0 ? ((sale - cost) / cost) * 100 : 0;
+              return <span className="tabular-nums text-[1rem] text-[#dfe9f7]">{formatMarginPercent(pct)}%</span>;
+            }
+          },
+          {
+            key: 'salePrice',
+            header: 'Valor Venda',
+            width: '9rem',
+            align: 'right',
+            render: (row) => <span className="font-semibold tabular-nums text-[1rem] text-[#f1f7ff]">{formatCurrency(row.price)}</span>
           },
           {
             key: 'actions',
@@ -1180,6 +1311,32 @@ const ProductsPage = () => {
                 <label className="space-y-2"><span className={labelCls}>Margem (%)</span><input className={`${inputCls} bg-primary/10 border-primary/35 cursor-not-allowed opacity-90`} type="text" value={`${computedMarginDisplay}%`} readOnly aria-readonly /></label>
                 <label className="space-y-2"><span className={labelCls}>Preço de venda *</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.salePrice} onKeyDown={handleMoneyKeyDown('salePrice')} onPaste={handleMoneyPaste('salePrice')} onChange={(e) => setField('salePrice', formatMoney(e.target.value))} /></label>
                 <label className="space-y-2"><span className={labelCls}>Estoque mínimo</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" placeholder="Quantidade" value={form.minimumStock} onChange={(e) => setField('minimumStock', e.target.value)} /></label>
+                <div className="space-y-2">
+                  <span className={labelCls}>Estoque</span>
+                  <div className="relative">
+                    <input
+                      className={`${inputCls} bg-primary/10 border-primary/35 cursor-not-allowed opacity-90 pr-12`}
+                      type="text"
+                      value={editingProductStock}
+                      readOnly
+                      aria-readonly
+                    />
+                    {editingProductId && (() => {
+                      const prod = list.find((p) => p.id === editingProductId);
+                      return prod ? (
+                        <button
+                          type="button"
+                          onClick={() => openStockAdj(prod)}
+                          className={customValueCancelBtnCls}
+                          aria-label="Ajustar estoque"
+                          title="Ajustar estoque"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      ) : null;
+                    })()}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1440,6 +1597,100 @@ const ProductsPage = () => {
             </button>
           </div>
         </div>
+      </ModalShell>
+
+      <ModalShell
+        open={Boolean(stockAdjProduct)}
+        onClose={closeStockAdj}
+        title="Ajustar estoque"
+        panelClassName="w-[min(480px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+      >
+        {stockAdjProduct && (() => {
+          const currentQty = stockAdjProduct.stock ?? 0;
+          const newQty = Number(stockAdjQuantity);
+          const delta = Number.isFinite(newQty) && newQty >= 0 ? Math.round(newQty) - Math.round(currentQty) : null;
+          return (
+            <div className="space-y-5">
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                <p className="text-sm font-semibold text-[#eef3f9]">{stockAdjProduct.name}</p>
+                <p className="mt-1 text-xs text-[#9fb2ca]">Estoque atual: <span className="font-semibold text-[#dbe7f7]">{currentQty}</span></p>
+              </div>
+              {stockAdjError ? (
+                <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">{stockAdjError}</div>
+              ) : null}
+              <label className="block space-y-2">
+                <span className={labelCls}>Nova quantidade</span>
+                <input
+                  className={inputCls}
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={stockAdjQuantity}
+                  onChange={(e) => {
+                    setStockAdjQuantity(e.target.value);
+                    setStockAdjError(null);
+                    const parsed = Number(e.target.value);
+                    if (Number.isFinite(parsed) && parsed >= 0) {
+                      const d = Math.round(parsed) - Math.round(currentQty);
+                      if (d > 0) setStockAdjType('entrada');
+                      else if (d < 0) setStockAdjType('saida');
+                    }
+                  }}
+                  autoFocus
+                />
+              </label>
+              {delta !== null && delta !== 0 && (
+                <div className="space-y-2">
+                  <span className={labelCls}>Tipo de movimentação</span>
+                  <div className="relative">
+                    <select
+                      className={`${selectCls}`}
+                      value={stockAdjType}
+                      onChange={(e) => setStockAdjType(e.target.value as 'entrada' | 'saida' | 'ajuste')}
+                    >
+                      {delta > 0 ? (
+                        <>
+                          <option value="entrada">Entrada de estoque</option>
+                          <option value="ajuste">Ajuste de estoque</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="saida">Saída de estoque</option>
+                          <option value="ajuste">Ajuste de estoque</option>
+                        </>
+                      )}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
+                  </div>
+                  <p className={`text-xs font-medium ${delta > 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                    {delta > 0 ? `+${delta}` : `${delta}`} unidade{Math.abs(delta) !== 1 ? 's' : ''}
+                  </p>
+                </div>
+              )}
+              {delta === 0 && (
+                <p className="text-xs text-[#9fb2ca]">Quantidade igual ao estoque atual — nenhuma movimentação será criada.</p>
+              )}
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={closeStockAdj}
+                  disabled={stockAdjSaving}
+                  className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void applyStockAdj(); }}
+                  disabled={stockAdjSaving || delta === null}
+                  className="inline-flex min-w-[120px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {stockAdjSaving ? (<><ButtonSpinner className="text-background" />Salvando...</>) : 'Salvar'}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </ModalShell>
 
       <ModalShell
