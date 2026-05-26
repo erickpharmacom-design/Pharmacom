@@ -1,0 +1,90 @@
+import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage } from '@/lib/api';
+
+export interface MetaProduct {
+  product_id: number;
+  title: string;
+  description: string;
+  price: string;
+  image_link: string;
+  brand: string;
+  stock: number;
+}
+
+export interface CatalogClient {
+  client_id: number;
+  full_name: string;
+  phone: string;
+  city?: string;
+  state?: string;
+  full_address?: string;
+}
+
+const CATALOG_ID = '955507900848313';
+
+const buildUrl = (path: string) => `${websiteBackendHost}${path}`;
+
+const request = async (endpoint: string, body: Record<string, unknown> = {}): Promise<Response> => {
+  const accessToken = getAccessToken();
+  if (!websiteBackendHost || !backendClientId) {
+    throw new Error('Configuração do serviço indisponível.');
+  }
+  if (!accessToken) {
+    throw new Error('Sessão expirada. Faça login novamente.');
+  }
+  return fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      client_id: backendClientId,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(body)
+  });
+};
+
+export const getMetaProducts = async (search?: string): Promise<MetaProduct[]> => {
+  const body: Record<string, unknown> = {};
+  if (search?.trim()) body.search = search.trim();
+
+  const response = await request(buildUrl('/catalog/get-meta-products'), body);
+  const data = (await response.json().catch(() => null)) as unknown;
+  const list = Array.isArray(data) ? data : null;
+
+  if (!response.ok || !list) {
+    throw new Error(getErrorMessage(data) || 'Falha ao buscar produtos do catálogo.');
+  }
+
+  return list as MetaProduct[];
+};
+
+export const getAllClients = async (search?: string): Promise<CatalogClient[]> => {
+  const body: Record<string, unknown> = {};
+  if (search?.trim()) body.search = search.trim();
+
+  const response = await request(buildUrl('/clients/get-all-clients'), body);
+  const data = (await response.json().catch(() => null)) as unknown;
+  const list = Array.isArray(data)
+    ? data
+    : data && typeof data === 'object' && Array.isArray((data as Record<string, unknown>).body)
+      ? (data as Record<string, unknown>).body
+      : null;
+
+  if (!response.ok || !list) {
+    throw new Error(getErrorMessage(data) || 'Falha ao buscar clientes.');
+  }
+
+  return list as CatalogClient[];
+};
+
+export const sendCatalogToClient = async (productIds: number[], phone: string, includeInsurance: boolean): Promise<void> => {
+  const response = await request(buildUrl('/catalog/send_client_product'), {
+    catalog_id: CATALOG_ID,
+    products: productIds.map((id) => ({ id: String(id) })),
+    phone,
+    include_insurance: includeInsurance,
+  });
+  const data = (await response.json().catch(() => null)) as unknown;
+  if (!response.ok) {
+    throw new Error(getErrorMessage(data) || 'Falha ao enviar catálogo ao cliente.');
+  }
+};

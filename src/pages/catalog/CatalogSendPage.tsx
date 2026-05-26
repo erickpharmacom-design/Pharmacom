@@ -1,0 +1,632 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Package,
+  Phone,
+  Search,
+  Send,
+  ShoppingCart,
+  User,
+  X
+} from 'lucide-react';
+import { toast } from 'sonner';
+import PageHeader from '@/components/ui/PageHeader';
+import ModalShell from '@/components/ui/ModalShell';
+import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
+import ButtonSpinner from '@/components/ui/ButtonSpinner';
+import SectionCard from '@/components/ui/SectionCard';
+import {
+  getAllClients,
+  getMetaProducts,
+  sendCatalogToClient,
+  type CatalogClient,
+  type MetaProduct
+} from '@/services/catalog.service';
+
+const parsePriceBRL = (price: string): string => {
+  const num = parseFloat(price);
+  if (!Number.isFinite(num)) return price;
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num);
+};
+
+const inputCls =
+  'w-full rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
+
+const CatalogSendPage = () => {
+  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<MetaProduct[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [clientMode, setClientMode] = useState<'search' | 'phone'>('search');
+  const [clientSearch, setClientSearch] = useState('');
+  const [clients, setClients] = useState<CatalogClient[]>([]);
+  const [loadingClients, setLoadingClients] = useState(false);
+  const [selectedClient, setSelectedClient] = useState<CatalogClient | null>(null);
+  const [manualPhone, setManualPhone] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+
+  const searchIdRef = useRef(0);
+  const isMountedRef = useRef(false);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const data = await getMetaProducts();
+        setProducts(data);
+      } catch (err) {
+        setLoadError(err instanceof Error ? err.message : 'Falha ao carregar produtos.');
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!isMountedRef.current) {
+      isMountedRef.current = true;
+      return;
+    }
+    searchIdRef.current += 1;
+    const id = searchIdRef.current;
+    const term = search.trim();
+    setSearching(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const data = await getMetaProducts(term || undefined);
+        if (searchIdRef.current === id) setProducts(data);
+      } catch {
+      } finally {
+        if (searchIdRef.current === id) setSearching(false);
+      }
+    }, term ? 500 : 0);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  const toggleSelect = useCallback((id: number) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const selectedProducts = products.filter((p) => selected.has(p.product_id));
+
+  const openModal = useCallback(async () => {
+    setModalOpen(true);
+    setSendError(null);
+    setSelectedClient(null);
+    setClientSearch('');
+    setManualPhone('');
+    setClientMode('search');
+    setLoadingClients(true);
+    try {
+      const data = await getAllClients();
+      setClients(data);
+    } catch {
+      setClients([]);
+    } finally {
+      setLoadingClients(false);
+    }
+  }, []);
+
+  const filteredClients = clients.filter((c) => {
+    const term = clientSearch.trim().toLowerCase();
+    if (!term) return true;
+    return (
+      c.full_name.toLowerCase().includes(term) || c.phone.includes(term)
+    );
+  });
+
+  const handleSend = async () => {
+    if (sending) return;
+    const productIds = Array.from(selected);
+    let phone = '';
+
+    if (clientMode === 'search') {
+      if (!selectedClient) {
+        setSendError('Selecione um cliente da lista.');
+        return;
+      }
+      phone = selectedClient.phone;
+    } else {
+      const digits = manualPhone.replace(/\D/g, '');
+      if (!digits || digits.length < 8) {
+        setSendError('Informe um telefone válido (mínimo 8 dígitos com DDI e DDD).');
+        return;
+      }
+      phone = digits;
+    }
+
+    setSending(true);
+    setSendError(null);
+    try {
+      await sendCatalogToClient(productIds, phone, false);
+      toast.success('Catálogo enviado com sucesso!', {
+        description: `${productIds.length} produto${productIds.length !== 1 ? 's' : ''} enviado${productIds.length !== 1 ? 's' : ''} ao cliente.`
+      });
+      setModalOpen(false);
+      setSelected(new Set());
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : 'Falha ao enviar catálogo.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Enviar Catálogo"
+          description="Selecione produtos do catálogo Meta e envie ao cliente via WhatsApp"
+        />
+        <SectionCard>
+          <ListPageSkeleton loadingLabel="Carregando catálogo..." />
+        </SectionCard>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 pb-20 lg:pb-0">
+      <PageHeader
+        title="Enviar Catálogo"
+        description="Selecione produtos do catálogo Meta e envie ao cliente via WhatsApp"
+      />
+
+      {loadError && (
+        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+          {loadError}
+        </div>
+      )}
+
+      <div className="flex gap-6 items-start">
+        {/* Product grid */}
+        <div className="min-w-0 flex-1">
+          <div className="mb-4">
+            <div className="group flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5 transition-colors focus-within:border-primary/45 focus-within:bg-white/[0.06]">
+              <Search className="h-4 w-4 shrink-0 text-text-secondary/90 transition-colors group-focus-within:text-primary" />
+              <input
+                className="min-w-0 flex-1 bg-transparent text-sm text-[#eef5ff] outline-none placeholder:text-text-secondary/75"
+                placeholder="Buscar produto por nome..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {searching && <ButtonSpinner className="text-text-secondary" />}
+              {search && !searching && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="text-text-secondary transition-colors hover:text-white"
+                  aria-label="Limpar busca"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {products.length === 0 ? (
+            <div className="py-16 text-center text-sm text-text-secondary">
+              Nenhum produto encontrado.
+            </div>
+          ) : (
+            <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 xl:grid-cols-4">
+              {products.map((product) => {
+                const isSelected = selected.has(product.product_id);
+                return (
+                  <button
+                    key={product.product_id}
+                    type="button"
+                    onClick={() => toggleSelect(product.product_id)}
+                    className={`group relative flex flex-col rounded-2xl border p-3 text-left transition-all duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+                      isSelected
+                        ? 'border-primary/55 bg-primary/[0.07] shadow-[0_0_0_1px_rgba(63,169,245,0.25),0_4px_20px_rgba(63,169,245,0.1)]'
+                        : 'border-white/10 bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.045]'
+                    }`}
+                  >
+                    {/* Selection indicator */}
+                    <div
+                      className={`absolute right-2.5 top-2.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border transition-all duration-200 ${
+                        isSelected
+                          ? 'border-primary bg-primary shadow-[0_0_10px_rgba(63,169,245,0.45)] scale-100'
+                          : 'border-white/20 bg-white/[0.05] scale-90 opacity-60 group-hover:opacity-100'
+                      }`}
+                    >
+                      {isSelected && <Check className="h-3.5 w-3.5 text-background" strokeWidth={3} />}
+                    </div>
+
+                    {/* Product image */}
+                    <div className="mb-3 aspect-square w-full overflow-hidden rounded-xl bg-white/[0.04]">
+                      {product.image_link ? (
+                        <img
+                          src={product.image_link}
+                          alt={product.title}
+                          className="h-full w-full object-contain p-1.5 transition-transform duration-300 group-hover:scale-105"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-[#6f8299]">
+                          <Package className="h-8 w-8" />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Info */}
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="truncate text-xs font-medium text-[#9fb2ca]">
+                          {product.brand}
+                        </p>
+                        <span className="shrink-0 text-[10px] tabular-nums text-[#3a5a78]">
+                          #{product.product_id}
+                        </span>
+                      </div>
+                      <p className="line-clamp-2 text-sm font-semibold leading-snug text-[#eef3f9]">
+                        {product.title}
+                      </p>
+                      <p className="mt-1 text-sm font-bold tabular-nums text-primary/90">
+                        {parsePriceBRL(product.price)}
+                      </p>
+                      <div
+                        className={`mt-0.5 text-[11px] font-medium ${
+                          product.stock > 0 ? 'text-emerald-400' : 'text-[#9fb2ca]'
+                        }`}
+                      >
+                        {product.stock > 0
+                          ? `${product.stock} em estoque`
+                          : 'Sem estoque'}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Sticky cart sidebar — desktop only */}
+        <div className="hidden w-72 shrink-0 lg:block">
+          <div className="sticky top-6 rounded-2xl border border-white/10 bg-[rgba(13,21,35,0.88)] p-5 backdrop-blur-xl">
+            <div className="mb-4 flex items-center gap-2">
+              <ShoppingCart className="h-4 w-4 text-primary" />
+              <span className="text-sm font-semibold text-[#e3ebf7]">Selecionados</span>
+              {selected.size > 0 && (
+                <span className="ml-auto flex h-6 min-w-[1.5rem] items-center justify-center rounded-full bg-primary/20 px-2 text-xs font-bold text-primary">
+                  {selected.size}
+                </span>
+              )}
+            </div>
+
+            {selected.size === 0 ? (
+              <p className="py-8 text-center text-xs text-text-secondary">
+                Clique nos produtos para adicioná-los ao envio.
+              </p>
+            ) : (
+              <>
+                <ul className="mb-4 max-h-[22rem] space-y-2 overflow-y-auto">
+                  {selectedProducts.map((p) => (
+                    <li
+                      key={p.product_id}
+                      className="flex items-center gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-2.5 py-2"
+                    >
+                      {p.image_link ? (
+                        <img
+                          src={p.image_link}
+                          alt={p.title}
+                          className="h-8 w-8 shrink-0 rounded-lg object-contain"
+                        />
+                      ) : (
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-[#6f8299]">
+                          <Package className="h-4 w-4" />
+                        </div>
+                      )}
+                      <span className="line-clamp-2 min-w-0 flex-1 text-xs font-medium text-[#dbe7f7]">
+                        {p.title}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleSelect(p.product_id)}
+                        className="shrink-0 text-text-secondary transition-colors hover:text-rose-300"
+                        aria-label={`Remover ${p.title}`}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void openModal()}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.3)] transition hover:bg-primary-dark"
+                  >
+                    <Send className="h-4 w-4" />
+                    Enviar ao cliente
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelected(new Set())}
+                    className="w-full rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-text-secondary transition hover:border-white/20 hover:text-white"
+                  >
+                    Limpar seleção
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile floating cart bar */}
+      {selected.size > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-50 flex items-center gap-3 border-t border-white/15 bg-[rgba(10,17,28,0.97)] px-4 py-3 backdrop-blur-xl lg:hidden">
+          <div className="flex items-center gap-2 text-sm text-[#e3ebf7]">
+            <ShoppingCart className="h-4 w-4 text-primary" />
+            <span className="font-bold text-primary">{selected.size}</span>
+            <span className="text-text-secondary">
+              produto{selected.size !== 1 ? 's' : ''} selecionado{selected.size !== 1 ? 's' : ''}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelected(new Set())}
+            className="ml-auto text-xs text-text-secondary transition-colors hover:text-white"
+          >
+            Limpar
+          </button>
+          <button
+            type="button"
+            onClick={() => void openModal()}
+            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background"
+          >
+            <Send className="h-4 w-4" />
+            Enviar
+          </button>
+        </div>
+      )}
+
+      {/* Send confirmation modal */}
+      <ModalShell
+        open={modalOpen}
+        onClose={() => {
+          if (!sending) setModalOpen(false);
+        }}
+        title="Enviar catálogo ao cliente"
+        panelClassName="w-[min(620px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+      >
+        <div className="space-y-5">
+          {/* Warning banner */}
+          <div className="flex items-start gap-3 rounded-xl border border-amber-400/35 bg-amber-500/[0.08] px-4 py-3.5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+            <div>
+              <p className="text-sm font-semibold text-amber-200">Atenção antes de enviar</p>
+              <p className="mt-1 text-xs leading-relaxed text-amber-300/90">
+                O cliente precisa estar em{' '}
+                <strong>atendimento ativo com você</strong> e o chat deve estar aberto{' '}
+                <strong>fora da janela das 24 horas</strong> do WhatsApp Business. Fora desse
+                contexto, o envio do catálogo pode falhar ou não ser entregue.
+              </p>
+            </div>
+          </div>
+
+          {/* Selected products */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]">
+              Produtos selecionados ({selectedProducts.length})
+            </p>
+            <div className="max-h-[160px] overflow-y-auto rounded-xl border border-white/10 bg-white/[0.02]">
+              {selectedProducts.map((p, i) => (
+                <div
+                  key={p.product_id}
+                  className={`flex items-center gap-3 px-3 py-2.5 ${
+                    i < selectedProducts.length - 1 ? 'border-b border-white/5' : ''
+                  }`}
+                >
+                  {p.image_link ? (
+                    <img
+                      src={p.image_link}
+                      alt={p.title}
+                      className="h-9 w-9 shrink-0 rounded-lg object-contain"
+                    />
+                  ) : (
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-[#6f8299]">
+                      <Package className="h-4 w-4" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-[#dbe7f7]">{p.title}</p>
+                    <p className="text-xs text-text-secondary">
+                      {p.brand} · {parsePriceBRL(p.price)}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Recipient */}
+          <div className="space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]">
+              Destinatário
+            </p>
+
+            {/* Mode toggle */}
+            <div className="flex gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setClientMode('search');
+                  setSelectedClient(null);
+                  setSendError(null);
+                }}
+                className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-medium transition ${
+                  clientMode === 'search'
+                    ? 'bg-primary/20 text-primary shadow-sm'
+                    : 'text-text-secondary hover:text-white'
+                }`}
+              >
+                <User className="h-4 w-4" />
+                Buscar cliente
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setClientMode('phone');
+                  setSelectedClient(null);
+                  setSendError(null);
+                }}
+                className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-medium transition ${
+                  clientMode === 'phone'
+                    ? 'bg-primary/20 text-primary shadow-sm'
+                    : 'text-text-secondary hover:text-white'
+                }`}
+              >
+                <Phone className="h-4 w-4" />
+                Digitar telefone
+              </button>
+            </div>
+
+            {clientMode === 'search' && (
+              <div className="space-y-2">
+                {!selectedClient && (
+                  <div className="group flex items-center gap-2 rounded-lg border border-white/12 bg-white/[0.04] px-3 py-2.5 transition-colors focus-within:border-primary/45">
+                    <Search className="h-4 w-4 shrink-0 text-text-secondary/90 transition-colors group-focus-within:text-primary" />
+                    <input
+                      className="min-w-0 flex-1 bg-transparent text-sm text-[#eef5ff] outline-none placeholder:text-text-secondary/75"
+                      placeholder="Buscar por nome ou telefone..."
+                      value={clientSearch}
+                      onChange={(e) => setClientSearch(e.target.value)}
+                    />
+                    {loadingClients && <ButtonSpinner className="text-text-secondary" />}
+                    {clientSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setClientSearch('')}
+                        className="text-text-secondary transition-colors hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {selectedClient ? (
+                  <div className="flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/[0.08] px-4 py-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/20 text-sm font-bold text-primary">
+                      {selectedClient.full_name.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[#eef3f9]">
+                        {selectedClient.full_name}
+                      </p>
+                      <p className="text-xs text-text-secondary">{selectedClient.phone}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedClient(null)}
+                      className="shrink-0 text-text-secondary transition-colors hover:text-rose-300"
+                      aria-label="Remover cliente selecionado"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="max-h-[180px] overflow-y-auto rounded-xl border border-white/10">
+                    {filteredClients.length === 0 ? (
+                      <p className="px-4 py-8 text-center text-sm text-text-secondary">
+                        {loadingClients ? 'Carregando clientes...' : 'Nenhum cliente encontrado.'}
+                      </p>
+                    ) : (
+                      filteredClients.slice(0, 50).map((client, i, arr) => (
+                        <button
+                          key={client.client_id}
+                          type="button"
+                          onClick={() => setSelectedClient(client)}
+                          className={`flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-white/[0.05] ${
+                            i < arr.length - 1 ? 'border-b border-white/5' : ''
+                          }`}
+                        >
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-xs font-semibold text-[#9fb2ca]">
+                            {client.full_name.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-[#dbe7f7]">
+                              {client.full_name}
+                            </p>
+                            <p className="text-xs text-text-secondary">{client.phone}</p>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {clientMode === 'phone' && (
+              <div className="space-y-2">
+                <input
+                  className={inputCls}
+                  type="tel"
+                  placeholder="Ex.: 5538991886083 (DDI + DDD + número)"
+                  value={manualPhone}
+                  onChange={(e) => { setManualPhone(e.target.value); setSendError(null); }}
+                />
+                <p className="text-xs text-text-secondary">
+                  Informe o número completo com DDI (55) + DDD + número, sem espaços ou símbolos.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {sendError && (
+            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+              {sendError}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3 border-t border-white/8 pt-4">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              disabled={sending}
+              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSend()}
+              disabled={sending}
+              className="inline-flex min-w-[150px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {sending ? (
+                <>
+                  <ButtonSpinner className="text-background" />
+                  Enviando...
+                </>
+              ) : (
+                <>
+                  <Send className="h-4 w-4" />
+                  Enviar catálogo
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </ModalShell>
+    </div>
+  );
+};
+
+export default CatalogSendPage;
