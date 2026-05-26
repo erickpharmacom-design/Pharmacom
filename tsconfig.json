@@ -3,9 +3,8 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "types": ["node", "vite/client"],
-    "baseUrl": "./src",
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src"],

@@ -1,151 +1,470 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, RefreshCw, Search, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
-import SectionCard from '@/components/ui/SectionCard';
 import StatCard from '@/components/ui/StatCard';
-import DataTable from '@/components/ui/DataTable';
-import ChartCard from '@/components/ui/ChartCard';
-import { clients } from '@/mocks/contacts';
-import { saleOrders } from '@/mocks/orders';
-import { products } from '@/mocks/products';
-import { formatCurrency, formatShortDate } from '@/utils/format';
+import SectionCard from '@/components/ui/SectionCard';
 import StatusBadge from '@/components/ui/StatusBadge';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
+import ButtonSpinner from '@/components/ui/ButtonSpinner';
+import { formatCurrency, formatPhoneBR } from '@/utils/format';
+import { getSalesOrders, type SaleOrderRecord } from '@/services/orders.service';
+import { getAccessToken } from '@/lib/api';
 
-type Timeframe = 'year' | 'month' | 'week';
-
-const dashboardSalesYear = 2026;
-const mockedMonthlySales: Record<number, number> = {
-  0: 52800,
-  1: 68400,
-  3: 21400
+const STATUS_LABEL: Record<string, string> = {
+  draft: 'Rascunho',
+  orcamento: 'Orçamento',
+  confirmado: 'Confirmado',
+  pago: 'Pago',
+  em_transito: 'Em trânsito',
+  finalizado: 'Finalizado',
+  cancelado: 'Cancelado'
 };
 
-const dashboardClientNames: Record<string, string> = {
-  'cli-001': 'Mariana Souza',
-  'cli-002': 'Rafael Lima',
-  'cli-003': 'Camila Fernandes'
+const STATUS_TONE: Record<string, 'default' | 'success' | 'warning' | 'danger' | 'info'> = {
+  draft: 'default',
+  orcamento: 'warning',
+  confirmado: 'info',
+  pago: 'success',
+  em_transito: 'info',
+  finalizado: 'success',
+  cancelado: 'danger'
 };
 
-const dashboardOrderTotals: Record<string, number> = {
-  'SO-1104': 4890,
-  'SO-1101': 2350,
-  'SO-1099': 3180
+const getMonthStart = () => {
+  const n = new Date();
+  return new Date(n.getFullYear(), n.getMonth(), 1);
 };
 
-const monthLabelFormatter = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' });
-const salesMonthLabels = Array.from({ length: 12 }, (_, monthIndex) => {
-  const shortMonth = monthLabelFormatter
-    .format(new Date(Date.UTC(dashboardSalesYear, monthIndex, 1)))
-    .replace('.', '');
-  return shortMonth.charAt(0).toUpperCase() + shortMonth.slice(1);
-});
+const toIsoDate = (d: Date) => d.toISOString().slice(0, 10);
+
+const formatDateRange = (start: Date, end: Date) => {
+  const fmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' });
+  return `${fmt.format(start)} – ${fmt.format(end)}`;
+};
+
+const formatDateOnly = (iso: string) =>
+  new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(
+    new Date(iso.slice(0, 10) + 'T00:00:00')
+  );
+
+// ─── Date picker ──────────────────────────────────────────────────────────────
+
+const MONTH_PT = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+
+const calDayIso = (y: number, m: number, d: number) =>
+  `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+const MiniCalendar = ({
+  value, min, max, rangeStart, rangeEnd, onChange, onClose,
+}: {
+  value: string; min?: string; max?: string;
+  rangeStart?: string; rangeEnd?: string;
+  onChange: (iso: string) => void; onClose: () => void;
+}) => {
+  const seed = value ? new Date(value + 'T00:00:00') : new Date();
+  const [year, setYear] = useState(seed.getFullYear());
+  const [month, setMonth] = useState(seed.getMonth());
+
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const startOffset = (new Date(year, month, 1).getDay() + 6) % 7;
+
+  const prev = () => { if (month === 0) { setYear(y => y - 1); setMonth(11); } else setMonth(m => m - 1); };
+  const next = () => { if (month === 11) { setYear(y => y + 1); setMonth(0); } else setMonth(m => m + 1); };
+
+  const cells: (number | null)[] = [
+    ...Array(startOffset).fill(null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+  while (cells.length % 7) cells.push(null);
+
+  const rs = rangeStart && rangeEnd && rangeStart <= rangeEnd ? rangeStart : undefined;
+  const re = rangeStart && rangeEnd && rangeStart <= rangeEnd ? rangeEnd : undefined;
+
+  return (
+    <div className="w-[248px] select-none p-3.5">
+      <div className="mb-3 flex items-center justify-between">
+        <button type="button" onClick={prev} className="flex h-7 w-7 items-center justify-center rounded-lg text-[#5a7a9a] transition hover:bg-white/10 hover:text-white">
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+        <span className="text-[13px] font-semibold capitalize text-white">
+          {MONTH_PT[month]} {year}
+        </span>
+        <button type="button" onClick={next} className="flex h-7 w-7 items-center justify-center rounded-lg text-[#5a7a9a] transition hover:bg-white/10 hover:text-white">
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="mb-1 grid grid-cols-7 text-center">
+        {['S','T','Q','Q','S','S','D'].map((d, i) => (
+          <span key={i} className="py-1 text-[10px] font-bold text-[#3a5a78]">{d}</span>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7">
+        {cells.map((day, i) => {
+          if (!day) return <span key={`e${i}`} className="h-8" />;
+          const iso = calDayIso(year, month, day);
+          const isSelected = iso === value;
+          const isDisabled = Boolean((min && iso < min) || (max && iso > max));
+          const inRange = rs && re ? iso > rs && iso < re : false;
+          const isRangeStart = !isSelected && rs ? iso === rs : false;
+          const isRangeEnd = !isSelected && re ? iso === re : false;
+
+          return (
+            <button
+              key={day}
+              type="button"
+              disabled={isDisabled}
+              onClick={() => { onChange(iso); onClose(); }}
+              className={[
+                'flex h-8 w-full items-center justify-center text-[13px] transition',
+                isDisabled ? 'cursor-not-allowed text-[#253545]' :
+                isSelected ? 'cursor-pointer rounded-lg bg-primary font-semibold text-white shadow-sm shadow-primary/30' :
+                isRangeStart ? 'cursor-pointer rounded-l-lg bg-primary/20 text-[#9dd3fa]' :
+                isRangeEnd ? 'cursor-pointer rounded-r-lg bg-primary/20 text-[#9dd3fa]' :
+                inRange ? 'cursor-pointer bg-primary/10 text-[#b8d8f8]' :
+                'cursor-pointer rounded-lg text-[#c0d4ec] hover:bg-white/10 hover:text-white',
+              ].join(' ')}
+            >
+              {day}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const DatePickerButton = ({
+  label, value, min, max, rangeStart, rangeEnd, onChange,
+}: {
+  label: string; value: string; min?: string; max?: string;
+  rangeStart?: string; rangeEnd?: string;
+  onChange: (iso: string) => void;
+}) => {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState({ top: 0, left: 0 });
+
+  const openPicker = () => {
+    if (!triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    setPos({ top: rect.bottom + 6, left: Math.min(rect.left, window.innerWidth - 264) });
+    setOpen(true);
+  };
+
+  const display = value
+    ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(new Date(value + 'T00:00:00'))
+    : '—';
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={openPicker}
+        className={[
+          'flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition',
+          open ? 'border-primary/50 bg-primary/10 text-[#9dd3fa]'
+               : 'border-white/10 bg-white/[0.04] text-[#c8daf0] hover:border-white/20 hover:text-white',
+        ].join(' ')}
+      >
+        <span className="font-medium text-[#4a6a88]">{label}</span>
+        <span className="font-semibold">{display}</span>
+        <ChevronDown className={['h-3 w-3 text-[#4a6a88] transition-transform duration-150', open ? 'rotate-180' : ''].join(' ')} />
+      </button>
+      {open && createPortal(
+        <>
+          <div className="fixed inset-0 z-[998]" onClick={() => setOpen(false)} />
+          <div
+            style={{ top: pos.top, left: pos.left }}
+            className="fixed z-[999] rounded-xl border border-white/10 bg-[#0b1622] shadow-2xl shadow-black/70"
+          >
+            <MiniCalendar
+              value={value} min={min} max={max}
+              rangeStart={rangeStart} rangeEnd={rangeEnd}
+              onChange={(iso) => { onChange(iso); setOpen(false); }}
+              onClose={() => setOpen(false)}
+            />
+          </div>
+        </>,
+        document.body
+      )}
+    </>
+  );
+};
+
+// ─── Date presets ─────────────────────────────────────────────────────────────
+
+type DatePreset = 'today' | '7d' | 'month' | 'last_month' | 'custom';
+
+const DATE_PRESETS: { id: DatePreset; label: string; getRange: () => { start: Date; end: Date } }[] = [
+  {
+    id: 'today',
+    label: 'Hoje',
+    getRange: () => { const d = new Date(); return { start: d, end: d }; },
+  },
+  {
+    id: '7d',
+    label: '7 dias',
+    getRange: () => {
+      const end = new Date();
+      const start = new Date();
+      start.setDate(start.getDate() - 6);
+      return { start, end };
+    },
+  },
+  {
+    id: 'month',
+    label: 'Este mês',
+    getRange: () => {
+      const n = new Date();
+      return { start: new Date(n.getFullYear(), n.getMonth(), 1), end: n };
+    },
+  },
+  {
+    id: 'last_month',
+    label: 'Mês passado',
+    getRange: () => {
+      const n = new Date();
+      return {
+        start: new Date(n.getFullYear(), n.getMonth() - 1, 1),
+        end: new Date(n.getFullYear(), n.getMonth(), 0),
+      };
+    },
+  },
+  { id: 'custom', label: 'Personalizado', getRange: () => ({ start: getMonthStart(), end: new Date() }) },
+];
+
+// ─── Order row ───────────────────────────────────────────────────────────────
+
+const MAX_VISIBLE_PRODUCTS = 3;
+
+const OrderRow = ({ order }: { order: SaleOrderRecord }) => {
+  const visibleNames = order.products.slice(0, MAX_VISIBLE_PRODUCTS).map((p) => p.name);
+  const extraCount = Math.max(0, order.products.length - MAX_VISIBLE_PRODUCTS);
+  const [copied, setCopied] = useState(false);
+
+  const copyTracking = () => {
+    if (!order.order_tracking_code) return;
+    navigator.clipboard.writeText(order.order_tracking_code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <>
+      {/* Desktop */}
+      <div className="hidden md:grid grid-cols-[minmax(150px,190px)_1fr_88px_70px_105px_minmax(130px,155px)] items-start gap-x-5 border-b border-white/5 px-5 py-3.5 last:border-b-0 transition-colors hover:bg-white/[0.018]">
+        {/* Cliente */}
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-[#eaf2ff]">{order.client_name}</p>
+          <p className="mt-0.5 text-[12px] text-text-secondary">{formatPhoneBR(order.client_phone)}</p>
+        </div>
+
+        {/* Produtos */}
+        <div className="min-w-0 flex flex-wrap items-start gap-1 pt-[1px]">
+          {visibleNames.map((name, i) => (
+            <span
+              key={i}
+              className="inline-block max-w-[190px] truncate rounded-md border border-white/8 bg-white/[0.035] px-2 py-[3px] text-[11px] font-medium leading-snug text-[#c8d8ed]"
+            >
+              {name}
+            </span>
+          ))}
+          {extraCount > 0 && (
+            <span className="rounded-md border border-white/8 px-2 py-[3px] text-[11px] leading-snug text-text-secondary">
+              +{extraCount}
+            </span>
+          )}
+        </div>
+
+        {/* Subtotal */}
+        <p className="text-right text-sm tabular-nums text-[#b8cce0]">{formatCurrency(order.subtotal)}</p>
+
+        {/* Frete */}
+        <p className="text-right text-sm tabular-nums text-[#b8cce0]">{formatCurrency(order.shipping_value)}</p>
+
+        {/* Total */}
+        <p className="text-right text-[15px] font-bold tabular-nums text-white">{formatCurrency(order.total_amount)}</p>
+
+        {/* Status + rastreio + data */}
+        <div className="space-y-2.5">
+          {order.order_status !== 'em_transito' && (
+            <StatusBadge
+              label={STATUS_LABEL[order.order_status] ?? order.order_status}
+              tone={STATUS_TONE[order.order_status] ?? 'default'}
+            />
+          )}
+          {order.order_tracking_code && (
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-[12px] font-semibold text-[#7ec8f0]">
+                {order.order_tracking_code}
+              </span>
+              <button
+                type="button"
+                onClick={copyTracking}
+                title="Copiar código de rastreio"
+                className="flex items-center justify-center rounded p-0.5 text-[#4a9fd4] transition hover:bg-white/10 hover:text-[#a8d8f8] active:scale-95"
+              >
+                {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+              </button>
+            </div>
+          )}
+          {order.paid_at && (
+            <p className="text-[11px] text-[#7a8fa8]">{formatDateOnly(order.paid_at)}</p>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile */}
+      <div className="border-b border-white/5 px-4 py-4 last:border-b-0 md:hidden">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[#eaf2ff]">{order.client_name}</p>
+            <p className="text-[12px] text-text-secondary">{formatPhoneBR(order.client_phone)}</p>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-sm font-bold tabular-nums text-white">{formatCurrency(order.total_amount)}</p>
+            {order.order_status !== 'em_transito' && (
+              <div className="mt-1.5">
+                <StatusBadge
+                  label={STATUS_LABEL[order.order_status] ?? order.order_status}
+                  tone={STATUS_TONE[order.order_status] ?? 'default'}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap gap-1">
+          {visibleNames.map((name, i) => (
+            <span key={i} className="inline-block max-w-[150px] truncate rounded-md border border-white/8 bg-white/[0.035] px-2 py-[2px] text-[11px] text-[#c8d8ed]">
+              {name}
+            </span>
+          ))}
+          {extraCount > 0 && <span className="text-[11px] text-text-secondary">+{extraCount}</span>}
+        </div>
+
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] text-text-secondary">
+          <span>Subtotal {formatCurrency(order.subtotal)}</span>
+          {order.shipping_value > 0 && <span>Frete {formatCurrency(order.shipping_value)}</span>}
+          {order.order_tracking_code && (
+            <span className="flex items-center gap-1">
+              <span className="font-mono font-semibold text-[#7ec8f0]">{order.order_tracking_code}</span>
+              <button
+                type="button"
+                onClick={copyTracking}
+                title="Copiar código de rastreio"
+                className="flex items-center justify-center rounded p-0.5 text-[#4a9fd4] transition hover:bg-white/10"
+              >
+                {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+              </button>
+            </span>
+          )}
+          {order.paid_at && <span>{formatDateOnly(order.paid_at)}</span>}
+        </div>
+      </div>
+    </>
+  );
+};
+
+// ─── Dashboard page ───────────────────────────────────────────────────────────
 
 const DashboardPage = () => {
-  const [pageLoading, setPageLoading] = useState(true);
-  const [mobileTimeframe, setMobileTimeframe] = useState<Timeframe>('year');
-  const [mobileChartExpanded, setMobileChartExpanded] = useState(true);
+  const [datePreset, setDatePreset] = useState<DatePreset>('month');
+  const [customStart, setCustomStart] = useState(toIsoDate(getMonthStart()));
+  const [customEnd, setCustomEnd] = useState(toIsoDate(new Date()));
+
+  const { startDate, endDate } = useMemo(() => {
+    if (datePreset === 'custom') return { startDate: customStart, endDate: customEnd };
+    const { start, end } = DATE_PRESETS.find((p) => p.id === datePreset)!.getRange();
+    return { startDate: toIsoDate(start), endDate: toIsoDate(end) };
+  }, [datePreset, customStart, customEnd]);
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [orders, setOrders] = useState<SaleOrderRecord[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const loadingRef = useRef(false);
+
+  const loadOrders = useCallback(
+    async ({ silent = false }: { silent?: boolean } = {}) => {
+      if (loadingRef.current && !silent) return;
+      loadingRef.current = true;
+      if (silent) setRefreshing(true);
+      else setLoading(true);
+      setError(null);
+      try {
+        const data = await getSalesOrders({ startDate, endDate });
+        setOrders(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Falha ao carregar vendas.');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+        loadingRef.current = false;
+      }
+    },
+    [startDate, endDate]
+  );
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setPageLoading(false), 220);
-    return () => window.clearTimeout(timer);
-  }, []);
+    void loadOrders();
+  }, [loadOrders]);
 
-  const activeOrders = saleOrders.filter((order) => order.status !== 'finalizado' && order.status !== 'cancelado');
-  const activeClients = clients.filter((client) => client.isActive);
-  const stockValue = products.reduce((acc, item) => {
-    const val = (item.stock ?? 0) * (item.price ?? 0) * (1 - (Number.isFinite(item.margin) ? item.margin : 0));
-    return acc + (Number.isFinite(val) ? val : 0);
-  }, 0);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (getAccessToken()) void loadOrders({ silent: true });
+    }, 60000);
+    return () => window.clearInterval(id);
+  }, [loadOrders]);
 
-  const salesYear = saleOrders.length > 0 ? new Date(saleOrders[0].createdAt).getUTCFullYear() : dashboardSalesYear;
-  const currentMonthIndex = new Date().getUTCFullYear() === salesYear ? new Date().getUTCMonth() : 11;
+  const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const filteredOrders = search.trim()
+    ? orders.filter((o) => {
+        const t = norm(search);
+        return (
+          norm(o.client_name).includes(t) ||
+          o.client_phone.includes(search.replace(/\D/g, '')) ||
+          (o.order_tracking_code ?? '').toLowerCase().includes(t) ||
+          o.products.some((p) => norm(p.name).includes(t))
+        );
+      })
+    : orders;
 
-  const monthlyOrderTotals = Array.from({ length: 12 }, (_, monthIndex) =>
-    saleOrders.reduce((total, order) => {
-      const createdAt = new Date(order.createdAt);
-      if (createdAt.getUTCFullYear() !== salesYear || createdAt.getUTCMonth() !== monthIndex) {
-        return total;
-      }
+  const totalRevenue = orders.reduce((s, o) => s + o.total_amount, 0);
+  const paidOrders = orders.filter((o) => o.payment_status === 'paid');
+  const paidRevenue = paidOrders.reduce((s, o) => s + o.total_amount, 0);
+  const avgTicket = orders.length > 0 ? totalRevenue / orders.length : 0;
+  const totalItems = orders.reduce((s, o) => s + o.items_count, 0);
 
-      return total + order.total;
-    }, 0)
+  const dateRangeLabel = useMemo(() => {
+    const start = new Date(startDate + 'T00:00:00');
+    const end = new Date(endDate + 'T00:00:00');
+    return startDate === endDate
+      ? new Intl.DateTimeFormat('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' }).format(start)
+      : formatDateRange(start, end);
+  }, [startDate, endDate]);
+
+  const refreshAction = (
+    <button
+      type="button"
+      onClick={() => void loadOrders({ silent: true })}
+      disabled={refreshing}
+      className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-medium text-text-secondary transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      {refreshing ? <ButtonSpinner className="text-text-secondary" /> : <RefreshCw className="h-3.5 w-3.5" />}
+      Atualizar
+    </button>
   );
 
-  const yearlySeries = monthlyOrderTotals
-    .slice(0, currentMonthIndex + 1)
-    .map((total, monthIndex) => (total > 0 ? total : mockedMonthlySales[monthIndex] ?? 0));
-  const yearlyLabels = salesMonthLabels.slice(0, currentMonthIndex + 1);
-
-  const now = new Date();
-  const dayMs = 24 * 60 * 60 * 1000;
-  const weekSeries = Array.from({ length: 7 }, (_, index) => {
-    const targetDate = new Date(now.getTime() - (6 - index) * dayMs);
-    const day = targetDate.getUTCDate().toString().padStart(2, '0');
-    const month = (targetDate.getUTCMonth() + 1).toString().padStart(2, '0');
-    const label = `${day}/${month}`;
-    const total = saleOrders.reduce((acc, order) => {
-      const createdAt = new Date(order.createdAt);
-      return createdAt.toISOString().slice(0, 10) === targetDate.toISOString().slice(0, 10)
-        ? acc + order.total
-        : acc;
-    }, 0);
-    return { label, total };
-  });
-
-  const monthBuckets = Array.from({ length: 6 }, (_, index) => {
-    const bucketEnd = new Date(now.getTime() - (5 - index) * 5 * dayMs);
-    const bucketStart = new Date(bucketEnd.getTime() - 4 * dayMs);
-    const label = `${bucketStart.getUTCDate().toString().padStart(2, '0')}-${bucketEnd
-      .getUTCDate()
-      .toString()
-      .padStart(2, '0')}`;
-    const total = saleOrders.reduce((acc, order) => {
-      const createdAt = new Date(order.createdAt).getTime();
-      return createdAt >= bucketStart.getTime() && createdAt <= bucketEnd.getTime()
-        ? acc + order.total
-        : acc;
-    }, 0);
-    return { label, total };
-  });
-
-  const timeframeData = useMemo(() => {
-    if (mobileTimeframe === 'week') {
-      return {
-        labels: weekSeries.map((item) => item.label),
-        series: weekSeries.map((item) => item.total),
-        subtitle: 'Últimos 7 dias'
-      };
-    }
-
-    if (mobileTimeframe === 'month') {
-      return {
-        labels: monthBuckets.map((item) => item.label),
-        series: monthBuckets.map((item) => item.total),
-        subtitle: 'Últimos 30 dias'
-      };
-    }
-
-    return {
-      labels: yearlyLabels,
-      series: yearlySeries,
-      subtitle: 'Visão anual'
-    };
-  }, [mobileTimeframe, monthBuckets, weekSeries, yearlyLabels, yearlySeries]);
-
-  const currentMonthRevenue = yearlySeries.at(-1) ?? 0;
-
-  const clientsById = new Map(
-    clients.map((client) => [client.id, dashboardClientNames[client.id] ?? client.name])
-  );
-
-  if (pageLoading) {
+  if (loading) {
     return (
-      <div className="space-y-4 lg:space-y-8">
-        <PageHeader
-          title="Dashboard"
-          description="Centro de controle da Pharmacom"
-          compact
-        />
+      <div className="space-y-6">
+        <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} compact action={refreshAction} />
         <SectionCard>
           <ListPageSkeleton loadingLabel="Carregando dashboard..." />
         </SectionCard>
@@ -154,141 +473,144 @@ const DashboardPage = () => {
   }
 
   return (
-    <div className="space-y-5 lg:space-y-8">
+    <div className="space-y-5 lg:space-y-6">
       <PageHeader
-        title="Dashboard"
-        description="Centro de controle da Pharmacom"
+        title="Início"
+        description={`Vendas de ${dateRangeLabel}`}
         compact
+        action={refreshAction}
       />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
+      {error && (
+        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+          {error}
+        </div>
+      )}
+
+      {/* KPI cards */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
         <StatCard
-          label="Valor total em estoque"
-          value={formatCurrency(stockValue)}
-          helper="Baseado no custo atual dos itens"
-          mobileCompact
-        />
-        <StatCard
-          label="Faturamento do mês"
-          value={formatCurrency(currentMonthRevenue)}
+          label="Total faturado"
+          value={formatCurrency(totalRevenue)}
           tone="positive"
-          helper="Receita acumulada no mês corrente"
+          helper={`${paidOrders.length} pago${paidOrders.length !== 1 ? 's' : ''} · ${formatCurrency(paidRevenue)}`}
           mobileCompact
         />
         <StatCard
-          label="Pedidos ativos"
-          value={activeOrders.length}
-          helper="Pedidos em aberto no pipeline"
+          label="Pedidos"
+          value={orders.length}
+          helper="No período selecionado"
           mobileCompact
         />
         <StatCard
-          label="Clientes ativos"
-          value={activeClients.length}
-          helper="Clientes com cadastro ativo"
+          label="Ticket médio"
+          value={formatCurrency(avgTicket)}
+          helper="Valor médio por pedido"
+          mobileCompact
+        />
+        <StatCard
+          label="Itens vendidos"
+          value={totalItems}
+          helper="Unidades no período"
           mobileCompact
         />
       </div>
 
-      <div className="space-y-4 lg:space-y-6">
-        <div className="space-y-3 lg:hidden">
-          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-2">
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { key: 'year', label: 'Ano' },
-                { key: 'month', label: 'Mês' },
-                { key: 'week', label: 'Semana' }
-              ].map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  onClick={() => setMobileTimeframe(option.key as Timeframe)}
-                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                    mobileTimeframe === option.key
-                      ? 'bg-primary/20 text-primary'
-                      : 'text-text-secondary hover:bg-white/6 hover:text-white'
-                  }`}
-                >
-                  {option.label}
+      {/* Orders list */}
+      <section className="card-surface overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-white/10 px-5 py-4">
+          {/* Title + search */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-semibold tracking-tight text-white sm:text-lg">Pedidos do período</h2>
+              {orders.length > 0 && (
+                <p className="mt-0.5 text-sm text-text-secondary">
+                  {filteredOrders.length !== orders.length
+                    ? `${filteredOrders.length} de ${orders.length} pedido${orders.length !== 1 ? 's' : ''}`
+                    : `${orders.length} pedido${orders.length !== 1 ? 's' : ''}`}
+                </p>
+              )}
+            </div>
+            <div className="group flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 transition-colors focus-within:border-primary/45 sm:w-64">
+              <Search className="h-3.5 w-3.5 shrink-0 text-text-secondary/80 transition-colors group-focus-within:text-primary" />
+              <input
+                className="min-w-0 flex-1 bg-transparent text-sm text-[#eef5ff] outline-none placeholder:text-text-secondary/60"
+                placeholder="Buscar cliente, produto, rastreio..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button type="button" onClick={() => setSearch('')} className="shrink-0 text-text-secondary transition-colors hover:text-white">
+                  <X className="h-3.5 w-3.5" />
                 </button>
-              ))}
+              )}
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setMobileChartExpanded((current) => !current)}
-            className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left"
-            aria-expanded={mobileChartExpanded}
-          >
-            <span className="text-sm font-semibold text-white">Vendas ao longo do tempo</span>
-            <span className="text-xs text-text-secondary">
-              {mobileChartExpanded ? 'Ocultar' : 'Mostrar'}
-            </span>
-          </button>
+          {/* Date presets */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+            {DATE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => setDatePreset(preset.id)}
+                className={[
+                  'shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition',
+                  datePreset === preset.id
+                    ? 'border-primary/40 bg-primary/15 text-[#9dd3fa]'
+                    : 'border-white/10 bg-white/[0.04] text-text-secondary hover:border-white/20 hover:text-white',
+                ].join(' ')}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
 
-          {mobileChartExpanded ? (
-            <ChartCard
-              title="Vendas ao longo do tempo"
-              subtitle={timeframeData.subtitle}
-              series={timeframeData.series}
-              labels={timeframeData.labels}
-            />
-          ) : (
-            <SectionCard title="Resumo de vendas" subtitle={timeframeData.subtitle}>
-              <StatCard
-                label="Total vendido"
-                value={formatCurrency(timeframeData.series.reduce((acc, cur) => acc + cur, 0))}
-                helper="Somatório no período selecionado"
-                mobileCompact
+          {/* Custom date range inputs */}
+          {datePreset === 'custom' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <DatePickerButton
+                label="De"
+                value={customStart}
+                max={customEnd}
+                rangeStart={customStart}
+                rangeEnd={customEnd}
+                onChange={setCustomStart}
               />
-            </SectionCard>
+              <span className="text-[#2a4a68]">→</span>
+              <DatePickerButton
+                label="Até"
+                value={customEnd}
+                min={customStart}
+                max={toIsoDate(new Date())}
+                rangeStart={customStart}
+                rangeEnd={customEnd}
+                onChange={setCustomEnd}
+              />
+            </div>
           )}
         </div>
 
-        <div className="hidden lg:block">
-          <ChartCard
-            title="Vendas ao longo do tempo"
-            subtitle="Visão anual"
-            series={yearlySeries}
-            labels={yearlyLabels}
-          />
-        </div>
-
-        <SectionCard title="Últimos pedidos" subtitle="Visão rápida do pipeline">
-          <DataTable
-            data={saleOrders.slice(0, 5)}
-            columns={[
-              { key: 'id', header: 'Pedido' },
-              {
-                key: 'status',
-                header: 'Status',
-                render: (row) => (
-                  <StatusBadge
-                    label={row.status}
-                    tone={row.status === 'pago' ? 'success' : row.status === 'em_transito' ? 'info' : 'default'}
-                  />
-                )
-              },
-              {
-                key: 'clientId',
-                header: 'Cliente',
-                render: (row) => clientsById.get(row.clientId) ?? row.clientId
-              },
-              {
-                key: 'total',
-                header: 'Total',
-                align: 'right',
-                render: (row) => formatCurrency(dashboardOrderTotals[row.id] ?? 1750)
-              },
-              {
-                key: 'createdAt',
-                header: 'Data',
-                render: (row) => formatShortDate(row.createdAt)
-              }
-            ]}
-          />
-        </SectionCard>
-      </div>
+        {filteredOrders.length === 0 ? (
+          <p className="px-5 py-12 text-center text-sm text-text-secondary">
+            {search ? 'Nenhum pedido encontrado para esta busca.' : 'Nenhum pedido encontrado no período.'}
+          </p>
+        ) : (
+          <>
+            <div className="hidden md:grid grid-cols-[minmax(150px,190px)_1fr_88px_70px_105px_minmax(130px,155px)] gap-x-5 border-b border-white/5 bg-white/[0.012] px-5 py-2.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-text-secondary/55">
+              <span>Cliente</span>
+              <span>Produtos</span>
+              <span className="text-right">Subtotal</span>
+              <span className="text-right">Frete</span>
+              <span className="text-right">Total</span>
+              <span>Pago em · Rastreio</span>
+            </div>
+            {filteredOrders.map((order) => (
+              <OrderRow key={order.sale_order_id} order={order} />
+            ))}
+          </>
+        )}
+      </section>
     </div>
   );
 };

@@ -8,6 +8,7 @@ import PurchaseOrdersPage from '@/pages/purchases/PurchaseOrdersPage';
 import ClientsPage from '@/pages/contacts/ClientsPage';
 import SuppliersPage from '@/pages/contacts/SuppliersPage';
 import SettingsPage from '@/pages/settings/SettingsPage';
+import CatalogSendPage from '@/pages/catalog/CatalogSendPage';
 import AppLayout from '@/layouts/AppLayout';
 import LoginPage from '@/pages/auth/LoginPage';
 
@@ -21,7 +22,7 @@ const Router = () => {
       path: '/',
       element: <AppLayout />,
       children: [
-        { path: '/', element: <Navigate to="/products" replace /> },
+        { path: '/', element: <Navigate to="/dashboard" replace /> },
         { path: '/dashboard', element: <DashboardPage /> },
         { path: '/products', element: <ProductsPage /> },
         { path: '/brands', element: <BrandsPage /> },
@@ -30,7 +31,8 @@ const Router = () => {
         { path: '/orders/purchases', element: <PurchaseOrdersPage /> },
         { path: '/contacts/clients', element: <ClientsPage /> },
         { path: '/contacts/suppliers', element: <SuppliersPage /> },
-        { path: '/settings', element: <SettingsPage /> }
+        { path: '/settings', element: <SettingsPage /> },
+        { path: '/catalog/send', element: <CatalogSendPage /> }
       ]
     }
   ]);
