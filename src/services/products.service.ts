@@ -7,7 +7,8 @@ import {
   getAccessToken,
   getErrorMessage,
   notifyUnauthorized,
-  parseNumberSafe
+  parseNumberSafe,
+  fetchWithAuth
 } from '@/lib/api';
 
 export const getProducts = async (): Promise<Product[]> =>
@@ -213,7 +214,7 @@ const requestWithProductsMiddleware = async ({
     throw new Error('Sessão encerrada. Faça login novamente.');
   }
 
-  const response = await fetch(endpoint, {
+  const response = await fetchWithAuth(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
