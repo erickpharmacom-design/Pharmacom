@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, RefreshCw, Search, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Copy, Printer, RefreshCw, Search, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import StatCard from '@/components/ui/StatCard';
 import SectionCard from '@/components/ui/SectionCard';
@@ -8,7 +8,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { formatCurrency, formatPhoneBR } from '@/utils/format';
-import { getSalesOrders, type SaleOrderRecord } from '@/services/orders.service';
+import { getSalesOrders, getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
 import { getAccessToken } from '@/lib/api';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -251,10 +251,19 @@ const DATE_PRESETS: { id: DatePreset; label: string; getRange: () => { start: Da
 
 const MAX_VISIBLE_PRODUCTS = 2;
 
-const OrderRow = ({ order }: { order: SaleOrderRecord }) => {
+interface OrderRowProps {
+  order: SaleOrderRecord;
+  isPrinting: boolean;
+  isToggling: boolean;
+  onPrint: () => void;
+  onTogglePrinted: () => void;
+}
+
+const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: OrderRowProps) => {
   const visibleProducts = order.products.slice(0, MAX_VISIBLE_PRODUCTS);
   const extraCount = Math.max(0, order.products.length - MAX_VISIBLE_PRODUCTS);
   const [copied, setCopied] = useState(false);
+  const printed = !!order.label_printed_at;
 
   const copyTracking = () => {
     if (!order.order_tracking_code) return;
@@ -266,7 +275,7 @@ const OrderRow = ({ order }: { order: SaleOrderRecord }) => {
   return (
     <>
       {/* Desktop */}
-      <div className="hidden md:grid grid-cols-[minmax(130px,165px)_minmax(150px,1fr)_76px_60px_94px_76px_minmax(105px,132px)_34px] items-center gap-x-3 border-b border-white/5 px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.018]">
+      <div className="hidden md:grid grid-cols-[minmax(130px,165px)_minmax(150px,1fr)_76px_60px_94px_76px_minmax(105px,132px)_80px] items-center gap-x-3 border-b border-white/5 px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.018]">
         {/* Cliente */}
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-[#eaf2ff]">{order.client_name}</p>
@@ -315,7 +324,31 @@ const OrderRow = ({ order }: { order: SaleOrderRecord }) => {
         </div>
 
         {/* Ações */}
-        <div className="flex justify-end">
+        <div className="flex justify-end items-center gap-1">
+          <button
+            type="button"
+            onClick={onPrint}
+            disabled={isPrinting}
+            title="Imprimir etiqueta"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-text-secondary transition hover:bg-white/10 hover:text-white disabled:opacity-40 active:scale-95"
+          >
+            <Printer className={`h-3.5 w-3.5 ${isPrinting ? 'animate-pulse' : ''}`} />
+          </button>
+
+          <button
+            type="button"
+            onClick={onTogglePrinted}
+            disabled={isToggling}
+            title={printed ? 'Marcar como não impresso' : 'Marcar como impresso'}
+            className={`flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-40 active:scale-95 ${
+              printed
+                ? 'text-emerald-400 hover:bg-emerald-500/10'
+                : 'text-text-secondary hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            {printed ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Circle className="h-3.5 w-3.5" />}
+          </button>
+
           {order.order_tracking_code && (
             <button
               type="button"
@@ -414,6 +447,9 @@ const DashboardPage = () => {
   const [orders, setOrders] = useState<SaleOrderRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [printFilter, setPrintFilter] = useState<'all' | 'printed' | 'not_printed'>('all');
+  const [printingIds, setPrintingIds] = useState<Set<number>>(new Set());
+  const [togglingIds, setTogglingIds] = useState<Set<number>>(new Set());
   const loadingRef = useRef(false);
 
   const loadOrders = useCallback(
@@ -448,18 +484,56 @@ const DashboardPage = () => {
     return () => window.clearInterval(id);
   }, [loadOrders]);
 
+  const handlePrint = useCallback(async (orderId: number) => {
+    setPrintingIds((s) => new Set(s).add(orderId));
+    try {
+      const url = await getLabelUrl(orderId);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao buscar etiqueta.');
+    } finally {
+      setPrintingIds((s) => { const n = new Set(s); n.delete(orderId); return n; });
+    }
+  }, []);
+
+  const handleTogglePrinted = useCallback(async (orderId: number, currentPrintedAt: string | null) => {
+    setTogglingIds((s) => new Set(s).add(orderId));
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.sale_order_id === orderId
+          ? { ...o, label_printed_at: currentPrintedAt ? null : new Date().toISOString() }
+          : o
+      )
+    );
+    try {
+      await toggleLabelPrinted(orderId);
+    } catch (err) {
+      setOrders((prev) =>
+        prev.map((o) => (o.sale_order_id === orderId ? { ...o, label_printed_at: currentPrintedAt } : o))
+      );
+      setError(err instanceof Error ? err.message : 'Falha ao atualizar status de impressão.');
+    } finally {
+      setTogglingIds((s) => { const n = new Set(s); n.delete(orderId); return n; });
+    }
+  }, []);
+
   const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const filteredOrders = search.trim()
-    ? orders.filter((o) => {
-        const t = norm(search);
-        return (
-          norm(o.client_name).includes(t) ||
-          o.client_phone.includes(search.replace(/\D/g, '')) ||
-          (o.order_tracking_code ?? '').toLowerCase().includes(t) ||
-          o.products.some((p) => norm(p.name).includes(t))
-        );
-      })
-    : orders;
+  const filteredOrders = useMemo(() => {
+    let result = search.trim()
+      ? orders.filter((o) => {
+          const t = norm(search);
+          return (
+            norm(o.client_name).includes(t) ||
+            o.client_phone.includes(search.replace(/\D/g, '')) ||
+            (o.order_tracking_code ?? '').toLowerCase().includes(t) ||
+            o.products.some((p) => norm(p.name).includes(t))
+          );
+        })
+      : orders;
+    if (printFilter === 'printed') result = result.filter((o) => o.label_printed_at !== null);
+    if (printFilter === 'not_printed') result = result.filter((o) => o.label_printed_at === null);
+    return result;
+  }, [orders, search, printFilter]);
 
   const totalRevenue = orders.reduce((s, o) => s + o.total_amount, 0);
   const paidOrders = orders.filter((o) => o.payment_status === 'paid');
@@ -597,6 +671,27 @@ const DashboardPage = () => {
             ))}
           </div>
 
+          {/* Print filter */}
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-text-secondary">Impressão:</span>
+            {(['all', 'not_printed', 'printed'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setPrintFilter(f)}
+                className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
+                  printFilter === f
+                    ? f === 'printed'
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                      : 'border-primary/40 bg-primary/15 text-[#9dd3fa]'
+                    : 'border-white/10 bg-white/[0.04] text-text-secondary hover:border-white/20 hover:text-white'
+                }`}
+              >
+                {{ all: 'Todos', not_printed: 'Não impresso', printed: 'Impresso' }[f]}
+              </button>
+            ))}
+          </div>
+
           {/* Custom date range inputs */}
           {datePreset === 'custom' && (
             <div className="flex flex-wrap items-center gap-2">
@@ -628,7 +723,7 @@ const DashboardPage = () => {
           </p>
         ) : (
           <>
-            <div className="hidden md:grid grid-cols-[minmax(130px,165px)_minmax(150px,1fr)_76px_60px_94px_76px_minmax(105px,132px)_34px] gap-x-3 border-b border-white/5 bg-white/[0.012] px-5 py-2.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-text-secondary/50">
+            <div className="hidden md:grid grid-cols-[minmax(130px,165px)_minmax(150px,1fr)_76px_60px_94px_76px_minmax(105px,132px)_80px] gap-x-3 border-b border-white/5 bg-white/[0.012] px-5 py-2.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-text-secondary/50">
               <span>Cliente</span>
               <span>Produtos</span>
               <span className="text-right">Subtotal</span>
@@ -639,7 +734,14 @@ const DashboardPage = () => {
               <span />
             </div>
             {filteredOrders.map((order) => (
-              <OrderRow key={order.sale_order_id} order={order} />
+              <OrderRow
+                key={order.sale_order_id}
+                order={order}
+                isPrinting={printingIds.has(order.sale_order_id)}
+                isToggling={togglingIds.has(order.sale_order_id)}
+                onPrint={() => handlePrint(order.sale_order_id)}
+                onTogglePrinted={() => handleTogglePrinted(order.sale_order_id, order.label_printed_at)}
+              />
             ))}
           </>
         )}

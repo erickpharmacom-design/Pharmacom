@@ -8,7 +8,8 @@ import {
   getCurrentUserId,
   getErrorMessage,
   notifyUnauthorized,
-  parseNumberSafe
+  parseNumberSafe,
+  fetchWithAuth
 } from '@/lib/api';
 
 const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
@@ -68,7 +69,7 @@ const requestWithInventoryMiddleware = async ({
     throw new Error('Sessão encerrada. Faça login novamente.');
   }
 
-  const response = await fetch(endpoint, {
+  const response = await fetchWithAuth(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
