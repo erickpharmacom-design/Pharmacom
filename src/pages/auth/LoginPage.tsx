@@ -47,12 +47,12 @@ const LoginPage = () => {
       .then((result) => {
         setFeedback(result.message || 'Login efetuado');
         if (result.access_token) {
-          window.sessionStorage.setItem('pharmacom_access_token', result.access_token);
-          window.sessionStorage.setItem('pharmacom_refresh_token', result.refresh_token || '');
-          window.sessionStorage.setItem('pharmacom_session_id', result.session_id || '');
-          window.sessionStorage.setItem('pharmacom_user_id', result.user_id || '');
-          window.sessionStorage.setItem('pharmacom_user_email', email.trim());
-          window.sessionStorage.setItem('pharmacom_user_name', deriveNameFromEmail(email));
+          window.localStorage.setItem('pharmacom_access_token', result.access_token);
+          window.localStorage.setItem('pharmacom_refresh_token', result.refresh_token || '');
+          window.localStorage.setItem('pharmacom_session_id', result.session_id || '');
+          window.localStorage.setItem('pharmacom_user_id', result.user_id || '');
+          window.localStorage.setItem('pharmacom_user_email', email.trim());
+          window.localStorage.setItem('pharmacom_user_name', deriveNameFromEmail(email));
           navigate('/products', { replace: true });
         }
       })

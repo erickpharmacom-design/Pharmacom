@@ -14,17 +14,17 @@ export const USER_NAME_KEY = 'pharmacom_user_name';
 
 export const getAccessToken = () => {
   if (typeof window === 'undefined') return '';
-  return window.sessionStorage.getItem(ACCESS_KEY) || '';
+  return window.localStorage.getItem(ACCESS_KEY) || '';
 };
 
 export const clearSession = () => {
   if (typeof window === 'undefined') return;
-  window.sessionStorage.removeItem(ACCESS_KEY);
-  window.sessionStorage.removeItem('pharmacom_refresh_token');
-  window.sessionStorage.removeItem('pharmacom_session_id');
-  window.sessionStorage.removeItem(USER_ID_KEY);
-  window.sessionStorage.removeItem('pharmacom_user_email');
-  window.sessionStorage.removeItem(USER_NAME_KEY);
+  window.localStorage.removeItem(ACCESS_KEY);
+  window.localStorage.removeItem('pharmacom_refresh_token');
+  window.localStorage.removeItem('pharmacom_session_id');
+  window.localStorage.removeItem(USER_ID_KEY);
+  window.localStorage.removeItem('pharmacom_user_email');
+  window.localStorage.removeItem(USER_NAME_KEY);
 };
 
 export const notifyUnauthorized = () => {
@@ -36,12 +36,12 @@ export const notifyUnauthorized = () => {
 
 export const getCurrentUserId = () => {
   if (typeof window === 'undefined') return '';
-  return window.sessionStorage.getItem(USER_ID_KEY) || '';
+  return window.localStorage.getItem(USER_ID_KEY) || '';
 };
 
 export const getCurrentUserName = () => {
   if (typeof window === 'undefined') return '';
-  return window.sessionStorage.getItem(USER_NAME_KEY) || '';
+  return window.localStorage.getItem(USER_NAME_KEY) || '';
 };
 
 export const getErrorMessage = (data: unknown): string | undefined => {

@@ -197,7 +197,7 @@ const DatePickerButton = ({
 
 // ─── Date presets ─────────────────────────────────────────────────────────────
 
-type DatePreset = 'today' | '7d' | 'month' | 'last_month' | 'custom';
+type DatePreset = 'today' | '7d' | '30d' | 'month' | 'last_month' | 'custom';
 
 const DATE_PRESETS: { id: DatePreset; label: string; getRange: () => { start: Date; end: Date } }[] = [
   {
@@ -212,6 +212,16 @@ const DATE_PRESETS: { id: DatePreset; label: string; getRange: () => { start: Da
       const end = new Date();
       const start = new Date();
       start.setDate(start.getDate() - 6);
+      return { start, end };
+    },
+  },
+  {
+    id: '30d',
+    label: '30 dias',
+    getRange: () => {
+      const end = new Date();
+      const start = new Date();
+      start.setDate(start.getDate() - 29);
       return { start, end };
     },
   },
@@ -239,10 +249,10 @@ const DATE_PRESETS: { id: DatePreset; label: string; getRange: () => { start: Da
 
 // ─── Order row ───────────────────────────────────────────────────────────────
 
-const MAX_VISIBLE_PRODUCTS = 3;
+const MAX_VISIBLE_PRODUCTS = 2;
 
 const OrderRow = ({ order }: { order: SaleOrderRecord }) => {
-  const visibleNames = order.products.slice(0, MAX_VISIBLE_PRODUCTS).map((p) => p.name);
+  const visibleProducts = order.products.slice(0, MAX_VISIBLE_PRODUCTS);
   const extraCount = Math.max(0, order.products.length - MAX_VISIBLE_PRODUCTS);
   const [copied, setCopied] = useState(false);
 
@@ -256,7 +266,7 @@ const OrderRow = ({ order }: { order: SaleOrderRecord }) => {
   return (
     <>
       {/* Desktop */}
-      <div className="hidden md:grid grid-cols-[minmax(150px,190px)_1fr_88px_70px_105px_minmax(130px,155px)] items-start gap-x-5 border-b border-white/5 px-5 py-3.5 last:border-b-0 transition-colors hover:bg-white/[0.018]">
+      <div className="hidden md:grid grid-cols-[minmax(130px,165px)_minmax(150px,1fr)_76px_60px_94px_76px_minmax(105px,132px)_34px] items-center gap-x-3 border-b border-white/5 px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.018]">
         {/* Cliente */}
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-[#eaf2ff]">{order.client_name}</p>
@@ -264,106 +274,122 @@ const OrderRow = ({ order }: { order: SaleOrderRecord }) => {
         </div>
 
         {/* Produtos */}
-        <div className="min-w-0 flex flex-wrap items-start gap-1 pt-[1px]">
-          {visibleNames.map((name, i) => (
+        <div className="min-w-0 flex flex-wrap items-start gap-1">
+          {visibleProducts.map((p, i) => (
             <span
               key={i}
-              className="inline-block max-w-[190px] truncate rounded-md border border-white/8 bg-white/[0.035] px-2 py-[3px] text-[11px] font-medium leading-snug text-[#c8d8ed]"
+              title={p.name}
+              className="relative inline-flex h-[28px] w-[190px] items-center justify-center rounded-md border border-white/8 bg-white/[0.035] px-2 text-[11px] font-medium text-[#c8d8ed]"
             >
-              {name}
+              <span className="min-w-0 max-w-[calc(100%-32px)] truncate">{p.name}</span>
+              <span className="absolute right-1.5 shrink-0 rounded bg-white/10 px-1 text-[10px] font-bold text-[#7ec8f0]">×{p.quantity}</span>
             </span>
           ))}
           {extraCount > 0 && (
-            <span className="rounded-md border border-white/8 px-2 py-[3px] text-[11px] leading-snug text-text-secondary">
-              +{extraCount}
+            <span className="inline-flex h-[28px] w-[120px] items-center justify-center rounded-md border border-white/8 bg-white/[0.02] px-2 text-[11px] text-text-secondary">
+              +{extraCount} {extraCount === 1 ? 'produto' : 'produtos'}
             </span>
           )}
         </div>
 
         {/* Subtotal */}
-        <p className="text-right text-sm tabular-nums text-[#b8cce0]">{formatCurrency(order.subtotal)}</p>
+        <p className="text-right text-[12px] tabular-nums text-[#b8cce0]">{formatCurrency(order.subtotal)}</p>
 
         {/* Frete */}
-        <p className="text-right text-sm tabular-nums text-[#b8cce0]">{formatCurrency(order.shipping_value)}</p>
+        <p className="text-right text-[12px] tabular-nums text-[#b8cce0]">{formatCurrency(order.shipping_value)}</p>
 
         {/* Total */}
-        <p className="text-right text-[15px] font-bold tabular-nums text-white">{formatCurrency(order.total_amount)}</p>
+        <p className="text-right text-sm font-bold tabular-nums text-white">{formatCurrency(order.total_amount)}</p>
 
-        {/* Status + rastreio + data */}
-        <div className="space-y-2.5">
-          {order.order_status !== 'em_transito' && (
-            <StatusBadge
-              label={STATUS_LABEL[order.order_status] ?? order.order_status}
-              tone={STATUS_TONE[order.order_status] ?? 'default'}
-            />
-          )}
+        {/* Pago em */}
+        <p className="text-right text-[12px] text-[#7a8fa8]">
+          {order.paid_at ? formatDateOnly(order.paid_at) : '—'}
+        </p>
+
+        {/* Envio / Rastreio */}
+        <div className="min-w-0">
+          {order.order_tracking_code
+            ? <span className="block truncate font-mono text-[12px] font-semibold text-[#7ec8f0]">{order.order_tracking_code}</span>
+            : <span className="text-[12px] text-text-secondary/30">—</span>
+          }
+        </div>
+
+        {/* Ações */}
+        <div className="flex justify-end">
           {order.order_tracking_code && (
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[12px] font-semibold text-[#7ec8f0]">
-                {order.order_tracking_code}
-              </span>
-              <button
-                type="button"
-                onClick={copyTracking}
-                title="Copiar código de rastreio"
-                className="flex items-center justify-center rounded p-0.5 text-[#4a9fd4] transition hover:bg-white/10 hover:text-[#a8d8f8] active:scale-95"
-              >
-                {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-              </button>
-            </div>
-          )}
-          {order.paid_at && (
-            <p className="text-[11px] text-[#7a8fa8]">{formatDateOnly(order.paid_at)}</p>
+            <button
+              type="button"
+              onClick={copyTracking}
+              title="Copiar código de rastreio"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-[#4a9fd4] transition hover:bg-white/10 hover:text-[#a8d8f8] active:scale-95"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+            </button>
           )}
         </div>
       </div>
 
-      {/* Mobile */}
+      {/* Mobile card */}
       <div className="border-b border-white/5 px-4 py-4 last:border-b-0 md:hidden">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[#eaf2ff]">{order.client_name}</p>
             <p className="text-[12px] text-text-secondary">{formatPhoneBR(order.client_phone)}</p>
           </div>
-          <div className="shrink-0 text-right">
-            <p className="text-sm font-bold tabular-nums text-white">{formatCurrency(order.total_amount)}</p>
-            {order.order_status !== 'em_transito' && (
-              <div className="mt-1.5">
-                <StatusBadge
-                  label={STATUS_LABEL[order.order_status] ?? order.order_status}
-                  tone={STATUS_TONE[order.order_status] ?? 'default'}
-                />
-              </div>
-            )}
-          </div>
+          <p className="shrink-0 text-sm font-bold tabular-nums text-white">{formatCurrency(order.total_amount)}</p>
         </div>
 
         <div className="mt-2.5 flex flex-wrap gap-1">
-          {visibleNames.map((name, i) => (
-            <span key={i} className="inline-block max-w-[150px] truncate rounded-md border border-white/8 bg-white/[0.035] px-2 py-[2px] text-[11px] text-[#c8d8ed]">
-              {name}
+          {visibleProducts.map((p, i) => (
+            <span
+              key={i}
+              title={p.name}
+              className="relative inline-flex h-[26px] w-[160px] items-center justify-center rounded-md border border-white/8 bg-white/[0.035] px-2 text-[11px] text-[#c8d8ed]"
+            >
+              <span className="min-w-0 max-w-[calc(100%-32px)] truncate">{p.name}</span>
+              <span className="absolute right-1.5 shrink-0 rounded bg-white/10 px-1 text-[10px] font-bold text-[#7ec8f0]">×{p.quantity}</span>
             </span>
           ))}
-          {extraCount > 0 && <span className="text-[11px] text-text-secondary">+{extraCount}</span>}
-        </div>
-
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] text-text-secondary">
-          <span>Subtotal {formatCurrency(order.subtotal)}</span>
-          {order.shipping_value > 0 && <span>Frete {formatCurrency(order.shipping_value)}</span>}
-          {order.order_tracking_code && (
-            <span className="flex items-center gap-1">
-              <span className="font-mono font-semibold text-[#7ec8f0]">{order.order_tracking_code}</span>
-              <button
-                type="button"
-                onClick={copyTracking}
-                title="Copiar código de rastreio"
-                className="flex items-center justify-center rounded p-0.5 text-[#4a9fd4] transition hover:bg-white/10"
-              >
-                {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-              </button>
+          {extraCount > 0 && (
+            <span className="inline-flex h-[26px] w-[110px] items-center justify-center rounded-md border border-white/8 bg-white/[0.02] px-2 text-[11px] text-text-secondary">
+              +{extraCount} {extraCount === 1 ? 'produto' : 'produtos'}
             </span>
           )}
-          {order.paid_at && <span>{formatDateOnly(order.paid_at)}</span>}
+        </div>
+
+        <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-text-secondary/50">Subtotal</p>
+            <p className="tabular-nums text-[#b8cce0]">{formatCurrency(order.subtotal)}</p>
+          </div>
+          {order.shipping_value > 0 && (
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-text-secondary/50">Frete</p>
+              <p className="tabular-nums text-[#b8cce0]">{formatCurrency(order.shipping_value)}</p>
+            </div>
+          )}
+          {order.paid_at && (
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-text-secondary/50">Pago em</p>
+              <p className="text-[#7a8fa8]">{formatDateOnly(order.paid_at)}</p>
+            </div>
+          )}
+          {order.order_tracking_code && (
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-text-secondary/50">Rastreio</p>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <span className="font-mono font-semibold text-[#7ec8f0]">{order.order_tracking_code}</span>
+                <button
+                  type="button"
+                  onClick={copyTracking}
+                  title="Copiar código de rastreio"
+                  className="flex items-center justify-center rounded p-0.5 text-[#4a9fd4] transition hover:bg-white/10 active:scale-95"
+                >
+                  {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </>
@@ -440,6 +466,8 @@ const DashboardPage = () => {
   const paidRevenue = paidOrders.reduce((s, o) => s + o.total_amount, 0);
   const avgTicket = orders.length > 0 ? totalRevenue / orders.length : 0;
   const totalItems = orders.reduce((s, o) => s + o.items_count, 0);
+  const totalShipping = orders.reduce((s, o) => s + o.shipping_value, 0);
+  const totalUnitsSold = orders.reduce((s, o) => s + o.products.reduce((ps, p) => ps + p.quantity, 0), 0);
 
   const dateRangeLabel = useMemo(() => {
     const start = new Date(startDate + 'T00:00:00');
@@ -524,10 +552,13 @@ const DashboardPage = () => {
             <div>
               <h2 className="text-base font-semibold tracking-tight text-white sm:text-lg">Pedidos do período</h2>
               {orders.length > 0 && (
-                <p className="mt-0.5 text-sm text-text-secondary">
+                <p className="mt-0.5 text-[12px] text-text-secondary">
                   {filteredOrders.length !== orders.length
-                    ? `${filteredOrders.length} de ${orders.length} pedido${orders.length !== 1 ? 's' : ''}`
-                    : `${orders.length} pedido${orders.length !== 1 ? 's' : ''}`}
+                    ? `${filteredOrders.length} de ${orders.length} pedido${orders.length !== 1 ? 's' : ''} · `
+                    : `${orders.length} pago${orders.length !== 1 ? 's' : ''} · `}
+                  <span>{formatCurrency(totalShipping)} em fretes</span>
+                  <span className="mx-1 text-white/20">·</span>
+                  <span>{totalUnitsSold} {totalUnitsSold === 1 ? 'item' : 'itens'} vendido{totalUnitsSold !== 1 ? 's' : ''}</span>
                 </p>
               )}
             </div>
@@ -597,13 +628,15 @@ const DashboardPage = () => {
           </p>
         ) : (
           <>
-            <div className="hidden md:grid grid-cols-[minmax(150px,190px)_1fr_88px_70px_105px_minmax(130px,155px)] gap-x-5 border-b border-white/5 bg-white/[0.012] px-5 py-2.5 text-[11px] font-semibold uppercase tracking-[0.07em] text-text-secondary/55">
+            <div className="hidden md:grid grid-cols-[minmax(130px,165px)_minmax(150px,1fr)_76px_60px_94px_76px_minmax(105px,132px)_34px] gap-x-3 border-b border-white/5 bg-white/[0.012] px-5 py-2.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-text-secondary/50">
               <span>Cliente</span>
               <span>Produtos</span>
               <span className="text-right">Subtotal</span>
               <span className="text-right">Frete</span>
               <span className="text-right">Total</span>
-              <span>Pago em · Rastreio</span>
+              <span className="text-right">Pago em</span>
+              <span>Envio / Rastreio</span>
+              <span />
             </div>
             {filteredOrders.map((order) => (
               <OrderRow key={order.sale_order_id} order={order} />

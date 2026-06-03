@@ -20,12 +20,12 @@ const readTokens = () => {
   }
 
   return {
-    access: window.sessionStorage.getItem(ACCESS_KEY),
-    refresh: window.sessionStorage.getItem(REFRESH_KEY),
-    session: window.sessionStorage.getItem(SESSION_KEY),
-    user: window.sessionStorage.getItem(USER_KEY),
-    userEmail: window.sessionStorage.getItem(USER_EMAIL_KEY),
-    userName: window.sessionStorage.getItem(USER_NAME_KEY)
+    access: window.localStorage.getItem(ACCESS_KEY),
+    refresh: window.localStorage.getItem(REFRESH_KEY),
+    session: window.localStorage.getItem(SESSION_KEY),
+    user: window.localStorage.getItem(USER_KEY),
+    userEmail: window.localStorage.getItem(USER_EMAIL_KEY),
+    userName: window.localStorage.getItem(USER_NAME_KEY)
   };
 };
 
@@ -46,12 +46,12 @@ export const useAuth = () => {
   const clear = () => {
     if (typeof window === 'undefined') return;
 
-    window.sessionStorage.removeItem(ACCESS_KEY);
-    window.sessionStorage.removeItem(REFRESH_KEY);
-    window.sessionStorage.removeItem(SESSION_KEY);
-    window.sessionStorage.removeItem(USER_KEY);
-    window.sessionStorage.removeItem(USER_EMAIL_KEY);
-    window.sessionStorage.removeItem(USER_NAME_KEY);
+    window.localStorage.removeItem(ACCESS_KEY);
+    window.localStorage.removeItem(REFRESH_KEY);
+    window.localStorage.removeItem(SESSION_KEY);
+    window.localStorage.removeItem(USER_KEY);
+    window.localStorage.removeItem(USER_EMAIL_KEY);
+    window.localStorage.removeItem(USER_NAME_KEY);
     setTokens(readTokens());
   };
 
