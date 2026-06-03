@@ -2,6 +2,47 @@ import { purchaseOrders, saleOrders } from '@/mocks/orders';
 import { PurchaseOrder, SaleOrder } from '@/types/domain';
 import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage, fetchWithAuth } from '@/lib/api';
 
+const buildLabelPageUrl = (frente: string, verso: string): string => {
+  const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Etiqueta</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: sans-serif; background: #0f172a; display: flex; flex-direction: column; height: 100vh; }
+  .toolbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #1e293b; border-bottom: 1px solid #334155; flex-shrink: 0; }
+  .toolbar button { padding: 6px 18px; background: #3b82f6; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; }
+  .toolbar button:hover { background: #2563eb; }
+  .toolbar span { font-size: 12px; color: #64748b; }
+  .pages { display: grid; grid-template-columns: 1fr 1fr; flex: 1; gap: 1px; background: #334155; }
+  .page-wrap { display: flex; flex-direction: column; background: #0f172a; }
+  .page-label { padding: 5px 12px; font-size: 11px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; background: #1e293b; flex-shrink: 0; }
+  iframe { width: 100%; flex: 1; border: none; }
+  @media print { body { display: none; } }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <button onclick="window.open('${frente}','_blank');window.open('${verso}','_blank')">Imprimir</button>
+  <span>Clique em Imprimir para abrir cada página</span>
+</div>
+<div class="pages">
+  <div class="page-wrap">
+    <div class="page-label">Frente</div>
+    <iframe src="${frente}"></iframe>
+  </div>
+  <div class="page-wrap">
+    <div class="page-label">Verso</div>
+    <iframe src="${verso}"></iframe>
+  </div>
+</div>
+</body>
+</html>`;
+  const blob = new Blob([html], { type: 'text/html' });
+  return URL.createObjectURL(blob);
+};
+
 export const getSaleOrders = async (): Promise<SaleOrder[]> => saleOrders;
 export const getPurchaseOrders = async (): Promise<PurchaseOrder[]> => purchaseOrders;
 
@@ -88,6 +129,15 @@ export const getLabelUrl = async (saleOrderId: number): Promise<string> => {
 
   const data = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) throw new Error(getErrorMessage(data) || 'Falha ao buscar etiqueta.');
+
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    const obj = data as Record<string, unknown>;
+    if (typeof obj.frente === 'string' && typeof obj.verso === 'string') {
+      return buildLabelPageUrl(obj.frente, obj.verso);
+    }
+    if (typeof obj.frente === 'string') return obj.frente;
+    if (typeof obj.verso === 'string') return obj.verso;
+  }
 
   const url = Array.isArray(data) ? data[0] : (data as Record<string, unknown>)?.url;
   if (typeof url !== 'string') throw new Error('URL da etiqueta não encontrada.');
