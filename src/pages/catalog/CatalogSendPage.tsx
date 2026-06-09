@@ -6,6 +6,7 @@ import {
   Phone,
   Search,
   Send,
+  Shield,
   ShoppingCart,
   User,
   X
@@ -48,6 +49,7 @@ const CatalogSendPage = () => {
   const [loadingClients, setLoadingClients] = useState(false);
   const [selectedClient, setSelectedClient] = useState<CatalogClient | null>(null);
   const [manualPhone, setManualPhone] = useState('');
+  const [includeInsurance, setIncludeInsurance] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -148,7 +150,7 @@ const CatalogSendPage = () => {
     setSending(true);
     setSendError(null);
     try {
-      await sendCatalogToClient(productIds, phone, false);
+      await sendCatalogToClient(productIds, phone, includeInsurance);
       toast.success('Catálogo enviado com sucesso!', {
         description: `${productIds.length} produto${productIds.length !== 1 ? 's' : ''} enviado${productIds.length !== 1 ? 's' : ''} ao cliente.`
       });
@@ -587,6 +589,49 @@ const CatalogSendPage = () => {
                 </p>
               </div>
             )}
+          </div>
+
+          {/* Insurance toggle */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]">
+              Opções adicionais
+            </p>
+            <button
+              type="button"
+              onClick={() => setIncludeInsurance((v) => !v)}
+              className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-all ${
+                includeInsurance
+                  ? 'border-emerald-400/50 bg-emerald-500/[0.09]'
+                  : 'border-white/10 bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.04]'
+              }`}
+            >
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                  includeInsurance ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/[0.05] text-[#6f8299]'
+                }`}
+              >
+                <Shield className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className={`text-sm font-semibold ${includeInsurance ? 'text-emerald-200' : 'text-[#dbe7f7]'}`}>
+                  Incluir seguro
+                </p>
+                <p className="text-xs text-text-secondary">
+                  Cliente deseja adicionar seguro ao pedido
+                </p>
+              </div>
+              <div
+                className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                  includeInsurance ? 'bg-emerald-500' : 'bg-white/15'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                    includeInsurance ? 'translate-x-4' : 'translate-x-0.5'
+                  }`}
+                />
+              </div>
+            </button>
           </div>
 
           {sendError && (
