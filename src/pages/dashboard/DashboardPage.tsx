@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Copy, Printer, RefreshCw, Search, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Copy, Printer, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import StatCard from '@/components/ui/StatCard';
 import SectionCard from '@/components/ui/SectionCard';
@@ -264,7 +264,12 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
 
         {/* Cliente */}
         <div className="min-w-0 pt-px">
-          <p className="truncate text-[13px] font-medium text-[#dce8f8]">{order.client_name}</p>
+          <div className="flex items-center gap-1.5">
+            <p className="truncate text-[13px] font-medium text-[#dce8f8]">{order.client_name}</p>
+            {order.include_insurance && (
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" title="Com seguro" />
+            )}
+          </div>
           <p className="mt-0.5 text-[11px] text-text-secondary/55">{formatPhoneBR(order.client_phone)}</p>
         </div>
 
@@ -365,7 +370,12 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
       <div className="border-b border-white/[0.04] px-4 py-3.5 last:border-b-0 md:hidden">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-medium text-[#dce8f8]">{order.client_name}</p>
+            <div className="flex items-center gap-1.5">
+              <p className="truncate text-[13px] font-medium text-[#dce8f8]">{order.client_name}</p>
+              {order.include_insurance && (
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" title="Com seguro" />
+              )}
+            </div>
             <p className="text-[11px] text-text-secondary/55">{formatPhoneBR(order.client_phone)}</p>
           </div>
           <div className="shrink-0 text-right">

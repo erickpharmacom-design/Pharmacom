@@ -111,7 +111,27 @@ export const getSalesOrders = async ({
     throw new Error(getErrorMessage(data) || 'Falha ao buscar pedidos.');
   }
 
-  return list as SaleOrderRecord[];
+  return list.map((item: Record<string, unknown>) => ({
+    sale_order_id: (item.sale_order_id ?? item.id) as number,
+    created_at: item.created_at as string,
+    client_id: item.client_id as number,
+    client_name: (item.client_name ?? item.full_name) as string,
+    client_phone: (item.client_phone ?? item.phone) as string,
+    order_status: (item.order_status ?? item.status) as string,
+    subtotal: item.subtotal as number,
+    shipping_value: item.shipping_value as number,
+    payment_fee_value: item.payment_fee_value as number,
+    total_amount: item.total_amount as number,
+    include_insurance: (item.include_insurance ?? false) as boolean,
+    insurance_value: (item.insurance_value ?? 0) as number,
+    payment_type: item.payment_type as string,
+    payment_status: item.payment_status as string,
+    paid_at: item.paid_at as string | null,
+    order_tracking_code: item.order_tracking_code as string | null,
+    label_printed_at: item.label_printed_at as string | null,
+    items_count: item.items_count as number,
+    products: (item.products ?? []) as SaleOrderRecord['products'],
+  }));
 };
 
 export const getLabelUrl = async (saleOrderId: number): Promise<string> => {

@@ -66,10 +66,6 @@ const AppSidebar = ({ mobile = false, onNavigate, onRequestClose }: AppSidebarPr
           ) : null}
         </div>
 
-        <p className="px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-secondary/75">
-          Menu
-        </p>
-
         <nav className="space-y-1">
           {navItems.map((item) => {
             const active = location.pathname.startsWith(item.path);
@@ -93,28 +89,21 @@ const AppSidebar = ({ mobile = false, onNavigate, onRequestClose }: AppSidebarPr
         </nav>
       </div>
 
-      <div className="border-t border-white/5 px-3 py-3">
-        <div className="relative rounded-xl border border-white/10 bg-white/[0.035] px-3 py-2.5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-primary/15 text-xs font-semibold text-primary">
-              {userInitial}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-white">{userLabel}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                void handleLogout();
-                onNavigate?.();
-              }}
-              disabled={logoutLoading}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-white/8 hover:text-white disabled:cursor-not-allowed disabled:opacity-70"
-              aria-label="Sair da conta"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+      <div className="border-t border-white/[0.05] px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary/70">
+            {userInitial}
           </div>
+          <p className="min-w-0 flex-1 truncate text-[12px] text-text-secondary/60">{userLabel}</p>
+          <button
+            type="button"
+            onClick={() => { void handleLogout(); onNavigate?.(); }}
+            disabled={logoutLoading}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-secondary/35 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+            aria-label="Sair da conta"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
     </aside>
