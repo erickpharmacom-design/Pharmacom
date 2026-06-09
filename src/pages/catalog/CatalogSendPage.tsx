@@ -107,6 +107,7 @@ const CatalogSendPage = () => {
     setSelectedClient(null);
     setClientSearch('');
     setManualPhone('');
+    setIncludeInsurance(true);
     setClientMode('search');
     setLoadingClients(true);
     try {
