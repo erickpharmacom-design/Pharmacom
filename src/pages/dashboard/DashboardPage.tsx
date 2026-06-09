@@ -267,7 +267,7 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
           <div className="flex items-center gap-1.5">
             <p className="truncate text-[13px] font-medium text-[#dce8f8]">{order.client_name}</p>
             {order.include_insurance && (
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" title="Com seguro" />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" aria-label="Com seguro" />
             )}
           </div>
           <p className="mt-0.5 text-[11px] text-text-secondary/55">{formatPhoneBR(order.client_phone)}</p>
@@ -373,7 +373,7 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
             <div className="flex items-center gap-1.5">
               <p className="truncate text-[13px] font-medium text-[#dce8f8]">{order.client_name}</p>
               {order.include_insurance && (
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" title="Com seguro" />
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" aria-label="Com seguro" />
               )}
             </div>
             <p className="text-[11px] text-text-secondary/55">{formatPhoneBR(order.client_phone)}</p>
