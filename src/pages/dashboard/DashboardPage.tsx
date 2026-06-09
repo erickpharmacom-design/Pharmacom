@@ -4,31 +4,16 @@ import { Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, Co
 import PageHeader from '@/components/ui/PageHeader';
 import StatCard from '@/components/ui/StatCard';
 import SectionCard from '@/components/ui/SectionCard';
-import StatusBadge from '@/components/ui/StatusBadge';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { formatCurrency, formatPhoneBR } from '@/utils/format';
 import { getSalesOrders, getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
 import { getAccessToken } from '@/lib/api';
 
-const STATUS_LABEL: Record<string, string> = {
-  draft: 'Rascunho',
-  orcamento: 'Orçamento',
-  confirmado: 'Confirmado',
-  pago: 'Pago',
-  em_transito: 'Em trânsito',
-  finalizado: 'Finalizado',
-  cancelado: 'Cancelado'
-};
-
-const STATUS_TONE: Record<string, 'default' | 'success' | 'warning' | 'danger' | 'info'> = {
-  draft: 'default',
-  orcamento: 'warning',
-  confirmado: 'info',
-  pago: 'success',
-  em_transito: 'info',
-  finalizado: 'success',
-  cancelado: 'danger'
+const PAYMENT_LABEL: Record<string, string> = {
+  pix: 'PIX',
+  credit_card: 'Cartão',
+  boleto: 'Boleto',
 };
 
 const getMonthStart = () => {
@@ -244,12 +229,10 @@ const DATE_PRESETS: { id: DatePreset; label: string; getRange: () => { start: Da
       };
     },
   },
-  { id: 'custom', label: 'Personalizado', getRange: () => ({ start: getMonthStart(), end: new Date() }) },
+  { id: 'custom', label: 'Período', getRange: () => ({ start: getMonthStart(), end: new Date() }) },
 ];
 
-// ─── Order row ───────────────────────────────────────────────────────────────
-
-const MAX_VISIBLE_PRODUCTS = 2;
+// ─── Order row ────────────────────────────────────────────────────────────────
 
 interface OrderRowProps {
   order: SaleOrderRecord;
@@ -260,8 +243,8 @@ interface OrderRowProps {
 }
 
 const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: OrderRowProps) => {
-  const visibleProducts = order.products.slice(0, MAX_VISIBLE_PRODUCTS);
-  const extraCount = Math.max(0, order.products.length - MAX_VISIBLE_PRODUCTS);
+  const firstProduct = order.products[0];
+  const extraCount = Math.max(0, order.products.length - 1);
   const [copied, setCopied] = useState(false);
   const printed = !!order.label_printed_at;
 
@@ -272,157 +255,183 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
     setTimeout(() => setCopied(false), 1800);
   };
 
+  const hasBreakdown = order.shipping_value > 0 || order.payment_fee_value > 0;
+
   return (
     <>
       {/* Desktop */}
-      <div className="hidden md:grid grid-cols-[minmax(130px,165px)_minmax(150px,1fr)_76px_60px_94px_76px_minmax(105px,132px)_80px] items-center gap-x-3 border-b border-white/5 px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.018]">
+      <div className="hidden md:grid grid-cols-[minmax(148px,190px)_1fr_112px_76px_minmax(118px,150px)_60px] items-start gap-x-4 border-b border-white/[0.04] px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.015]">
+
         {/* Cliente */}
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-[#eaf2ff]">{order.client_name}</p>
-          <p className="mt-0.5 text-[12px] text-text-secondary">{formatPhoneBR(order.client_phone)}</p>
+        <div className="min-w-0 pt-px">
+          <p className="truncate text-[13px] font-medium text-[#dce8f8]">{order.client_name}</p>
+          <p className="mt-0.5 text-[11px] text-text-secondary/55">{formatPhoneBR(order.client_phone)}</p>
         </div>
 
         {/* Produtos */}
-        <div className="min-w-0 flex flex-wrap items-start gap-1">
-          {visibleProducts.map((p, i) => (
-            <span
-              key={i}
-              title={p.name}
-              className="relative inline-flex h-[28px] w-[190px] items-center justify-center rounded-md border border-white/8 bg-white/[0.035] px-2 text-[11px] font-medium text-[#c8d8ed]"
-            >
-              <span className="min-w-0 max-w-[calc(100%-32px)] truncate">{p.name}</span>
-              <span className="absolute right-1.5 shrink-0 rounded bg-white/10 px-1 text-[10px] font-bold text-[#7ec8f0]">×{p.quantity}</span>
-            </span>
-          ))}
-          {extraCount > 0 && (
-            <span className="inline-flex h-[28px] w-[120px] items-center justify-center rounded-md border border-white/8 bg-white/[0.02] px-2 text-[11px] text-text-secondary">
-              +{extraCount} {extraCount === 1 ? 'produto' : 'produtos'}
-            </span>
+        <div className="min-w-0 pt-px">
+          {order.products.length > 0 ? (
+            <div className="space-y-0.5">
+              {order.products.map((product, i) => (
+                <p key={i} className="truncate text-[13px] leading-snug text-[#c4d6ec]">
+                  {product.brand && (
+                    <span>[ {product.brand} ] - </span>
+                  )}
+                  <span>{product.name}</span>
+                  {product.quantity > 1 && (
+                    <span className="ml-1.5 text-[11px] text-text-secondary/50">×{product.quantity}</span>
+                  )}
+                </p>
+              ))}
+            </div>
+          ) : (
+            <span className="text-[13px] text-text-secondary/30">—</span>
           )}
         </div>
 
-        {/* Subtotal */}
-        <p className="text-right text-[12px] tabular-nums text-[#b8cce0]">{formatCurrency(order.subtotal)}</p>
-
-        {/* Frete */}
-        <p className="text-right text-[12px] tabular-nums text-[#b8cce0]">{formatCurrency(order.shipping_value)}</p>
-
         {/* Total */}
-        <p className="text-right text-sm font-bold tabular-nums text-white">{formatCurrency(order.total_amount)}</p>
+        <div className="pt-px text-right">
+          <p className="text-[14px] font-semibold tabular-nums text-white">
+            {formatCurrency(order.total_amount)}
+          </p>
+          {hasBreakdown && (
+            <p className="mt-0.5 text-[10px] tabular-nums text-text-secondary/40">
+              {formatCurrency(order.subtotal)} + {formatCurrency(order.shipping_value)}
+            </p>
+          )}
+        </div>
 
-        {/* Pago em */}
-        <p className="text-right text-[12px] text-[#7a8fa8]">
-          {order.paid_at ? formatDateOnly(order.paid_at) : '—'}
-        </p>
+        {/* Data + Pagamento */}
+        <div className="pt-px text-right">
+          <p className="text-[12px] text-[#6a8099]">
+            {order.paid_at ? formatDateOnly(order.paid_at) : '—'}
+          </p>
+          <p className="mt-0.5 text-[10px] text-text-secondary/40">
+            {PAYMENT_LABEL[order.payment_type] ?? order.payment_type}
+          </p>
+        </div>
 
-        {/* Envio / Rastreio */}
-        <div className="min-w-0">
-          {order.order_tracking_code
-            ? <span className="block truncate font-mono text-[12px] font-semibold text-[#7ec8f0]">{order.order_tracking_code}</span>
-            : <span className="text-[12px] text-text-secondary/30">—</span>
-          }
+        {/* Rastreio */}
+        <div className="min-w-0 pt-px">
+          {order.order_tracking_code ? (
+            <div className="flex items-center gap-1.5">
+              <span className="truncate font-mono text-[11px] font-medium text-[#5a9ec8]">
+                {order.order_tracking_code}
+              </span>
+              <button
+                type="button"
+                onClick={copyTracking}
+                title="Copiar código"
+                className="shrink-0 text-[#3a6a8a] transition hover:text-[#8ac8f0] active:scale-95"
+              >
+                {copied
+                  ? <Check className="h-3 w-3 text-emerald-400" />
+                  : <Copy className="h-3 w-3" />}
+              </button>
+            </div>
+          ) : (
+            <span className="text-[12px] text-text-secondary/20">—</span>
+          )}
         </div>
 
         {/* Ações */}
-        <div className="flex justify-end items-center gap-1">
+        <div className="flex items-center justify-end gap-0.5 pt-px">
           <button
             type="button"
             onClick={onPrint}
             disabled={isPrinting}
             title="Imprimir etiqueta"
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-text-secondary transition hover:bg-white/10 hover:text-white disabled:opacity-40 active:scale-95"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary/50 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-30 active:scale-95"
           >
             <Printer className={`h-3.5 w-3.5 ${isPrinting ? 'animate-pulse' : ''}`} />
           </button>
-
           <button
             type="button"
             onClick={onTogglePrinted}
             disabled={isToggling}
             title={printed ? 'Marcar como não impresso' : 'Marcar como impresso'}
-            className={`flex h-7 w-7 items-center justify-center rounded-lg transition disabled:opacity-40 active:scale-95 ${
+            className={`flex h-7 w-7 items-center justify-center rounded-md transition disabled:opacity-30 active:scale-95 ${
               printed
-                ? 'text-emerald-400 hover:bg-emerald-500/10'
-                : 'text-text-secondary hover:bg-white/10 hover:text-white'
+                ? 'text-emerald-400/70 hover:bg-emerald-500/[0.07]'
+                : 'text-text-secondary/50 hover:bg-white/[0.07] hover:text-white'
             }`}
           >
             {printed ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Circle className="h-3.5 w-3.5" />}
           </button>
-
-          {order.order_tracking_code && (
-            <button
-              type="button"
-              onClick={copyTracking}
-              title="Copiar código de rastreio"
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-[#4a9fd4] transition hover:bg-white/10 hover:text-[#a8d8f8] active:scale-95"
-            >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-            </button>
-          )}
         </div>
       </div>
 
       {/* Mobile card */}
-      <div className="border-b border-white/5 px-4 py-4 last:border-b-0 md:hidden">
+      <div className="border-b border-white/[0.04] px-4 py-3.5 last:border-b-0 md:hidden">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#eaf2ff]">{order.client_name}</p>
-            <p className="text-[12px] text-text-secondary">{formatPhoneBR(order.client_phone)}</p>
+            <p className="text-[13px] font-medium text-[#dce8f8]">{order.client_name}</p>
+            <p className="text-[11px] text-text-secondary/55">{formatPhoneBR(order.client_phone)}</p>
           </div>
-          <p className="shrink-0 text-sm font-bold tabular-nums text-white">{formatCurrency(order.total_amount)}</p>
+          <div className="shrink-0 text-right">
+            <p className="text-[14px] font-semibold tabular-nums text-white">
+              {formatCurrency(order.total_amount)}
+            </p>
+            <p className="mt-0.5 text-[10px] text-text-secondary/40">
+              {order.paid_at ? formatDateOnly(order.paid_at) : '—'}
+            </p>
+          </div>
         </div>
 
-        <div className="mt-2.5 flex flex-wrap gap-1">
-          {visibleProducts.map((p, i) => (
-            <span
-              key={i}
-              title={p.name}
-              className="relative inline-flex h-[26px] w-[160px] items-center justify-center rounded-md border border-white/8 bg-white/[0.035] px-2 text-[11px] text-[#c8d8ed]"
+        {order.products.length > 0 && (
+          <div className="mt-2 space-y-0.5">
+            {order.products.map((product, i) => (
+              <p key={i} className="truncate text-[12px] leading-snug text-[#b4c8e0]">
+                {product.brand && (
+                  <span>[ {product.brand} ] - </span>
+                )}
+                {product.name}
+                {product.quantity > 1 && (
+                  <span className="ml-1 text-text-secondary/50">×{product.quantity}</span>
+                )}
+              </p>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-2.5 flex items-center justify-between">
+          {order.order_tracking_code ? (
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-[11px] font-medium text-[#5a9ec8]">
+                {order.order_tracking_code}
+              </span>
+              <button
+                type="button"
+                onClick={copyTracking}
+                className="text-[#3a6a8a] transition hover:text-[#8ac8f0] active:scale-95"
+              >
+                {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+              </button>
+            </div>
+          ) : <span />}
+
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={onPrint}
+              disabled={isPrinting}
+              title="Imprimir etiqueta"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary/50 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-30"
             >
-              <span className="min-w-0 max-w-[calc(100%-32px)] truncate">{p.name}</span>
-              <span className="absolute right-1.5 shrink-0 rounded bg-white/10 px-1 text-[10px] font-bold text-[#7ec8f0]">×{p.quantity}</span>
-            </span>
-          ))}
-          {extraCount > 0 && (
-            <span className="inline-flex h-[26px] w-[110px] items-center justify-center rounded-md border border-white/8 bg-white/[0.02] px-2 text-[11px] text-text-secondary">
-              +{extraCount} {extraCount === 1 ? 'produto' : 'produtos'}
-            </span>
-          )}
-        </div>
-
-        <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2 text-[11px]">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-text-secondary/50">Subtotal</p>
-            <p className="tabular-nums text-[#b8cce0]">{formatCurrency(order.subtotal)}</p>
+              <Printer className={`h-3.5 w-3.5 ${isPrinting ? 'animate-pulse' : ''}`} />
+            </button>
+            <button
+              type="button"
+              onClick={onTogglePrinted}
+              disabled={isToggling}
+              title={printed ? 'Marcar como não impresso' : 'Marcar como impresso'}
+              className={`flex h-7 w-7 items-center justify-center rounded-md transition disabled:opacity-30 ${
+                printed ? 'text-emerald-400/70' : 'text-text-secondary/50 hover:bg-white/[0.07] hover:text-white'
+              }`}
+            >
+              {printed ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Circle className="h-3.5 w-3.5" />}
+            </button>
           </div>
-          {order.shipping_value > 0 && (
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-text-secondary/50">Frete</p>
-              <p className="tabular-nums text-[#b8cce0]">{formatCurrency(order.shipping_value)}</p>
-            </div>
-          )}
-          {order.paid_at && (
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-text-secondary/50">Pago em</p>
-              <p className="text-[#7a8fa8]">{formatDateOnly(order.paid_at)}</p>
-            </div>
-          )}
-          {order.order_tracking_code && (
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-text-secondary/50">Rastreio</p>
-              <div className="mt-0.5 flex items-center gap-1.5">
-                <span className="font-mono font-semibold text-[#7ec8f0]">{order.order_tracking_code}</span>
-                <button
-                  type="button"
-                  onClick={copyTracking}
-                  title="Copiar código de rastreio"
-                  className="flex items-center justify-center rounded p-0.5 text-[#4a9fd4] transition hover:bg-white/10 active:scale-95"
-                >
-                  {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </>
@@ -473,9 +482,7 @@ const DashboardPage = () => {
     [startDate, endDate]
   );
 
-  useEffect(() => {
-    void loadOrders();
-  }, [loadOrders]);
+  useEffect(() => { void loadOrders(); }, [loadOrders]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -523,8 +530,8 @@ const DashboardPage = () => {
       ? orders.filter((o) => {
           const t = norm(search);
           return (
-            norm(o.client_name).includes(t) ||
-            o.client_phone.includes(search.replace(/\D/g, '')) ||
+            norm(o.client_name ?? '').includes(t) ||
+            (o.client_phone ?? '').includes(search.replace(/\D/g, '')) ||
             (o.order_tracking_code ?? '').toLowerCase().includes(t) ||
             o.products.some((p) => norm(p.name).includes(t))
           );
@@ -556,9 +563,9 @@ const DashboardPage = () => {
       type="button"
       onClick={() => void loadOrders({ silent: true })}
       disabled={refreshing}
-      className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-xs font-medium text-text-secondary transition hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+      className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-transparent px-3 py-1.5 text-[11px] font-medium text-text-secondary/60 transition hover:border-white/[0.15] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
     >
-      {refreshing ? <ButtonSpinner className="text-text-secondary" /> : <RefreshCw className="h-3.5 w-3.5" />}
+      {refreshing ? <ButtonSpinner className="text-text-secondary" /> : <RefreshCw className="h-3 w-3" />}
       Atualizar
     </button>
   );
@@ -584,7 +591,7 @@ const DashboardPage = () => {
       />
 
       {error && (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+        <div className="rounded-xl border border-rose-400/30 bg-rose-500/[0.07] px-4 py-3 text-sm text-rose-200/90">
           {error}
         </div>
       )}
@@ -594,7 +601,6 @@ const DashboardPage = () => {
         <StatCard
           label="Total faturado"
           value={formatCurrency(totalRevenue)}
-          tone="positive"
           helper={`${paidOrders.length} pago${paidOrders.length !== 1 ? 's' : ''} · ${formatCurrency(paidRevenue)}`}
           mobileCompact
         />
@@ -618,81 +624,73 @@ const DashboardPage = () => {
         />
       </div>
 
-      {/* Orders list */}
-      <section className="card-surface overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-white/10 px-5 py-4">
-          {/* Title + search */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Orders section */}
+      <section className="overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.025]">
+
+        {/* Controls */}
+        <div className="border-b border-white/[0.05] px-5 py-4 space-y-3">
+
+          {/* Row 1: title + search */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-base font-semibold tracking-tight text-white sm:text-lg">Pedidos do período</h2>
+              <h2 className="text-[15px] font-semibold text-white">Pedidos do período</h2>
               {orders.length > 0 && (
-                <p className="mt-0.5 text-[12px] text-text-secondary">
+                <p className="mt-0.5 text-[11px] text-text-secondary/55">
                   {filteredOrders.length !== orders.length
-                    ? `${filteredOrders.length} de ${orders.length} pedido${orders.length !== 1 ? 's' : ''} · `
-                    : `${orders.length} pago${orders.length !== 1 ? 's' : ''} · `}
-                  <span>{formatCurrency(totalShipping)} em fretes</span>
-                  <span className="mx-1 text-white/20">·</span>
-                  <span>{totalUnitsSold} {totalUnitsSold === 1 ? 'item' : 'itens'} vendido{totalUnitsSold !== 1 ? 's' : ''}</span>
+                    ? `${filteredOrders.length} de ${orders.length} pedido${orders.length !== 1 ? 's' : ''}`
+                    : `${orders.length} pedido${orders.length !== 1 ? 's' : ''}`}
+                  {' · '}{formatCurrency(totalShipping)} em fretes
+                  {' · '}{totalUnitsSold} {totalUnitsSold === 1 ? 'item' : 'itens'}
                 </p>
               )}
             </div>
-            <div className="group flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 transition-colors focus-within:border-primary/45 sm:w-64">
-              <Search className="h-3.5 w-3.5 shrink-0 text-text-secondary/80 transition-colors group-focus-within:text-primary" />
+            <div className="group flex items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.03] px-3 py-1.5 transition focus-within:border-primary/35 sm:w-52">
+              <Search className="h-3.5 w-3.5 shrink-0 text-text-secondary/45 transition group-focus-within:text-primary" />
               <input
-                className="min-w-0 flex-1 bg-transparent text-sm text-[#eef5ff] outline-none placeholder:text-text-secondary/60"
-                placeholder="Buscar cliente, produto, rastreio..."
+                className="min-w-0 flex-1 bg-transparent text-[13px] text-[#eef5ff] outline-none placeholder:text-text-secondary/35"
+                placeholder="Buscar..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
               {search && (
-                <button type="button" onClick={() => setSearch('')} className="shrink-0 text-text-secondary transition-colors hover:text-white">
-                  <X className="h-3.5 w-3.5" />
+                <button type="button" onClick={() => setSearch('')} className="shrink-0 text-text-secondary/45 transition hover:text-white">
+                  <X className="h-3 w-3" />
                 </button>
               )}
             </div>
           </div>
 
-          {/* Date presets */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
-            {DATE_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => setDatePreset(preset.id)}
-                className={[
-                  'shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition',
-                  datePreset === preset.id
-                    ? 'border-primary/40 bg-primary/15 text-[#9dd3fa]'
-                    : 'border-white/10 bg-white/[0.04] text-text-secondary hover:border-white/20 hover:text-white',
-                ].join(' ')}
-              >
-                {preset.label}
-              </button>
-            ))}
+          {/* Row 2: date segments + print filter */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex gap-0 overflow-hidden rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5">
+              {DATE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setDatePreset(preset.id)}
+                  className={`whitespace-nowrap rounded-[5px] px-2.5 py-[5px] text-[11px] font-medium transition ${
+                    datePreset === preset.id
+                      ? 'bg-white/[0.09] text-white shadow-sm'
+                      : 'text-text-secondary/55 hover:text-white/80'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <select
+              value={printFilter}
+              onChange={(e) => setPrintFilter(e.target.value as typeof printFilter)}
+              className="cursor-pointer rounded-lg border border-white/[0.07] bg-[#0c1825] px-2.5 py-[6px] text-[11px] text-text-secondary/60 outline-none transition hover:border-white/[0.13] hover:text-white focus:border-primary/35"
+            >
+              <option value="all">Todos</option>
+              <option value="not_printed">Não impresso</option>
+              <option value="printed">Impresso</option>
+            </select>
           </div>
 
-          {/* Print filter */}
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] text-text-secondary">Impressão:</span>
-            {(['all', 'not_printed', 'printed'] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setPrintFilter(f)}
-                className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
-                  printFilter === f
-                    ? f === 'printed'
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
-                      : 'border-primary/40 bg-primary/15 text-[#9dd3fa]'
-                    : 'border-white/10 bg-white/[0.04] text-text-secondary hover:border-white/20 hover:text-white'
-                }`}
-              >
-                {{ all: 'Todos', not_printed: 'Não impresso', printed: 'Impresso' }[f]}
-              </button>
-            ))}
-          </div>
-
-          {/* Custom date range inputs */}
+          {/* Custom date range */}
           {datePreset === 'custom' && (
             <div className="flex flex-wrap items-center gap-2">
               <DatePickerButton
@@ -718,19 +716,18 @@ const DashboardPage = () => {
         </div>
 
         {filteredOrders.length === 0 ? (
-          <p className="px-5 py-12 text-center text-sm text-text-secondary">
+          <p className="px-5 py-12 text-center text-[13px] text-text-secondary/45">
             {search ? 'Nenhum pedido encontrado para esta busca.' : 'Nenhum pedido encontrado no período.'}
           </p>
         ) : (
           <>
-            <div className="hidden md:grid grid-cols-[minmax(130px,165px)_minmax(150px,1fr)_76px_60px_94px_76px_minmax(105px,132px)_80px] gap-x-3 border-b border-white/5 bg-white/[0.012] px-5 py-2.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-text-secondary/50">
+            {/* Table header */}
+            <div className="hidden md:grid grid-cols-[minmax(148px,190px)_1fr_112px_76px_minmax(118px,150px)_60px] gap-x-4 border-b border-white/[0.04] px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/30">
               <span>Cliente</span>
               <span>Produtos</span>
-              <span className="text-right">Subtotal</span>
-              <span className="text-right">Frete</span>
               <span className="text-right">Total</span>
-              <span className="text-right">Pago em</span>
-              <span>Envio / Rastreio</span>
+              <span className="text-right">Data</span>
+              <span>Rastreio</span>
               <span />
             </div>
             {filteredOrders.map((order) => (
