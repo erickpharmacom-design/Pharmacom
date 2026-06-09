@@ -29,6 +29,19 @@ const TRACKING_STATUS_LABEL: Record<string, string> = {
   paused: 'Pausado',
 };
 
+const TRACKING_STATUS_STYLE: Record<string, string> = {
+  pending:     'bg-amber-500/10 text-amber-300/80 ring-amber-500/20',
+  released:    'bg-blue-500/10 text-blue-300/80 ring-blue-500/20',
+  generated:   'bg-violet-500/10 text-violet-300/80 ring-violet-500/20',
+  posted:      'bg-orange-500/10 text-orange-300/80 ring-orange-500/20',
+  received:    'bg-sky-500/10 text-sky-300/80 ring-sky-500/20',
+  delivered:   'bg-emerald-500/10 text-emerald-300/80 ring-emerald-500/20',
+  cancelled:   'bg-rose-500/10 text-rose-300/80 ring-rose-500/20',
+  undelivered: 'bg-rose-500/10 text-rose-300/80 ring-rose-500/20',
+  suspended:   'bg-yellow-500/10 text-yellow-300/80 ring-yellow-500/20',
+  paused:      'bg-slate-500/10 text-slate-300/70 ring-slate-500/20',
+};
+
 const getMonthStart = () => {
   const n = new Date();
   return new Date(n.getFullYear(), n.getMonth(), 1);
@@ -351,9 +364,9 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
             <span className="text-[12px] text-text-secondary/20">—</span>
           )}
           {order.order_tracking_status && (
-            <p className="mt-0.5 text-[10px] text-text-secondary/45">
+            <span className={`mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${TRACKING_STATUS_STYLE[order.order_tracking_status] ?? 'bg-white/5 text-text-secondary/60 ring-white/10'}`}>
               {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
-            </p>
+            </span>
           )}
         </div>
 
