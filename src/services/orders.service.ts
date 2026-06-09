@@ -73,6 +73,7 @@ export interface SaleOrderRecord {
   payment_status: string;
   paid_at: string | null;
   order_tracking_code: string | null;
+  order_tracking_status: string | null;
   label_printed_at: string | null;
   items_count: number;
   products: SaleOrderProduct[];
@@ -128,6 +129,7 @@ export const getSalesOrders = async ({
     payment_status: item.payment_status as string,
     paid_at: item.paid_at as string | null,
     order_tracking_code: item.order_tracking_code as string | null,
+    order_tracking_status: (item.order_tracking_status ?? null) as string | null,
     label_printed_at: item.label_printed_at as string | null,
     items_count: item.items_count as number,
     products: (item.products ?? []) as SaleOrderRecord['products'],

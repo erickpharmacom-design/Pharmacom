@@ -16,6 +16,19 @@ const PAYMENT_LABEL: Record<string, string> = {
   boleto: 'Boleto',
 };
 
+const TRACKING_STATUS_LABEL: Record<string, string> = {
+  pending: 'Aguardando liberação',
+  released: 'Frete liberado',
+  generated: 'Etiqueta gerada',
+  posted: 'Postado',
+  received: 'Em trânsito',
+  delivered: 'Entregue',
+  cancelled: 'Cancelado',
+  undelivered: 'Não entregue',
+  suspended: 'Suspenso',
+  paused: 'Pausado',
+};
+
 const getMonthStart = () => {
   const n = new Date();
   return new Date(n.getFullYear(), n.getMonth(), 1);
@@ -337,6 +350,11 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
           ) : (
             <span className="text-[12px] text-text-secondary/20">—</span>
           )}
+          {order.order_tracking_status && (
+            <p className="mt-0.5 text-[10px] text-text-secondary/45">
+              {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
+            </p>
+          )}
         </div>
 
         {/* Ações */}
@@ -406,17 +424,24 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
 
         <div className="mt-2.5 flex items-center justify-between">
           {order.order_tracking_code ? (
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[11px] font-medium text-[#5a9ec8]">
-                {order.order_tracking_code}
-              </span>
-              <button
-                type="button"
-                onClick={copyTracking}
-                className="text-[#3a6a8a] transition hover:text-[#8ac8f0] active:scale-95"
-              >
-                {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-              </button>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-[11px] font-medium text-[#5a9ec8]">
+                  {order.order_tracking_code}
+                </span>
+                <button
+                  type="button"
+                  onClick={copyTracking}
+                  className="text-[#3a6a8a] transition hover:text-[#8ac8f0] active:scale-95"
+                >
+                  {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                </button>
+              </div>
+              {order.order_tracking_status && (
+                <p className="mt-0.5 text-[10px] text-text-secondary/45">
+                  {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
+                </p>
+              )}
             </div>
           ) : <span />}
 
