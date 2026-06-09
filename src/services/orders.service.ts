@@ -67,6 +67,8 @@ export interface SaleOrderRecord {
   shipping_value: number;
   payment_fee_value: number;
   total_amount: number;
+  include_insurance: boolean;
+  insurance_value: number;
   payment_type: string;
   payment_status: string;
   paid_at: string | null;

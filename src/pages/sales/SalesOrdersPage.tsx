@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Circle, Printer, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Circle, Printer, RefreshCw, Shield } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import Tabs from '@/components/ui/Tabs';
@@ -157,6 +157,12 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
             label={STATUS_LABEL[order.order_status] ?? order.order_status}
             tone={STATUS_TONE[order.order_status] ?? 'default'}
           />
+          {order.include_insurance && (
+            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400">
+              <Shield className="h-2.5 w-2.5" />
+              Seguro
+            </span>
+          )}
         </div>
 
         {/* Data */}
@@ -242,6 +248,12 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
               <span className="font-mono font-semibold text-[#7ec8f0]">{order.order_tracking_code}</span>
             )}
             <span>{order.paid_at ? formatShortDate(order.paid_at) : formatShortDate(order.created_at)}</span>
+            {order.include_insurance && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-semibold text-emerald-400">
+                <Shield className="h-2.5 w-2.5" />
+                Seguro
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
