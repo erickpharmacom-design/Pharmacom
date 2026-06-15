@@ -3,11 +3,13 @@ import {
   AlertTriangle,
   Check,
   Package,
+  Percent,
   Phone,
   Search,
   Send,
   Shield,
   ShoppingCart,
+  Tag,
   User,
   X
 } from 'lucide-react';
@@ -31,6 +33,12 @@ const parsePriceBRL = (price: string): string => {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num);
 };
 
+const formatFixedDisplay = (digits: string): string => {
+  if (!digits) return '';
+  const num = parseInt(digits, 10) / 100;
+  return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num);
+};
+
 const inputCls =
   'w-full rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
 
@@ -50,6 +58,9 @@ const CatalogSendPage = () => {
   const [selectedClient, setSelectedClient] = useState<CatalogClient | null>(null);
   const [manualPhone, setManualPhone] = useState('');
   const [includeInsurance, setIncludeInsurance] = useState(false);
+  const [discountEnabled, setDiscountEnabled] = useState(false);
+  const [discountType, setDiscountType] = useState<'percentage' | 'fixed'>('fixed');
+  const [discountValue, setDiscountValue] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -108,6 +119,9 @@ const CatalogSendPage = () => {
     setClientSearch('');
     setManualPhone('');
     setIncludeInsurance(true);
+    setDiscountEnabled(false);
+    setDiscountType('fixed');
+    setDiscountValue('');
     setClientMode('search');
     setLoadingClients(true);
     try {
@@ -148,10 +162,27 @@ const CatalogSendPage = () => {
       phone = digits;
     }
 
+    let discount: { type: 'percentage' | 'fixed'; value: number } | undefined;
+    if (discountEnabled) {
+      const num =
+        discountType === 'fixed'
+          ? parseInt(discountValue || '0', 10) / 100
+          : parseFloat(discountValue.replace(',', '.'));
+      if (!Number.isFinite(num) || num <= 0) {
+        setSendError('Informe um valor de desconto válido (maior que zero).');
+        return;
+      }
+      if (discountType === 'percentage' && num >= 100) {
+        setSendError('O desconto percentual deve ser menor que 100%.');
+        return;
+      }
+      discount = { type: discountType, value: num };
+    }
+
     setSending(true);
     setSendError(null);
     try {
-      await sendCatalogToClient(productIds, phone, includeInsurance);
+      await sendCatalogToClient(productIds, phone, includeInsurance, discount);
       toast.success('Catálogo enviado com sucesso!', {
         description: `${productIds.length} produto${productIds.length !== 1 ? 's' : ''} enviado${productIds.length !== 1 ? 's' : ''} ao cliente.`
       });
@@ -592,11 +623,13 @@ const CatalogSendPage = () => {
             )}
           </div>
 
-          {/* Insurance toggle */}
+          {/* Additional options */}
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]">
               Opções adicionais
             </p>
+
+            {/* Insurance toggle */}
             <button
               type="button"
               onClick={() => setIncludeInsurance((v) => !v)}
@@ -633,6 +666,117 @@ const CatalogSendPage = () => {
                 />
               </div>
             </button>
+
+            {/* Discount toggle */}
+            <button
+              type="button"
+              onClick={() => { setDiscountEnabled((v) => !v); setSendError(null); }}
+              className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-all ${
+                discountEnabled
+                  ? 'border-violet-400/50 bg-violet-500/[0.09]'
+                  : 'border-white/10 bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.04]'
+              }`}
+            >
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                  discountEnabled ? 'bg-violet-500/20 text-violet-400' : 'bg-white/[0.05] text-[#6f8299]'
+                }`}
+              >
+                <Tag className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className={`text-sm font-semibold ${discountEnabled ? 'text-violet-200' : 'text-[#dbe7f7]'}`}>
+                  Aplicar desconto
+                </p>
+                <p className="text-xs text-text-secondary">
+                  Percentual ou valor fixo sobre os produtos
+                </p>
+              </div>
+              <div
+                className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                  discountEnabled ? 'bg-violet-500' : 'bg-white/15'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                    discountEnabled ? 'translate-x-4' : 'translate-x-0.5'
+                  }`}
+                />
+              </div>
+            </button>
+
+            {/* Discount config panel */}
+            {discountEnabled && (
+              <div className="rounded-xl border border-violet-400/25 bg-violet-500/[0.06] p-4 space-y-3">
+                {/* Type selector */}
+                <div className="flex gap-1 rounded-lg border border-white/10 bg-white/[0.03] p-1">
+                  <button
+                    type="button"
+                    onClick={() => { setDiscountType('fixed'); setDiscountValue(''); setSendError(null); }}
+                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-2 text-sm font-medium transition ${
+                      discountType === 'fixed'
+                        ? 'bg-violet-500/25 text-violet-300 shadow-sm'
+                        : 'text-text-secondary hover:text-white'
+                    }`}
+                  >
+                    <span className="text-xs font-bold">R$</span>
+                    Valor fixo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setDiscountType('percentage'); setDiscountValue(''); setSendError(null); }}
+                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-2 text-sm font-medium transition ${
+                      discountType === 'percentage'
+                        ? 'bg-violet-500/25 text-violet-300 shadow-sm'
+                        : 'text-text-secondary hover:text-white'
+                    }`}
+                  >
+                    <Percent className="h-3.5 w-3.5" />
+                    Percentual
+                  </button>
+                </div>
+
+                {/* Value input */}
+                <div className="flex items-center gap-2 rounded-lg border border-white/12 bg-surface/70 px-4 py-3 transition focus-within:border-violet-400/60 focus-within:ring-4 focus-within:ring-violet-500/20">
+                  {discountType === 'percentage' ? (
+                    <Percent className="h-4 w-4 shrink-0 text-violet-400" />
+                  ) : (
+                    <span className="shrink-0 text-sm font-semibold text-violet-400">R$</span>
+                  )}
+                  <input
+                    className="min-w-0 flex-1 bg-transparent text-sm text-[#eef3f9] outline-none placeholder:text-[#8fa0b8]"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder={discountType === 'percentage' ? 'Ex.: 10' : '0,00'}
+                    value={discountType === 'fixed' ? formatFixedDisplay(discountValue) : discountValue}
+                    onChange={(e) => {
+                      if (discountType === 'fixed') {
+                        setDiscountValue(e.target.value.replace(/\D/g, ''));
+                      } else {
+                        setDiscountValue(e.target.value);
+                      }
+                      setSendError(null);
+                    }}
+                  />
+                  {discountValue && (
+                    <button
+                      type="button"
+                      onClick={() => setDiscountValue('')}
+                      className="text-text-secondary transition-colors hover:text-white"
+                      aria-label="Limpar desconto"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs text-text-secondary">
+                  {discountType === 'percentage'
+                    ? 'Informe o percentual de desconto (ex.: 10 para 10%).'
+                    : 'Informe o valor fixo a descontar em reais (ex.: 25,00).'}
+                </p>
+
+              </div>
+            )}
           </div>
 
           {sendError && (

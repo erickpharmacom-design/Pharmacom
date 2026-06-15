@@ -76,13 +76,29 @@ export const getAllClients = async (search?: string): Promise<CatalogClient[]> =
   return list as CatalogClient[];
 };
 
-export const sendCatalogToClient = async (productIds: number[], phone: string, includeInsurance: boolean): Promise<void> => {
-  const response = await request(buildUrl('/catalog/send_client_product'), {
+export interface CatalogDiscount {
+  type: 'percentage' | 'fixed';
+  value: number;
+}
+
+export const sendCatalogToClient = async (
+  productIds: number[],
+  phone: string,
+  includeInsurance: boolean,
+  discount?: CatalogDiscount
+): Promise<void> => {
+  const body: Record<string, unknown> = {
     catalog_id: CATALOG_ID,
     products: productIds.map((id) => ({ id: String(id) })),
     phone,
     include_insurance: includeInsurance,
-  });
+    include_discount: !!discount,
+  };
+  if (discount) {
+    body.discount_type = discount.type;
+    body.discount_value = discount.value;
+  }
+  const response = await request(buildUrl('/catalog/send_client_product'), body);
   const data = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
     throw new Error(getErrorMessage(data) || 'Falha ao enviar catálogo ao cliente.');
