@@ -104,3 +104,32 @@ export const sendCatalogToClient = async (
     throw new Error(getErrorMessage(data) || 'Falha ao enviar catálogo ao cliente.');
   }
 };
+
+export interface ManualCatalogProduct {
+  id: number;
+  quantity: number;
+}
+
+export const sendManualCatalog = async (
+  products: ManualCatalogProduct[],
+  phone: string,
+  includeInsurance: boolean,
+  discount?: CatalogDiscount
+): Promise<void> => {
+  const body: Record<string, unknown> = {
+    user_phone: phone,
+    catalog_id: CATALOG_ID,
+    include_insurance: includeInsurance,
+    include_discount: !!discount,
+    products: products.map((p) => ({ id: String(p.id), quantity: p.quantity })),
+  };
+  if (discount) {
+    body.discount_type = discount.type;
+    body.discount_value = discount.value;
+  }
+  const response = await request(buildUrl('/catalog/send_manual_catalog'), body);
+  const data = (await response.json().catch(() => null)) as unknown;
+  if (!response.ok) {
+    throw new Error(getErrorMessage(data) || 'Falha ao enviar catálogo manual.');
+  }
+};

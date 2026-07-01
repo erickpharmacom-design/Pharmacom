@@ -2,13 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  Minus,
   Package,
   Percent,
   Phone,
+  Plus,
   Search,
   Send,
   Shield,
   ShoppingCart,
+  SlidersHorizontal,
   Tag,
   User,
   X
@@ -23,6 +26,7 @@ import {
   getAllClients,
   getMetaProducts,
   sendCatalogToClient,
+  sendManualCatalog,
   type CatalogClient,
   type MetaProduct
 } from '@/services/catalog.service';
@@ -51,6 +55,8 @@ const CatalogSendPage = () => {
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [sendMode, setSendMode] = useState<'standard' | 'manual'>('standard');
+  const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [clientMode, setClientMode] = useState<'search' | 'phone'>('search');
   const [clientSearch, setClientSearch] = useState('');
   const [clients, setClients] = useState<CatalogClient[]>([]);
@@ -112,7 +118,13 @@ const CatalogSendPage = () => {
 
   const selectedProducts = products.filter((p) => selected.has(p.product_id));
 
-  const openModal = useCallback(async () => {
+  const openModal = useCallback(async (mode: 'standard' | 'manual' = 'standard') => {
+    setSendMode(mode);
+    setQuantities(() => {
+      const next: Record<number, number> = {};
+      for (const id of selected) next[id] = 1;
+      return next;
+    });
     setModalOpen(true);
     setSendError(null);
     setSelectedClient(null);
@@ -141,6 +153,14 @@ const CatalogSendPage = () => {
       c.full_name.toLowerCase().includes(term) || c.phone.includes(term)
     );
   });
+
+  const changeQuantity = useCallback((id: number, delta: number) => {
+    setQuantities((prev) => {
+      const current = prev[id] ?? 1;
+      const next = Math.max(1, current + delta);
+      return { ...prev, [id]: next };
+    });
+  }, []);
 
   const handleSend = async () => {
     if (sending) return;
@@ -182,7 +202,16 @@ const CatalogSendPage = () => {
     setSending(true);
     setSendError(null);
     try {
-      await sendCatalogToClient(productIds, phone, includeInsurance, discount);
+      if (sendMode === 'manual') {
+        await sendManualCatalog(
+          productIds.map((id) => ({ id, quantity: quantities[id] ?? 1 })),
+          phone,
+          includeInsurance,
+          discount
+        );
+      } else {
+        await sendCatalogToClient(productIds, phone, includeInsurance, discount);
+      }
       toast.success('Catálogo enviado com sucesso!', {
         description: `${productIds.length} produto${productIds.length !== 1 ? 's' : ''} enviado${productIds.length !== 1 ? 's' : ''} ao cliente.`
       });
@@ -381,11 +410,19 @@ const CatalogSendPage = () => {
                 <div className="flex flex-col gap-2">
                   <button
                     type="button"
-                    onClick={() => void openModal()}
+                    onClick={() => void openModal('standard')}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.3)] transition hover:bg-primary-dark"
                   >
                     <Send className="h-4 w-4" />
                     Enviar ao cliente
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void openModal('manual')}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-primary/45 bg-primary/[0.08] px-4 py-3 text-sm font-semibold text-primary transition hover:border-primary/70 hover:bg-primary/[0.14]"
+                  >
+                    <SlidersHorizontal className="h-4 w-4" />
+                    Envio manual
                   </button>
                   <button
                     type="button"
@@ -420,7 +457,15 @@ const CatalogSendPage = () => {
           </button>
           <button
             type="button"
-            onClick={() => void openModal()}
+            onClick={() => void openModal('manual')}
+            className="inline-flex items-center gap-2 rounded-xl border border-primary/45 bg-primary/[0.08] px-3 py-2.5 text-sm font-semibold text-primary"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            Manual
+          </button>
+          <button
+            type="button"
+            onClick={() => void openModal('standard')}
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background"
           >
             <Send className="h-4 w-4" />
@@ -435,7 +480,7 @@ const CatalogSendPage = () => {
         onClose={() => {
           if (!sending) setModalOpen(false);
         }}
-        title="Enviar catálogo ao cliente"
+        title={sendMode === 'manual' ? 'Envio manual do catálogo' : 'Enviar catálogo ao cliente'}
         panelClassName="w-[min(620px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
       >
         <div className="space-y-5">
@@ -483,6 +528,30 @@ const CatalogSendPage = () => {
                       {p.brand} · {parsePriceBRL(p.price)}
                     </p>
                   </div>
+                  {sendMode === 'manual' && (
+                    <div className="flex shrink-0 items-center gap-1 rounded-lg border border-white/12 bg-white/[0.03] p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => changeQuantity(p.product_id, -1)}
+                        disabled={(quantities[p.product_id] ?? 1) <= 1}
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition hover:bg-white/[0.06] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                        aria-label={`Diminuir quantidade de ${p.title}`}
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="w-7 text-center text-sm font-semibold tabular-nums text-[#eef3f9]">
+                        {quantities[p.product_id] ?? 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => changeQuantity(p.product_id, 1)}
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition hover:bg-white/[0.06] hover:text-white"
+                        aria-label={`Aumentar quantidade de ${p.title}`}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
