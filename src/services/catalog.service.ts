@@ -1,4 +1,4 @@
-import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage } from '@/lib/api';
+import { backendClientId, websiteBackendHost, getAccessToken, getCurrentUserId, getErrorMessage } from '@/lib/api';
 
 export interface MetaProduct {
   product_id: number;
@@ -94,6 +94,10 @@ export const sendCatalogToClient = async (
     include_insurance: includeInsurance,
     include_discount: !!discount,
   };
+  const userId = getCurrentUserId();
+  if (userId) {
+    body.user_id = userId;
+  }
   if (discount) {
     body.discount_type = discount.type;
     body.discount_value = discount.value;
@@ -123,6 +127,10 @@ export const sendManualCatalog = async (
     include_discount: !!discount,
     products: products.map((p) => ({ id: String(p.id), quantity: p.quantity })),
   };
+  const userId = getCurrentUserId();
+  if (userId) {
+    body.user_id = userId;
+  }
   if (discount) {
     body.discount_type = discount.type;
     body.discount_value = discount.value;
