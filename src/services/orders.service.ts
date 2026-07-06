@@ -1,6 +1,6 @@
 import { purchaseOrders, saleOrders } from '@/mocks/orders';
 import { PurchaseOrder, SaleOrder } from '@/types/domain';
-import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage, fetchWithAuth } from '@/lib/api';
+import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage, fetchWithAuth, parseNumberSafe } from '@/lib/api';
 
 const buildLabelPageUrl = (frente: string, verso: string): string => {
   const html = `<!DOCTYPE html>
@@ -188,4 +188,261 @@ export const toggleLabelPrinted = async (saleOrderId: number): Promise<string | 
 
   const result = data as Record<string, unknown>;
   return typeof result.label_printed_at === 'string' ? result.label_printed_at : null;
+};
+
+// ─── Scoreboard (placar mês atual vs mês anterior) ────────────────────────────
+
+export interface ScoreboardMonthStats {
+  revenue: number;
+  orders: number;
+  avg_ticket: number;
+  units: number;
+  unique_clients: number;
+  new_clients: number;
+  shipping_total: number;
+  insurance_total: number;
+  pix_revenue: number;
+  card_revenue: number;
+}
+
+export interface ScoreboardDailyPoint {
+  day: number;
+  date: string;
+  revenue: number;
+  orders: number;
+  cumulative_revenue: number;
+}
+
+export interface ScoreboardTopProduct {
+  product_id: number;
+  name: string;
+  brand: string | null;
+  image_url: string | null;
+  units: number;
+  revenue: number;
+}
+
+export interface ScoreboardTopClient {
+  client_id: number;
+  client_name: string;
+  orders: number;
+  revenue: number;
+}
+
+export interface ScoreboardMonthlyGoal {
+  id: number | null;
+  notes: string | null;
+  goal_month: string;
+  gap_to_goal: number;
+  goal_beaten: boolean;
+  orders_goal: number | null;
+  revenue_goal: number;
+  progress_revenue_pct: number | null;
+  daily_pace_needed_to_goal: number;
+}
+
+export interface SalesScoreboardData {
+  reference: {
+    date: string;
+    day_of_month: number;
+    days_in_month: number;
+    days_remaining: number;
+    current_month: string;
+    previous_month: string;
+  };
+  current_month: ScoreboardMonthStats;
+  previous_month: ScoreboardMonthStats;
+  previous_month_same_day: { revenue: number; orders: number };
+  comparison: {
+    same_day_revenue_change_pct: number | null;
+    same_day_orders_change_pct: number | null;
+    full_month_revenue_change_pct: number | null;
+    gap_to_beat_previous_month: number;
+    previous_month_beaten: boolean;
+    pct_of_previous_month: number | null;
+  };
+  projection: {
+    run_rate_revenue: number;
+    daily_pace_needed_to_beat_previous: number;
+  };
+  records: {
+    best_day: { date: string; revenue: number; orders: number } | null;
+    best_month: { month: string; revenue: number; orders: number } | null;
+    largest_order: { sale_order_id: number; client_name: string; revenue: number; date: string } | null;
+  };
+  monthly_goal: ScoreboardMonthlyGoal;
+  streak_days: number;
+  daily_series: { current: ScoreboardDailyPoint[]; previous: ScoreboardDailyPoint[] };
+  top_products: ScoreboardTopProduct[];
+  top_clients: ScoreboardTopClient[];
+}
+
+const pctOrNull = (value: unknown): number | null =>
+  value === null || value === undefined ? null : parseNumberSafe(value);
+
+const nullableNumber = (value: unknown): number | null =>
+  value === null || value === undefined || value === '' ? null : parseNumberSafe(value);
+
+const normalizeMonthStats = (raw: Record<string, unknown> | undefined): ScoreboardMonthStats => ({
+  revenue: parseNumberSafe(raw?.revenue),
+  orders: parseNumberSafe(raw?.orders),
+  avg_ticket: parseNumberSafe(raw?.avg_ticket),
+  units: parseNumberSafe(raw?.units),
+  unique_clients: parseNumberSafe(raw?.unique_clients),
+  new_clients: parseNumberSafe(raw?.new_clients),
+  shipping_total: parseNumberSafe(raw?.shipping_total),
+  insurance_total: parseNumberSafe(raw?.insurance_total),
+  pix_revenue: parseNumberSafe(raw?.pix_revenue),
+  card_revenue: parseNumberSafe(raw?.card_revenue),
+});
+
+const normalizeDailySeries = (raw: unknown): ScoreboardDailyPoint[] =>
+  Array.isArray(raw)
+    ? raw.map((p: Record<string, unknown>) => ({
+        day: parseNumberSafe(p.day),
+        date: String(p.date ?? ''),
+        revenue: parseNumberSafe(p.revenue),
+        orders: parseNumberSafe(p.orders),
+        cumulative_revenue: parseNumberSafe(p.cumulative_revenue),
+      }))
+    : [];
+
+const localIsoDate = (): string => {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+};
+
+const normalizeMonthlyGoal = (raw: Record<string, unknown> | undefined): ScoreboardMonthlyGoal => {
+  return {
+    id: nullableNumber(raw?.id),
+    notes: typeof raw?.notes === 'string' ? raw.notes : null,
+    goal_month: String(raw?.goal_month ?? ''),
+    gap_to_goal: parseNumberSafe(raw?.gap_to_goal),
+    goal_beaten: raw?.goal_beaten === true,
+    orders_goal: nullableNumber(raw?.orders_goal),
+    revenue_goal: parseNumberSafe(raw?.revenue_goal),
+    progress_revenue_pct: pctOrNull(raw?.progress_revenue_pct),
+    daily_pace_needed_to_goal: parseNumberSafe(raw?.daily_pace_needed_to_goal),
+  };
+};
+
+export const getSalesScoreboard = async (): Promise<SalesScoreboardData> => {
+  const accessToken = getAccessToken();
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
+
+  const response = await fetchWithAuth(`${websiteBackendHost}/orders/get_scoreboard`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      client_id: backendClientId,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ reference_date: localIsoDate() }),
+  });
+
+  const data = (await response.json().catch(() => null)) as unknown;
+  if (!response.ok) throw new Error(getErrorMessage(data) || 'Falha ao carregar o placar.');
+
+  // desembrulha formatos comuns: objeto direto, {payload:[...]}, [{get_sales_scoreboard:{...}}]
+  const unwrap = (value: unknown): Record<string, unknown> | null => {
+    if (!value || typeof value !== 'object') return null;
+    if (Array.isArray(value)) return unwrap(value[0]);
+    const obj = value as Record<string, unknown>;
+    if ('reference' in obj) return obj;
+    if ('payload' in obj) return unwrap(obj.payload);
+    if ('get_sales_scoreboard' in obj) return unwrap(obj.get_sales_scoreboard);
+    if ('data' in obj) return unwrap(obj.data);
+    return null;
+  };
+
+  const raw = unwrap(data);
+  if (!raw) throw new Error('Resposta do placar em formato inesperado.');
+
+  const reference = (raw.reference ?? {}) as Record<string, unknown>;
+  const comparison = (raw.comparison ?? {}) as Record<string, unknown>;
+  const projection = (raw.projection ?? {}) as Record<string, unknown>;
+  const records = (raw.records ?? {}) as Record<string, unknown>;
+  const monthlyGoalRaw = (raw.monthly_goal ?? {}) as Record<string, unknown>;
+  const prevSameDay = (raw.previous_month_same_day ?? {}) as Record<string, unknown>;
+  const dailySeries = (raw.daily_series ?? {}) as Record<string, unknown>;
+
+  const normalizeRecord = <T>(value: unknown, map: (r: Record<string, unknown>) => T): T | null =>
+    value && typeof value === 'object' ? map(value as Record<string, unknown>) : null;
+
+  const normalizedReference = {
+    date: String(reference.date ?? ''),
+    day_of_month: parseNumberSafe(reference.day_of_month),
+    days_in_month: parseNumberSafe(reference.days_in_month),
+    days_remaining: parseNumberSafe(reference.days_remaining),
+    current_month: String(reference.current_month ?? ''),
+    previous_month: String(reference.previous_month ?? ''),
+  };
+
+  const currentMonth = normalizeMonthStats(raw.current_month as Record<string, unknown>);
+  const previousMonth = normalizeMonthStats(raw.previous_month as Record<string, unknown>);
+
+  return {
+    reference: normalizedReference,
+    current_month: currentMonth,
+    previous_month: previousMonth,
+    previous_month_same_day: {
+      revenue: parseNumberSafe(prevSameDay.revenue),
+      orders: parseNumberSafe(prevSameDay.orders),
+    },
+    comparison: {
+      same_day_revenue_change_pct: pctOrNull(comparison.same_day_revenue_change_pct),
+      same_day_orders_change_pct: pctOrNull(comparison.same_day_orders_change_pct),
+      full_month_revenue_change_pct: pctOrNull(comparison.full_month_revenue_change_pct),
+      gap_to_beat_previous_month: parseNumberSafe(comparison.gap_to_beat_previous_month),
+      previous_month_beaten: comparison.previous_month_beaten === true,
+      pct_of_previous_month: pctOrNull(comparison.pct_of_previous_month),
+    },
+    projection: {
+      run_rate_revenue: parseNumberSafe(projection.run_rate_revenue),
+      daily_pace_needed_to_beat_previous: parseNumberSafe(projection.daily_pace_needed_to_beat_previous),
+    },
+    records: {
+      best_day: normalizeRecord(records.best_day, (r) => ({
+        date: String(r.date ?? ''),
+        revenue: parseNumberSafe(r.revenue),
+        orders: parseNumberSafe(r.orders),
+      })),
+      best_month: normalizeRecord(records.best_month, (r) => ({
+        month: String(r.month ?? ''),
+        revenue: parseNumberSafe(r.revenue),
+        orders: parseNumberSafe(r.orders),
+      })),
+      largest_order: normalizeRecord(records.largest_order, (r) => ({
+        sale_order_id: parseNumberSafe(r.sale_order_id),
+        client_name: String(r.client_name ?? ''),
+        revenue: parseNumberSafe(r.revenue),
+        date: String(r.date ?? ''),
+      })),
+    },
+    monthly_goal: normalizeMonthlyGoal(monthlyGoalRaw),
+    streak_days: parseNumberSafe(raw.streak_days),
+    daily_series: {
+      current: normalizeDailySeries(dailySeries.current),
+      previous: normalizeDailySeries(dailySeries.previous),
+    },
+    top_products: Array.isArray(raw.top_products)
+      ? (raw.top_products as Record<string, unknown>[]).map((p) => ({
+          product_id: parseNumberSafe(p.product_id),
+          name: String(p.name ?? ''),
+          brand: typeof p.brand === 'string' ? p.brand : null,
+          image_url: typeof p.image_url === 'string' ? p.image_url : null,
+          units: parseNumberSafe(p.units),
+          revenue: parseNumberSafe(p.revenue),
+        }))
+      : [],
+    top_clients: Array.isArray(raw.top_clients)
+      ? (raw.top_clients as Record<string, unknown>[]).map((c) => ({
+          client_id: parseNumberSafe(c.client_id),
+          client_name: String(c.client_name ?? ''),
+          orders: parseNumberSafe(c.orders),
+          revenue: parseNumberSafe(c.revenue),
+        }))
+      : [],
+  };
 };
