@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BarChart3, ChevronDown, CreditCard, Heart, MapPin, Repeat, ShieldAlert,
-  Timer, TrendingDown, TrendingUp, Truck, Users,
+  BarChart3, ChevronDown, CreditCard, Heart, MapPin, Percent, Repeat,
+  ShieldAlert, Timer, TrendingDown, TrendingUp, Truck, Users, Wallet,
 } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
 import { getCrmIndicators, type CrmIndicatorsData } from '@/services/orders.service';
@@ -152,6 +152,9 @@ const CrmIndicators = () => {
             LTV <span className="font-semibold text-white">{crm.avg_ltv !== null ? formatCompactBRL(crm.avg_ltv) : '—'}</span>
           </span>
           <span className="text-[12px] tabular-nums text-[#c8daf0]">
+            Margem <span className="font-semibold text-white">{formatPct(totals.gross_margin_pct)}</span>
+          </span>
+          <span className="text-[12px] tabular-nums text-[#c8daf0]">
             Recompra <span className="font-semibold text-white">{formatPct(crm.repurchase_rate_pct, 0)}</span>
           </span>
           <span className="hidden text-[12px] tabular-nums text-[#c8daf0] sm:inline">
@@ -191,8 +194,20 @@ const CrmIndicators = () => {
         </div>
       </div>
 
-      {/* CRM + logística + pagamentos */}
-      <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Financeiro + CRM + logística + pagamentos */}
+      <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+        <MiniStat
+          icon={<Percent className="h-3.5 w-3.5" />}
+          label="Margem bruta"
+          value={formatPct(totals.gross_margin_pct)}
+          helper={`${formatCompactBRL(totals.gross_margin_value)} · CMV ${formatCompactBRL(totals.cmv_total)} (custo atual)`}
+        />
+        <MiniStat
+          icon={<Wallet className="h-3.5 w-3.5" />}
+          label="Receita líquida"
+          value={formatCompactBRL(totals.net_revenue)}
+          helper={`produtos ${formatCompactBRL(totals.product_revenue)} − descontos ${formatCompactBRL(totals.discounts_total)} · sem impostos`}
+        />
         <MiniStat
           icon={<Heart className="h-3.5 w-3.5" />}
           label="LTV médio"
@@ -240,12 +255,13 @@ const CrmIndicators = () => {
 
         {/* Desktop: tabela */}
         <div className="mt-2.5 hidden md:block">
-          <div className="grid grid-cols-[64px_1fr_88px_64px_76px_96px_96px_80px] items-center gap-x-3 px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-text-secondary/30">
+          <div className="grid grid-cols-[64px_1fr_88px_64px_76px_72px_96px_96px_80px] items-center gap-x-3 px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-text-secondary/30">
             <span>Mês</span>
             <span>Faturamento</span>
             <span className="text-right">Cresc.</span>
             <span className="text-right">Pedidos</span>
             <span className="text-right">Ticket</span>
+            <span className="text-right">Margem</span>
             <span className="text-right">Novos</span>
             <span className="text-right">Recorrentes</span>
             <span className="text-right">Frete/pedido</span>
@@ -253,7 +269,7 @@ const CrmIndicators = () => {
           {monthly.map((m) => (
             <div
               key={m.month}
-              className="grid grid-cols-[64px_1fr_88px_64px_76px_96px_96px_80px] items-center gap-x-3 border-t border-white/[0.04] px-1 py-2 text-[12px] tabular-nums"
+              className="grid grid-cols-[64px_1fr_88px_64px_76px_72px_96px_96px_80px] items-center gap-x-3 border-t border-white/[0.04] px-1 py-2 text-[12px] tabular-nums"
             >
               <span className="font-medium text-[#dce8f8]">{monthLabel(m.month)}</span>
               <span className="flex items-center gap-2">
@@ -268,6 +284,9 @@ const CrmIndicators = () => {
               <span className="text-right"><GrowthChip pct={m.growth_pct} /></span>
               <span className="text-right text-[#c4d6ec]">{m.orders}</span>
               <span className="text-right text-[#c4d6ec]">{formatCompactBRL(m.avg_ticket)}</span>
+              <span className="text-right text-amber-200/90" title={`Lucro bruto ${formatCurrency(m.gross_margin_value)} · CMV ${formatCurrency(m.cmv)}`}>
+                {formatPct(m.gross_margin_pct)}
+              </span>
               <span className="text-right text-emerald-300/90">
                 {m.new_clients} <span className="text-[10px] text-text-secondary/40">({formatCompactBRL(m.new_clients_revenue)})</span>
               </span>
@@ -290,6 +309,9 @@ const CrmIndicators = () => {
               <p className="mt-1 text-[16px] font-bold tabular-nums text-white">{formatCurrency(m.revenue)}</p>
               <p className="mt-0.5 text-[10px] tabular-nums text-text-secondary/50">
                 {m.orders} pedidos · ticket {formatCompactBRL(m.avg_ticket)} · frete {formatCurrency(m.shipping_per_order)}/pedido
+              </p>
+              <p className="mt-0.5 text-[10px] tabular-nums text-amber-200/80">
+                margem {formatPct(m.gross_margin_pct)} ({formatCompactBRL(m.gross_margin_value)}) · líquida {formatCompactBRL(m.net_revenue)}
               </p>
               <p className="mt-0.5 text-[10px] tabular-nums">
                 <span className="text-emerald-300/90">{m.new_clients} novo{m.new_clients !== 1 ? 's' : ''} ({formatCompactBRL(m.new_clients_revenue)})</span>

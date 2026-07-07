@@ -4,10 +4,12 @@
 --
 -- Cria:
 --   orders.get_crm_indicators() — retorna jsonb único com:
---     - totals           — faturamento, pedidos, ticket médio, unidades (geral)
+--     - totals           — faturamento, pedidos, ticket médio, unidades, receita
+--                          líquida (sem impostos), CMV e margem bruta (geral)
 --     - monthly_series   — mês a mês: faturamento, pedidos, ticket médio,
 --                          taxa de crescimento, novos x recorrentes (clientes e
---                          receita), frete, seguro, pix x cartão
+--                          receita), frete, seguro, pix x cartão, descontos,
+--                          receita líquida, CMV e margem bruta
 --     - geo              — ranking de vendas por UF e por cidade
 --     - logistics        — prazo médio de entrega (geral e por UF)
 --     - payments_quality — taxa de chargeback (disputed) e reembolso (refunded)
@@ -17,6 +19,12 @@
 -- Base de "venda paga": orders.v_paid_sales (mesma do scoreboard):
 --   payment_status = 'paid' AND processed_at IS NOT NULL AND status <> 'cancelled'
 -- Chargeback/refund usam orders.abacatepay_payments (todas as transações).
+--
+-- Margem bruta: CMV calculado na hora via catalog.products.cost_price (custo
+-- ATUAL do produto — se o custo mudar no cadastro, a margem histórica muda).
+-- Receita líquida = subtotal (produtos, antes do desconto) − descontos;
+-- devoluções já ficam fora porque v_paid_sales só tem pagamentos 'paid';
+-- impostos não existem no banco.
 --
 -- Acesso: somente service_role.
 -- =============================================================================
@@ -47,20 +55,36 @@ begin
     'unique_clients', count(distinct ps.client_id),
     'shipping_total', coalesce(sum(ps.shipping_value), 0),
     'insurance_total', coalesce(sum(ps.insurance_value), 0),
+    'product_revenue', coalesce(sum(so.subtotal), 0),
+    'discounts_total', coalesce(sum(so.discount), 0),
+    'net_revenue', coalesce(sum(so.subtotal - coalesce(so.discount, 0)), 0),
+    'cmv_total', coalesce(sum(oc.cmv), 0),
+    'gross_margin_value', coalesce(sum(so.subtotal - coalesce(so.discount, 0)), 0) - coalesce(sum(oc.cmv), 0),
+    'gross_margin_pct', case when coalesce(sum(so.subtotal - coalesce(so.discount, 0)), 0) > 0
+      then round((coalesce(sum(so.subtotal - coalesce(so.discount, 0)), 0) - coalesce(sum(oc.cmv), 0))
+        / sum(so.subtotal - coalesce(so.discount, 0)) * 100, 1)
+      else null end,
     'first_sale_date', min(ps.sale_date),
     'last_sale_date', max(ps.sale_date)
   )
   into v_totals
   from orders.v_paid_sales ps
+  join orders.sale_orders so on so.id = ps.sale_order_id
   left join (
     select sale_order_id, sum(quantity) as units
     from orders.sale_order_items
     group by sale_order_id
-  ) u on u.sale_order_id = ps.sale_order_id;
+  ) u on u.sale_order_id = ps.sale_order_id
+  left join (
+    select soi.sale_order_id, sum(soi.quantity * coalesce(p.cost_price, 0)) as cmv
+    from orders.sale_order_items soi
+    left join catalog.products p on p.id = soi.product_id
+    group by soi.sale_order_id
+  ) oc on oc.sale_order_id = ps.sale_order_id;
 
   -- ---------------------------------------------------------------------------
   -- Série mensal: faturamento, pedidos, ticket médio, crescimento MoM,
-  -- clientes novos x recorrentes (com quebra de receita), frete e seguro
+  -- clientes novos x recorrentes, frete, seguro, receita líquida e margem bruta
   -- Cliente "novo" no mês = primeira compra paga aconteceu naquele mês.
   -- ---------------------------------------------------------------------------
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -82,6 +106,13 @@ begin
     'insurance_total', m.insurance_total,
     'pix_revenue', coalesce(m.pix_revenue, 0),
     'card_revenue', coalesce(m.card_revenue, 0),
+    'discounts_total', m.discounts_total,
+    'net_revenue', m.net_revenue,
+    'cmv', m.cmv,
+    'gross_margin_value', m.net_revenue - m.cmv,
+    'gross_margin_pct', case when m.net_revenue > 0
+      then round((m.net_revenue - m.cmv) / m.net_revenue * 100, 1)
+      else null end,
     'growth_pct', case when m.prev_revenue > 0
       then round((m.revenue - m.prev_revenue) / m.prev_revenue * 100, 1)
       else null end
@@ -118,13 +149,23 @@ begin
         coalesce(sum(ps.shipping_value), 0) as shipping_total,
         coalesce(sum(ps.insurance_value), 0) as insurance_total,
         sum(ps.total_amount) filter (where ps.payment_type = 'pix') as pix_revenue,
-        sum(ps.total_amount) filter (where ps.payment_type = 'credit_card') as card_revenue
+        sum(ps.total_amount) filter (where ps.payment_type = 'credit_card') as card_revenue,
+        coalesce(sum(so.discount), 0) as discounts_total,
+        coalesce(sum(so.subtotal - coalesce(so.discount, 0)), 0) as net_revenue,
+        coalesce(sum(oc.cmv), 0) as cmv
       from orders.v_paid_sales ps
+      join orders.sale_orders so on so.id = ps.sale_order_id
       left join (
         select sale_order_id, sum(quantity) as units
         from orders.sale_order_items
         group by sale_order_id
       ) u on u.sale_order_id = ps.sale_order_id
+      left join (
+        select soi.sale_order_id, sum(soi.quantity * coalesce(p.cost_price, 0)) as cmv
+        from orders.sale_order_items soi
+        left join catalog.products p on p.id = soi.product_id
+        group by soi.sale_order_id
+      ) oc on oc.sale_order_id = ps.sale_order_id
       join (
         select client_id, min(sale_date) as first_date
         from orders.v_paid_sales

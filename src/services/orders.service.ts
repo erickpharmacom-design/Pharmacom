@@ -467,6 +467,11 @@ export interface CrmMonthlyPoint {
   insurance_total: number;
   pix_revenue: number;
   card_revenue: number;
+  discounts_total: number;
+  net_revenue: number;
+  cmv: number;
+  gross_margin_value: number;
+  gross_margin_pct: number | null;
   growth_pct: number | null;
 }
 
@@ -498,6 +503,12 @@ export interface CrmIndicatorsData {
     unique_clients: number;
     shipping_total: number;
     insurance_total: number;
+    product_revenue: number;
+    discounts_total: number;
+    net_revenue: number;
+    cmv_total: number;
+    gross_margin_value: number;
+    gross_margin_pct: number | null;
     first_sale_date: string;
     last_sale_date: string;
   };
@@ -588,6 +599,14 @@ export const getCrmIndicators = async (): Promise<CrmIndicatorsData> => {
       unique_clients: parseNumberSafe(totals.unique_clients),
       shipping_total: parseNumberSafe(totals.shipping_total),
       insurance_total: parseNumberSafe(totals.insurance_total),
+      product_revenue: parseNumberSafe(totals.product_revenue),
+      discounts_total: parseNumberSafe(totals.discounts_total),
+      net_revenue: parseNumberSafe(totals.net_revenue),
+      cmv_total: parseNumberSafe(totals.cmv_total),
+      gross_margin_value: parseNumberSafe(totals.gross_margin_value),
+      gross_margin_pct: totals.gross_margin_pct === null || totals.gross_margin_pct === undefined
+        ? null
+        : parseNumberSafe(totals.gross_margin_pct),
       first_sale_date: String(totals.first_sale_date ?? ''),
       last_sale_date: String(totals.last_sale_date ?? ''),
     },
@@ -610,6 +629,13 @@ export const getCrmIndicators = async (): Promise<CrmIndicatorsData> => {
           insurance_total: parseNumberSafe(m.insurance_total),
           pix_revenue: parseNumberSafe(m.pix_revenue),
           card_revenue: parseNumberSafe(m.card_revenue),
+          discounts_total: parseNumberSafe(m.discounts_total),
+          net_revenue: parseNumberSafe(m.net_revenue),
+          cmv: parseNumberSafe(m.cmv),
+          gross_margin_value: parseNumberSafe(m.gross_margin_value),
+          gross_margin_pct: m.gross_margin_pct === null || m.gross_margin_pct === undefined
+            ? null
+            : parseNumberSafe(m.gross_margin_pct),
           growth_pct: m.growth_pct === null || m.growth_pct === undefined
             ? null
             : parseNumberSafe(m.growth_pct),
