@@ -446,3 +446,230 @@ export const getSalesScoreboard = async (): Promise<SalesScoreboardData> => {
       : [],
   };
 };
+
+// ─── Indicadores CRM (visão histórica mês a mês + geo + logística) ────────────
+
+export interface CrmMonthlyPoint {
+  month: string;
+  revenue: number;
+  orders: number;
+  avg_ticket: number;
+  units: number;
+  unique_clients: number;
+  new_clients: number;
+  returning_clients: number;
+  new_clients_revenue: number;
+  returning_clients_revenue: number;
+  new_clients_orders: number;
+  returning_clients_orders: number;
+  shipping_total: number;
+  shipping_per_order: number;
+  insurance_total: number;
+  pix_revenue: number;
+  card_revenue: number;
+  growth_pct: number | null;
+}
+
+export interface CrmGeoState {
+  uf: string;
+  revenue: number;
+  orders: number;
+  clients: number;
+  avg_ticket: number;
+}
+
+export interface CrmGeoCity extends CrmGeoState {
+  city: string;
+}
+
+export interface CrmLogisticsState {
+  uf: string;
+  delivered_orders: number;
+  avg_delivery_days: number;
+}
+
+export interface CrmIndicatorsData {
+  generated_at: string;
+  totals: {
+    revenue: number;
+    orders: number;
+    avg_ticket: number;
+    units: number;
+    unique_clients: number;
+    shipping_total: number;
+    insurance_total: number;
+    first_sale_date: string;
+    last_sale_date: string;
+  };
+  monthly_series: CrmMonthlyPoint[];
+  geo: { by_state: CrmGeoState[]; by_city: CrmGeoCity[] };
+  logistics: {
+    shipped_orders: number;
+    delivered_orders: number;
+    avg_delivery_days: number | null;
+    by_state: CrmLogisticsState[];
+  };
+  payments_quality: {
+    total_transactions: number;
+    paid: number;
+    pending: number;
+    refunded: number;
+    disputed: number;
+    chargeback_rate_pct: number | null;
+    refund_rate_pct: number | null;
+  };
+  crm: {
+    clients_with_purchase: number;
+    repeat_clients: number;
+    repurchase_rate_pct: number | null;
+    purchase_frequency: number | null;
+    avg_ltv: number | null;
+    avg_days_between_purchases: number | null;
+  };
+}
+
+export const getCrmIndicators = async (): Promise<CrmIndicatorsData> => {
+  const accessToken = getAccessToken();
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
+
+  const response = await fetchWithAuth(`${websiteBackendHost}/dashboard/get_crm_indicators`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      client_id: backendClientId,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({}),
+  });
+
+  const data = (await response.json().catch(() => null)) as unknown;
+  if (!response.ok) throw new Error(getErrorMessage(data) || 'Falha ao carregar os indicadores.');
+
+  // desembrulha formatos comuns: objeto direto, {payload:[...]}, [{get_crm_indicators:{...}}]
+  const unwrap = (value: unknown): Record<string, unknown> | null => {
+    if (!value || typeof value !== 'object') return null;
+    if (Array.isArray(value)) return unwrap(value[0]);
+    const obj = value as Record<string, unknown>;
+    if ('totals' in obj) return obj;
+    if ('payload' in obj) return unwrap(obj.payload);
+    if ('get_crm_indicators' in obj) return unwrap(obj.get_crm_indicators);
+    if ('data' in obj) return unwrap(obj.data);
+    return null;
+  };
+
+  const raw = unwrap(data);
+  if (!raw) throw new Error('Resposta dos indicadores em formato inesperado.');
+
+  const totals = (raw.totals ?? {}) as Record<string, unknown>;
+  const geo = (raw.geo ?? {}) as Record<string, unknown>;
+  const logistics = (raw.logistics ?? {}) as Record<string, unknown>;
+  const payments = (raw.payments_quality ?? {}) as Record<string, unknown>;
+  const crm = (raw.crm ?? {}) as Record<string, unknown>;
+
+  const mapGeoState = (value: unknown): CrmGeoState[] =>
+    Array.isArray(value)
+      ? (value as Record<string, unknown>[]).map((g) => ({
+          uf: String(g.uf ?? '—'),
+          revenue: parseNumberSafe(g.revenue),
+          orders: parseNumberSafe(g.orders),
+          clients: parseNumberSafe(g.clients),
+          avg_ticket: parseNumberSafe(g.avg_ticket),
+        }))
+      : [];
+
+  return {
+    generated_at: String(raw.generated_at ?? ''),
+    totals: {
+      revenue: parseNumberSafe(totals.revenue),
+      orders: parseNumberSafe(totals.orders),
+      avg_ticket: parseNumberSafe(totals.avg_ticket),
+      units: parseNumberSafe(totals.units),
+      unique_clients: parseNumberSafe(totals.unique_clients),
+      shipping_total: parseNumberSafe(totals.shipping_total),
+      insurance_total: parseNumberSafe(totals.insurance_total),
+      first_sale_date: String(totals.first_sale_date ?? ''),
+      last_sale_date: String(totals.last_sale_date ?? ''),
+    },
+    monthly_series: Array.isArray(raw.monthly_series)
+      ? (raw.monthly_series as Record<string, unknown>[]).map((m) => ({
+          month: String(m.month ?? ''),
+          revenue: parseNumberSafe(m.revenue),
+          orders: parseNumberSafe(m.orders),
+          avg_ticket: parseNumberSafe(m.avg_ticket),
+          units: parseNumberSafe(m.units),
+          unique_clients: parseNumberSafe(m.unique_clients),
+          new_clients: parseNumberSafe(m.new_clients),
+          returning_clients: parseNumberSafe(m.returning_clients),
+          new_clients_revenue: parseNumberSafe(m.new_clients_revenue),
+          returning_clients_revenue: parseNumberSafe(m.returning_clients_revenue),
+          new_clients_orders: parseNumberSafe(m.new_clients_orders),
+          returning_clients_orders: parseNumberSafe(m.returning_clients_orders),
+          shipping_total: parseNumberSafe(m.shipping_total),
+          shipping_per_order: parseNumberSafe(m.shipping_per_order),
+          insurance_total: parseNumberSafe(m.insurance_total),
+          pix_revenue: parseNumberSafe(m.pix_revenue),
+          card_revenue: parseNumberSafe(m.card_revenue),
+          growth_pct: m.growth_pct === null || m.growth_pct === undefined
+            ? null
+            : parseNumberSafe(m.growth_pct),
+        }))
+      : [],
+    geo: {
+      by_state: mapGeoState(geo.by_state),
+      by_city: Array.isArray(geo.by_city)
+        ? (geo.by_city as Record<string, unknown>[]).map((g) => ({
+            city: String(g.city ?? '—'),
+            uf: String(g.uf ?? '—'),
+            revenue: parseNumberSafe(g.revenue),
+            orders: parseNumberSafe(g.orders),
+            clients: parseNumberSafe(g.clients),
+            avg_ticket: parseNumberSafe(g.avg_ticket),
+          }))
+        : [],
+    },
+    logistics: {
+      shipped_orders: parseNumberSafe(logistics.shipped_orders),
+      delivered_orders: parseNumberSafe(logistics.delivered_orders),
+      avg_delivery_days: logistics.avg_delivery_days === null || logistics.avg_delivery_days === undefined
+        ? null
+        : parseNumberSafe(logistics.avg_delivery_days),
+      by_state: Array.isArray(logistics.by_state)
+        ? (logistics.by_state as Record<string, unknown>[]).map((s) => ({
+            uf: String(s.uf ?? '—'),
+            delivered_orders: parseNumberSafe(s.delivered_orders),
+            avg_delivery_days: parseNumberSafe(s.avg_delivery_days),
+          }))
+        : [],
+    },
+    payments_quality: {
+      total_transactions: parseNumberSafe(payments.total_transactions),
+      paid: parseNumberSafe(payments.paid),
+      pending: parseNumberSafe(payments.pending),
+      refunded: parseNumberSafe(payments.refunded),
+      disputed: parseNumberSafe(payments.disputed),
+      chargeback_rate_pct: payments.chargeback_rate_pct === null || payments.chargeback_rate_pct === undefined
+        ? null
+        : parseNumberSafe(payments.chargeback_rate_pct),
+      refund_rate_pct: payments.refund_rate_pct === null || payments.refund_rate_pct === undefined
+        ? null
+        : parseNumberSafe(payments.refund_rate_pct),
+    },
+    crm: {
+      clients_with_purchase: parseNumberSafe(crm.clients_with_purchase),
+      repeat_clients: parseNumberSafe(crm.repeat_clients),
+      repurchase_rate_pct: crm.repurchase_rate_pct === null || crm.repurchase_rate_pct === undefined
+        ? null
+        : parseNumberSafe(crm.repurchase_rate_pct),
+      purchase_frequency: crm.purchase_frequency === null || crm.purchase_frequency === undefined
+        ? null
+        : parseNumberSafe(crm.purchase_frequency),
+      avg_ltv: crm.avg_ltv === null || crm.avg_ltv === undefined
+        ? null
+        : parseNumberSafe(crm.avg_ltv),
+      avg_days_between_purchases: crm.avg_days_between_purchases === null || crm.avg_days_between_purchases === undefined
+        ? null
+        : parseNumberSafe(crm.avg_days_between_purchases),
+    },
+  };
+};

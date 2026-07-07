@@ -10,6 +10,7 @@ import { formatCurrency, formatPhoneBR } from '@/utils/format';
 import { getSalesOrders, getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
 import { getAccessToken } from '@/lib/api';
 import SalesScoreboard from './SalesScoreboard';
+import CrmIndicators from './CrmIndicators';
 
 const PAYMENT_LABEL: Record<string, string> = {
   pix: 'PIX',
@@ -626,6 +627,7 @@ const DashboardPage = () => {
       <div className="space-y-5 lg:space-y-6">
         <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} compact action={refreshAction} />
         <SalesScoreboard />
+        <CrmIndicators />
         <SectionCard>
           <ListPageSkeleton loadingLabel="Carregando dashboard..." />
         </SectionCard>
@@ -643,6 +645,8 @@ const DashboardPage = () => {
       />
 
       <SalesScoreboard />
+
+      <CrmIndicators />
 
       {error && (
         <div className="rounded-xl border border-rose-400/30 bg-rose-500/[0.07] px-4 py-3 text-sm text-rose-200/90">
