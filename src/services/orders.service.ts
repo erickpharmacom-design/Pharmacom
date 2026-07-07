@@ -493,6 +493,17 @@ export interface CrmLogisticsState {
   avg_delivery_days: number;
 }
 
+export interface CrmStockItem {
+  product_id: number;
+  name: string;
+  brand: string | null;
+  stock: number;
+  minimum_stock: number;
+  units_30d: number;
+  daily_avg: number;
+  coverage_days: number | null;
+}
+
 export interface CrmIndicatorsData {
   generated_at: string;
   totals: {
@@ -537,6 +548,13 @@ export interface CrmIndicatorsData {
     avg_ltv: number | null;
     avg_days_between_purchases: number | null;
   };
+  stock: {
+    products_in_stock: number;
+    total_units: number;
+    below_minimum: number;
+    out_of_stock_selling: number;
+    critical: CrmStockItem[];
+  };
 }
 
 export const getCrmIndicators = async (): Promise<CrmIndicatorsData> => {
@@ -577,6 +595,7 @@ export const getCrmIndicators = async (): Promise<CrmIndicatorsData> => {
   const logistics = (raw.logistics ?? {}) as Record<string, unknown>;
   const payments = (raw.payments_quality ?? {}) as Record<string, unknown>;
   const crm = (raw.crm ?? {}) as Record<string, unknown>;
+  const stock = (raw.stock ?? {}) as Record<string, unknown>;
 
   const mapGeoState = (value: unknown): CrmGeoState[] =>
     Array.isArray(value)
@@ -696,6 +715,26 @@ export const getCrmIndicators = async (): Promise<CrmIndicatorsData> => {
       avg_days_between_purchases: crm.avg_days_between_purchases === null || crm.avg_days_between_purchases === undefined
         ? null
         : parseNumberSafe(crm.avg_days_between_purchases),
+    },
+    stock: {
+      products_in_stock: parseNumberSafe(stock.products_in_stock),
+      total_units: parseNumberSafe(stock.total_units),
+      below_minimum: parseNumberSafe(stock.below_minimum),
+      out_of_stock_selling: parseNumberSafe(stock.out_of_stock_selling),
+      critical: Array.isArray(stock.critical)
+        ? (stock.critical as Record<string, unknown>[]).map((s) => ({
+            product_id: parseNumberSafe(s.product_id),
+            name: String(s.name ?? ''),
+            brand: typeof s.brand === 'string' ? s.brand : null,
+            stock: parseNumberSafe(s.stock),
+            minimum_stock: parseNumberSafe(s.minimum_stock),
+            units_30d: parseNumberSafe(s.units_30d),
+            daily_avg: parseNumberSafe(s.daily_avg),
+            coverage_days: s.coverage_days === null || s.coverage_days === undefined
+              ? null
+              : parseNumberSafe(s.coverage_days),
+          }))
+        : [],
     },
   };
 };

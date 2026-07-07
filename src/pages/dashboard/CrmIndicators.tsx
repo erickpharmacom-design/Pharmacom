@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BarChart3, ChevronDown, CreditCard, Heart, MapPin, Percent, Repeat,
-  ShieldAlert, Timer, TrendingDown, TrendingUp, Truck, Users, Wallet,
+  BarChart3, ChevronDown, CreditCard, Heart, MapPin, PackageX, Percent,
+  Repeat, ShieldAlert, Timer, TrendingDown, TrendingUp, Truck, Users, Wallet,
 } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
 import { getCrmIndicators, type CrmIndicatorsData } from '@/services/orders.service';
@@ -126,7 +126,7 @@ const CrmIndicators = () => {
     );
   }
 
-  const { totals, crm, logistics, payments_quality: pay, geo } = data;
+  const { totals, crm, logistics, payments_quality: pay, geo, stock } = data;
   const monthly = [...data.monthly_series].reverse();
   const lastMonth = data.monthly_series[data.monthly_series.length - 1] ?? null;
 
@@ -323,8 +323,8 @@ const CrmIndicators = () => {
         </div>
       </div>
 
-      {/* Geografia + logística por UF */}
-      <div className="mt-4 grid grid-cols-1 gap-2.5 lg:grid-cols-2">
+      {/* Geografia + estoque em risco */}
+      <div className="mt-4 grid grid-cols-1 gap-2.5 lg:grid-cols-3">
         {/* Por UF */}
         <div className="min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5">
           <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">
@@ -376,6 +376,51 @@ const CrmIndicators = () => {
             ))}
             {geo.by_city.length === 0 && (
               <p className="text-[12px] text-text-secondary/40">Nenhuma venda registrada.</p>
+            )}
+          </div>
+        </div>
+
+        {/* Estoque em risco */}
+        <div className="min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5">
+          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">
+            <PackageX className="h-3.5 w-3.5 text-[#5a8ab0]" />
+            Estoque em risco
+          </p>
+          <p className="mt-1 text-[10px] tabular-nums text-text-secondary/45">
+            <span className="font-semibold text-rose-300/90">{stock.out_of_stock_selling}</span> zerados com venda recente
+            {' · '}
+            <span className="font-semibold text-amber-200/90">{stock.below_minimum}</span> abaixo do mínimo
+          </p>
+          <div className="mt-2.5 space-y-2">
+            {stock.critical.slice(0, 6).map((item) => {
+              const critical = item.coverage_days !== null && item.coverage_days <= 0;
+              return (
+                <div key={item.product_id} className="flex items-center justify-between gap-3 text-[12px]">
+                  <span className="min-w-0">
+                    <span className="block truncate text-text-secondary/60">{item.name}</span>
+                    <span className="block text-[10px] tabular-nums text-text-secondary/40">
+                      estoque {item.stock.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} · {item.units_30d.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} vendidos/30d
+                    </span>
+                  </span>
+                  <span
+                    className={[
+                      'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ring-1 ring-inset',
+                      critical
+                        ? 'bg-rose-500/10 text-rose-300 ring-rose-500/25'
+                        : 'bg-amber-500/10 text-amber-200 ring-amber-500/25',
+                    ].join(' ')}
+                  >
+                    {item.coverage_days === null
+                      ? '—'
+                      : critical
+                        ? 'esgotado'
+                        : `${item.coverage_days.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} dias`}
+                  </span>
+                </div>
+              );
+            })}
+            {stock.critical.length === 0 && (
+              <p className="text-[12px] text-text-secondary/40">Nenhum item em risco.</p>
             )}
           </div>
         </div>

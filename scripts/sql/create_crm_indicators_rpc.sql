@@ -15,6 +15,10 @@
 --     - payments_quality — taxa de chargeback (disputed) e reembolso (refunded)
 --     - crm              — LTV médio (gasto acumulado), taxa de recompra,
 --                          frequência de compra, intervalo médio entre compras
+--     - stock            — cobertura de estoque em dias (saldo ÷ média diária
+--                          de venda 30d), zerados com venda recente e abaixo
+--                          do mínimo; taxa de ruptura real (demanda perdida)
+--                          fica de fora — não é registrada no banco
 --
 -- Base de "venda paga": orders.v_paid_sales (mesma do scoreboard):
 --   payment_status = 'paid' AND processed_at IS NOT NULL AND status <> 'cancelled'
@@ -43,6 +47,7 @@ declare
   v_logistics jsonb;
   v_payments  jsonb;
   v_crm       jsonb;
+  v_stock     jsonb;
 begin
   -- ---------------------------------------------------------------------------
   -- Totais gerais (todo o histórico)
@@ -317,6 +322,78 @@ begin
     group by client_id
   ) c;
 
+  -- ---------------------------------------------------------------------------
+  -- Estoque: cobertura em dias (saldo ÷ média diária de venda dos últimos 30d),
+  -- itens zerados com venda recente e itens abaixo do estoque mínimo
+  -- ---------------------------------------------------------------------------
+  select jsonb_build_object(
+    'products_in_stock', (
+      select count(*) from inventory.stock_balances where quantity > 0
+    ),
+    'total_units', (
+      select coalesce(round(sum(quantity)), 0) from inventory.stock_balances
+    ),
+    'below_minimum', (
+      select count(*)
+      from catalog.products p
+      left join inventory.stock_balances sb on sb.product_id = p.id
+      where p.is_active and not p.is_deleted and not p.is_service
+        and p.minimum_stock > 0
+        and coalesce(sb.quantity, 0) < p.minimum_stock
+    ),
+    'out_of_stock_selling', (
+      select count(distinct soi.product_id)
+      from orders.sale_order_items soi
+      join orders.v_paid_sales ps on ps.sale_order_id = soi.sale_order_id
+      left join inventory.stock_balances sb on sb.product_id = soi.product_id
+      where ps.sale_date >= current_date - 30
+        and coalesce(sb.quantity, 0) <= 0
+    ),
+    'critical', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'product_id', x.product_id,
+        'name', x.name,
+        'brand', x.brand,
+        'stock', x.stock,
+        'minimum_stock', x.minimum_stock,
+        'units_30d', x.units_30d,
+        'daily_avg', x.daily_avg,
+        'coverage_days', x.coverage_days
+      ) order by x.coverage_days asc nulls last, x.units_30d desc)
+      from (
+        select
+          p.id as product_id,
+          coalesce(p.public_name, p.short_name, p.name) as name,
+          b.name as brand,
+          coalesce(sb.quantity, 0) as stock,
+          coalesce(p.minimum_stock, 0) as minimum_stock,
+          s.units_30d,
+          round(s.units_30d / 30.0, 2) as daily_avg,
+          case when s.units_30d > 0
+            then round(coalesce(sb.quantity, 0) / (s.units_30d / 30.0), 0)
+            else null end as coverage_days
+        from catalog.products p
+        join (
+          select soi.product_id, sum(soi.quantity) as units_30d
+          from orders.sale_order_items soi
+          join orders.v_paid_sales ps on ps.sale_order_id = soi.sale_order_id
+          where ps.sale_date >= current_date - 30
+          group by soi.product_id
+        ) s on s.product_id = p.id
+        left join inventory.stock_balances sb on sb.product_id = p.id
+        left join catalog.brands b on b.id = p.brand_id
+        where p.is_active and not p.is_deleted and not p.is_service
+        order by
+          case when s.units_30d > 0
+            then coalesce(sb.quantity, 0) / (s.units_30d / 30.0)
+            else null end asc nulls last,
+          s.units_30d desc
+        limit 12
+      ) x
+    ), '[]'::jsonb)
+  )
+  into v_stock;
+
   return jsonb_build_object(
     'generated_at', now(),
     'totals', v_totals,
@@ -327,7 +404,8 @@ begin
     ),
     'logistics', v_logistics,
     'payments_quality', v_payments,
-    'crm', v_crm
+    'crm', v_crm,
+    'stock', v_stock
   );
 end;
 $function$;
