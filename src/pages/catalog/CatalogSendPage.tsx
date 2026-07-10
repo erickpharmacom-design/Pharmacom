@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   Check,
   Minus,
   Package,
@@ -11,7 +10,6 @@ import {
   Send,
   Shield,
   ShoppingCart,
-  SlidersHorizontal,
   Tag,
   User,
   X
@@ -118,7 +116,7 @@ const CatalogSendPage = () => {
 
   const selectedProducts = products.filter((p) => selected.has(p.product_id));
 
-  const openModal = useCallback(async (mode: 'standard' | 'manual' = 'standard') => {
+  const openModal = useCallback(async (mode: 'standard' | 'manual' = 'manual') => {
     setSendMode(mode);
     setQuantities(() => {
       const next: Record<number, number> = {};
@@ -410,19 +408,11 @@ const CatalogSendPage = () => {
                 <div className="flex flex-col gap-2">
                   <button
                     type="button"
-                    onClick={() => void openModal('standard')}
+                    onClick={() => void openModal('manual')}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.3)] transition hover:bg-primary-dark"
                   >
                     <Send className="h-4 w-4" />
                     Enviar ao cliente
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void openModal('manual')}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-primary/45 bg-primary/[0.08] px-4 py-3 text-sm font-semibold text-primary transition hover:border-primary/70 hover:bg-primary/[0.14]"
-                  >
-                    <SlidersHorizontal className="h-4 w-4" />
-                    Envio manual
                   </button>
                   <button
                     type="button"
@@ -458,18 +448,10 @@ const CatalogSendPage = () => {
           <button
             type="button"
             onClick={() => void openModal('manual')}
-            className="inline-flex items-center gap-2 rounded-xl border border-primary/45 bg-primary/[0.08] px-3 py-2.5 text-sm font-semibold text-primary"
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-            Manual
-          </button>
-          <button
-            type="button"
-            onClick={() => void openModal('standard')}
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background"
           >
             <Send className="h-4 w-4" />
-            Enviar
+            Enviar ao cliente
           </button>
         </div>
       )}
@@ -480,24 +462,10 @@ const CatalogSendPage = () => {
         onClose={() => {
           if (!sending) setModalOpen(false);
         }}
-        title={sendMode === 'manual' ? 'Envio manual do catálogo' : 'Enviar catálogo ao cliente'}
+        title="Enviar catálogo ao cliente"
         panelClassName="w-[min(620px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
       >
         <div className="space-y-5">
-          {/* Warning banner */}
-          <div className="flex items-start gap-3 rounded-xl border border-amber-400/35 bg-amber-500/[0.08] px-4 py-3.5">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
-            <div>
-              <p className="text-sm font-semibold text-amber-200">Atenção antes de enviar</p>
-              <p className="mt-1 text-xs leading-relaxed text-amber-300/90">
-                O cliente precisa estar em{' '}
-                <strong>atendimento ativo com você</strong> e o chat deve estar aberto{' '}
-                <strong>fora da janela das 24 horas</strong> do WhatsApp Business. Fora desse
-                contexto, o envio do catálogo pode falhar ou não ser entregue.
-              </p>
-            </div>
-          </div>
-
           {/* Selected products */}
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]">
