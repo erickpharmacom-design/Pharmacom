@@ -32,6 +32,7 @@ import { getSuppliers as getSuppliersCatalog } from '@/services/contacts.service
 import { Product, Supplier } from '@/types/domain';
 import { formatCurrency } from '@/utils/format';
 
+const CADENCE_LABEL_OPTIONS = ['Semanal', 'Quinzenal', 'Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
 const labelCls = 'text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]';
 const inputCls = 'w-full min-w-0 rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
 const selectCls = `${inputCls} themed-select pharma-select appearance-none pr-11`;
@@ -46,6 +47,7 @@ type FormState = {
   code: string; barcode: string; name: string; description: string; brand: string; productType: string; unitType: string; isService: boolean;
   costPrice: string; salePrice: string; minimumStock: string; notes: string; isActive: boolean;
   supplierId: string; groupId: string; imageUrl: string;
+  replenishmentIntervalDays: string; replenishmentCadenceLabel: string; replenishmentReminderLeadDays: string; replenishmentIsRecurring: boolean; replenishmentNotes: string;
 };
 
 const normalize = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -147,7 +149,8 @@ const getDescriptionPreview = (value?: string) => {
 const initial = (): FormState => ({
   code: '', barcode: '', name: '', description: '', brand: '', productType: '', unitType: '', isService: false,
   costPrice: 'R$ 0,00', salePrice: 'R$ 0,00', minimumStock: '', notes: '', isActive: true,
-  supplierId: '', groupId: '', imageUrl: ''
+  supplierId: '', groupId: '', imageUrl: '',
+  replenishmentIntervalDays: '', replenishmentCadenceLabel: '', replenishmentReminderLeadDays: '7', replenishmentIsRecurring: true, replenishmentNotes: ''
 });
 
 const ProductsPage = () => {
@@ -631,7 +634,14 @@ const ProductsPage = () => {
       isActive: product.status !== 'inativo',
       supplierId: product.supplierId || '',
       groupId: product.groupId || '',
-      imageUrl: product.imageUrl || ''
+      imageUrl: product.imageUrl || '',
+      replenishmentIntervalDays:
+        product.replenishmentIntervalDays != null ? String(product.replenishmentIntervalDays) : '',
+      replenishmentCadenceLabel: product.replenishmentCadenceLabel ?? '',
+      replenishmentReminderLeadDays:
+        product.replenishmentReminderLeadDays != null ? String(product.replenishmentReminderLeadDays) : '7',
+      replenishmentIsRecurring: product.replenishmentIsRecurring ?? true,
+      replenishmentNotes: product.replenishmentNotes ?? ''
     });
   };
 
@@ -707,7 +717,12 @@ const ProductsPage = () => {
           group_id: groupId,
           notes: form.notes.trim() || null,
           image_url: form.imageUrl.trim() || null,
-          is_active: form.isActive
+          is_active: form.isActive,
+          replenishment_interval_days: form.replenishmentIntervalDays.trim() ? Number(form.replenishmentIntervalDays) : null,
+          replenishment_cadence_label: form.replenishmentCadenceLabel.trim() || null,
+          replenishment_reminder_lead_days: form.replenishmentReminderLeadDays.trim() ? Number(form.replenishmentReminderLeadDays) : null,
+          replenishment_is_recurring: form.replenishmentIsRecurring,
+          replenishment_notes: form.replenishmentNotes.trim() || null
         });
       } else {
         await createProduct({
@@ -751,7 +766,16 @@ const ProductsPage = () => {
                   minimumStock: Math.floor(min),
                   notes: form.notes.trim() || undefined,
                   imageUrl: form.imageUrl.trim() || undefined,
-                  status: form.isActive ? 'ativo' : 'inativo'
+                  status: form.isActive ? 'ativo' : 'inativo',
+                  ...(form.replenishmentIntervalDays.trim() || form.replenishmentCadenceLabel.trim() || form.replenishmentNotes.trim()
+                    ? {
+                        replenishmentIntervalDays: form.replenishmentIntervalDays.trim() ? Number(form.replenishmentIntervalDays) : null,
+                        replenishmentCadenceLabel: form.replenishmentCadenceLabel.trim() || null,
+                        replenishmentReminderLeadDays: form.replenishmentReminderLeadDays.trim() ? Number(form.replenishmentReminderLeadDays) : null,
+                        replenishmentIsRecurring: form.replenishmentIsRecurring,
+                        replenishmentNotes: form.replenishmentNotes.trim() || null
+                      }
+                    : {})
                 }
               : item
           )
@@ -1341,6 +1365,74 @@ const ProductsPage = () => {
                     })()}
                   </div>
                 </div>
+              </div>
+            </div>
+
+            <div className="space-y-4 border-b border-white/10 pb-6">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold uppercase tracking-[0.08em] text-[#e3ebf7]">Reposição</p>
+                <p className="text-xs text-[#8fa0b8]">Intervalo padrão de recompra do produto. Base de referência para lembretes de reposição.</p>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="space-y-2">
+                  <span className={labelCls}>Intervalo de reposição (dias)</span>
+                  <input
+                    className={inputCls}
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Ex.: 30"
+                    value={form.replenishmentIntervalDays}
+                    onChange={(e) => setField('replenishmentIntervalDays', e.target.value.replace(/\D/g, ''))}
+                  />
+                </label>
+                <label className="space-y-2">
+                  <span className={labelCls}>Antecedência do lembrete (dias)</span>
+                  <input
+                    className={inputCls}
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="7"
+                    value={form.replenishmentReminderLeadDays}
+                    onChange={(e) => setField('replenishmentReminderLeadDays', e.target.value.replace(/\D/g, ''))}
+                  />
+                </label>
+                <label className="space-y-2 md:col-span-2">
+                  <span className={labelCls}>Rótulo da cadência</span>
+                  <div className="relative">
+                    <select
+                      className={selectCls}
+                      value={form.replenishmentCadenceLabel}
+                      onChange={(e) => setField('replenishmentCadenceLabel', e.target.value)}
+                    >
+                      <option value="">Selecione</option>
+                      {CADENCE_LABEL_OPTIONS.map((option) => (
+                        <option key={option} value={option}>{option}</option>
+                      ))}
+                      {form.replenishmentCadenceLabel && !CADENCE_LABEL_OPTIONS.includes(form.replenishmentCadenceLabel) && (
+                        <option value={form.replenishmentCadenceLabel}>{form.replenishmentCadenceLabel}</option>
+                      )}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
+                  </div>
+                </label>
+                <label className="flex items-center gap-3 md:col-span-2">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 rounded border-white/25 bg-surface/70 text-primary focus:ring-2 focus:ring-primary/40"
+                    checked={form.replenishmentIsRecurring}
+                    onChange={(e) => setField('replenishmentIsRecurring', e.target.checked)}
+                  />
+                  <span className="text-sm font-medium text-[#dbe4f0]">Reposição recorrente</span>
+                </label>
+                <label className="space-y-2 md:col-span-2">
+                  <span className={labelCls}>Observações da reposição</span>
+                  <textarea
+                    className={`${inputCls} min-h-[88px] resize-y`}
+                    value={form.replenishmentNotes}
+                    onChange={(e) => setField('replenishmentNotes', e.target.value)}
+                    placeholder="Observações sobre a reposição do produto"
+                  />
+                </label>
               </div>
             </div>
 

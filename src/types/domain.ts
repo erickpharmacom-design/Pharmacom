@@ -31,6 +31,11 @@ export interface Product {
   notes?: string;
   imageUrl?: string;
   status: 'ativo' | 'inativo';
+  replenishmentIntervalDays?: number | null;
+  replenishmentCadenceLabel?: string | null;
+  replenishmentReminderLeadDays?: number | null;
+  replenishmentIsRecurring?: boolean | null;
+  replenishmentNotes?: string | null;
 }
 
 export interface ProductGroup {
