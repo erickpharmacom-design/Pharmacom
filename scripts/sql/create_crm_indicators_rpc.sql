@@ -21,13 +21,18 @@
 --                          fica de fora — não é registrada no banco
 --
 -- Filtro de período (p_start_date / p_end_date, ambos opcionais):
---   Quando informados, restringe totals/monthly_series/geo/logistics/
---   payments_quality/crm às vendas com sale_date dentro do intervalo
---   (inclusive nas duas pontas). Quando omitidos (default null), mantém o
---   comportamento histórico completo de sempre — chamadas antigas sem os
---   novos parâmetros continuam funcionando sem mudança de comportamento.
---   `stock` não é afetado pelo período: é sempre o saldo atual + velocidade
---   de venda dos últimos 30 dias corridos, por natureza um retrato do "agora".
+--   Recebidos como TEXT (não date) de propósito: o node HyperFlow que chama
+--   essa RPC interpola a variável dentro de aspas no JSON do body, então
+--   quando o front não manda data (filtro "Tudo") o parâmetro chega como
+--   string vazia (''), não como chave ausente/null. Se o parâmetro fosse
+--   `date`, o PostgREST já rejeitaria a coerção de '' pra date antes mesmo
+--   de a função rodar. Por isso a conversão pra date acontece aqui dentro,
+--   tolerando '' / espaços / null como "sem filtro".
+--   Quando efetivamente informados, restringe totals/monthly_series/geo/
+--   logistics/payments_quality/crm às vendas com sale_date dentro do
+--   intervalo (inclusive nas duas pontas). `stock` não é afetado pelo
+--   período: é sempre o saldo atual + velocidade de venda dos últimos 30
+--   dias corridos, por natureza um retrato do "agora".
 --
 -- Base de "venda paga": orders.v_paid_sales (mesma do scoreboard):
 --   payment_status = 'paid' AND processed_at IS NOT NULL AND status <> 'cancelled'
@@ -44,10 +49,11 @@
 -- =============================================================================
 
 drop function if exists orders.get_crm_indicators();
+drop function if exists orders.get_crm_indicators(date, date);
 
 create or replace function orders.get_crm_indicators(
-  p_start_date date default null,
-  p_end_date date default null
+  p_start_date text default null,
+  p_end_date text default null
 )
 returns jsonb
 language plpgsql
@@ -55,6 +61,8 @@ security definer
 set search_path to 'orders', 'public'
 as $function$
 declare
+  v_start_date date;
+  v_end_date   date;
   v_totals    jsonb;
   v_monthly   jsonb;
   v_geo_state jsonb;
@@ -64,6 +72,10 @@ declare
   v_crm       jsonb;
   v_stock     jsonb;
 begin
+  -- string vazia / só espaço / null viram "sem filtro" (histórico completo)
+  v_start_date := nullif(trim(p_start_date), '')::date;
+  v_end_date   := nullif(trim(p_end_date), '')::date;
+
   -- ---------------------------------------------------------------------------
   -- Totais gerais (todo o histórico, ou apenas o período informado)
   -- ---------------------------------------------------------------------------
@@ -101,8 +113,8 @@ begin
     left join catalog.products p on p.id = soi.product_id
     group by soi.sale_order_id
   ) oc on oc.sale_order_id = ps.sale_order_id
-  where (p_start_date is null or ps.sale_date >= p_start_date)
-    and (p_end_date is null or ps.sale_date <= p_end_date);
+  where (v_start_date is null or ps.sale_date >= v_start_date)
+    and (v_end_date is null or ps.sale_date <= v_end_date);
 
   -- ---------------------------------------------------------------------------
   -- Série mensal: faturamento, pedidos, ticket médio, crescimento MoM,
@@ -219,8 +231,8 @@ begin
       round(avg(ps.total_amount), 2) as avg_ticket
     from orders.v_paid_sales ps
     join contacts.clients c on c.id = ps.client_id
-    where (p_start_date is null or ps.sale_date >= p_start_date)
-      and (p_end_date is null or ps.sale_date <= p_end_date)
+    where (v_start_date is null or ps.sale_date >= v_start_date)
+      and (v_end_date is null or ps.sale_date <= v_end_date)
     group by 1
   ) x;
 
@@ -246,8 +258,8 @@ begin
       round(avg(ps.total_amount), 2) as avg_ticket
     from orders.v_paid_sales ps
     join contacts.clients c on c.id = ps.client_id
-    where (p_start_date is null or ps.sale_date >= p_start_date)
-      and (p_end_date is null or ps.sale_date <= p_end_date)
+    where (v_start_date is null or ps.sale_date >= v_start_date)
+      and (v_end_date is null or ps.sale_date <= v_end_date)
     group by 1, 2
     order by sum(ps.total_amount) desc
     limit 20
@@ -285,8 +297,8 @@ begin
         join contacts.clients c on c.id = so.client_id
         where t2.delivered_at is not null
           and t2.shipped_at is not null
-          and (p_start_date is null or so.created_at::date >= p_start_date)
-          and (p_end_date is null or so.created_at::date <= p_end_date)
+          and (v_start_date is null or so.created_at::date >= v_start_date)
+          and (v_end_date is null or so.created_at::date <= v_end_date)
         group by 1
       ) y
     ), '[]'::jsonb)
@@ -294,8 +306,8 @@ begin
   into v_logistics
   from orders.sale_order_tracking t
   join orders.sale_orders so on so.id = t.sale_order_id
-  where (p_start_date is null or so.created_at::date >= p_start_date)
-    and (p_end_date is null or so.created_at::date <= p_end_date);
+  where (v_start_date is null or so.created_at::date >= v_start_date)
+    and (v_end_date is null or so.created_at::date <= v_end_date);
 
   -- ---------------------------------------------------------------------------
   -- Qualidade de pagamento: chargeback (disputed) e reembolso (refunded)
@@ -317,8 +329,8 @@ begin
   into v_payments
   from orders.abacatepay_payments p
   join orders.sale_orders so on so.id = p.sale_order_id
-  where (p_start_date is null or so.created_at::date >= p_start_date)
-    and (p_end_date is null or so.created_at::date <= p_end_date);
+  where (v_start_date is null or so.created_at::date >= v_start_date)
+    and (v_end_date is null or so.created_at::date <= v_end_date);
 
   -- ---------------------------------------------------------------------------
   -- CRM: LTV médio (gasto acumulado por cliente), taxa de recompra,
@@ -344,8 +356,8 @@ begin
           sold_at - lag(sold_at) over (partition by client_id order by sold_at)
         ) / 86400.0 as days_between
         from orders.v_paid_sales
-        where (p_start_date is null or sale_date >= p_start_date)
-          and (p_end_date is null or sale_date <= p_end_date)
+        where (v_start_date is null or sale_date >= v_start_date)
+          and (v_end_date is null or sale_date <= v_end_date)
       ) d
       where d.days_between is not null
     )
@@ -354,8 +366,8 @@ begin
   from (
     select client_id, count(*) as orders, sum(total_amount) as revenue
     from orders.v_paid_sales
-    where (p_start_date is null or sale_date >= p_start_date)
-      and (p_end_date is null or sale_date <= p_end_date)
+    where (v_start_date is null or sale_date >= v_start_date)
+      and (v_end_date is null or sale_date <= v_end_date)
     group by client_id
   ) c;
 
@@ -435,8 +447,8 @@ begin
   return jsonb_build_object(
     'generated_at', now(),
     'period', jsonb_build_object(
-      'start_date', p_start_date,
-      'end_date', p_end_date
+      'start_date', v_start_date,
+      'end_date', v_end_date
     ),
     'totals', v_totals,
     'monthly_series', v_monthly,
@@ -452,7 +464,7 @@ begin
 end;
 $function$;
 
-revoke all on function orders.get_crm_indicators(date, date) from public;
-revoke all on function orders.get_crm_indicators(date, date) from anon;
-revoke all on function orders.get_crm_indicators(date, date) from authenticated;
-grant execute on function orders.get_crm_indicators(date, date) to service_role;
+revoke all on function orders.get_crm_indicators(text, text) from public;
+revoke all on function orders.get_crm_indicators(text, text) from anon;
+revoke all on function orders.get_crm_indicators(text, text) from authenticated;
+grant execute on function orders.get_crm_indicators(text, text) to service_role;
