@@ -6,6 +6,7 @@ import {
 import { formatCurrency } from '@/utils/format';
 import { getCrmIndicators, type CrmIndicatorsData } from '@/services/orders.service';
 import { getAccessToken } from '@/lib/api';
+import { DatePickerButton, toIsoDate, formatDateRange } from '@/components/ui/DateRangePicker';
 
 const MONTH_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 
@@ -25,6 +26,46 @@ const formatCompactBRL = (value: number) =>
 
 const formatPct = (value: number | null, digits = 1) =>
   value === null ? '—' : `${value.toLocaleString('pt-BR', { maximumFractionDigits: digits })}%`;
+
+// ─── Filtro de período ─────────────────────────────────────────────────────────
+
+type DatePreset = 'all' | '7d' | '15d' | 'last_month' | 'custom';
+
+const DATE_PRESETS: { id: DatePreset; label: string; getRange?: () => { start: Date; end: Date } }[] = [
+  { id: 'all', label: 'Tudo' },
+  {
+    id: '7d',
+    label: '7 dias',
+    getRange: () => {
+      const end = new Date();
+      const start = new Date();
+      start.setDate(start.getDate() - 6);
+      return { start, end };
+    },
+  },
+  {
+    id: '15d',
+    label: '15 dias',
+    getRange: () => {
+      const end = new Date();
+      const start = new Date();
+      start.setDate(start.getDate() - 14);
+      return { start, end };
+    },
+  },
+  {
+    id: 'last_month',
+    label: 'Mês anterior',
+    getRange: () => {
+      const n = new Date();
+      return {
+        start: new Date(n.getFullYear(), n.getMonth() - 1, 1),
+        end: new Date(n.getFullYear(), n.getMonth(), 0),
+      };
+    },
+  },
+  { id: 'custom', label: 'Período' },
+];
 
 // ─── Chip de variação (crescimento MoM) ───────────────────────────────────────
 
@@ -71,17 +112,37 @@ const CrmIndicators = () => {
   // mesmo comportamento do placar: nasce minimizado
   const [collapsed, setCollapsed] = useState(true);
 
+  // filtro de período: "Tudo" (histórico completo) é o padrão de sempre
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [customStart, setCustomStart] = useState(toIsoDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
+  const [customEnd, setCustomEnd] = useState(toIsoDate(new Date()));
+
+  const { startDate, endDate } = useMemo(() => {
+    if (datePreset === 'all') return { startDate: undefined, endDate: undefined };
+    if (datePreset === 'custom') return { startDate: customStart, endDate: customEnd };
+    const { start, end } = DATE_PRESETS.find((p) => p.id === datePreset)!.getRange!();
+    return { startDate: toIsoDate(start), endDate: toIsoDate(end) };
+  }, [datePreset, customStart, customEnd]);
+
+  const periodLabel = useMemo(() => {
+    if (!startDate || !endDate) return 'histórico completo';
+    if (startDate === endDate) {
+      return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(new Date(startDate + 'T00:00:00'));
+    }
+    return formatDateRange(new Date(startDate + 'T00:00:00'), new Date(endDate + 'T00:00:00'));
+  }, [startDate, endDate]);
+
   const load = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     if (!silent) setLoading(true);
     setError(null);
     try {
-      setData(await getCrmIndicators());
+      setData(await getCrmIndicators({ startDate, endDate }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao carregar os indicadores.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [startDate, endDate]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -181,7 +242,7 @@ const CrmIndicators = () => {
         </div>
         <div className="flex items-center gap-2">
           <span className="hidden rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] text-text-secondary/50 ring-1 ring-inset ring-white/[0.06] sm:inline">
-            histórico completo · {totals.orders} vendas pagas
+            {periodLabel} · {totals.orders} vendas pagas
           </span>
           <button
             type="button"
@@ -192,6 +253,49 @@ const CrmIndicators = () => {
             <ChevronDown className="h-3.5 w-3.5 rotate-180" />
           </button>
         </div>
+      </div>
+
+      {/* Filtro de período */}
+      <div className="mt-3 flex flex-wrap items-center gap-2.5">
+        <div className="flex gap-0 overflow-hidden rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5">
+          {DATE_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => setDatePreset(preset.id)}
+              className={`whitespace-nowrap rounded-[5px] px-2.5 py-[5px] text-[11px] font-medium transition ${
+                datePreset === preset.id
+                  ? 'bg-white/[0.09] text-white shadow-sm'
+                  : 'text-text-secondary/55 hover:text-white/80'
+              }`}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        {datePreset === 'custom' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <DatePickerButton
+              label="De"
+              value={customStart}
+              max={customEnd}
+              rangeStart={customStart}
+              rangeEnd={customEnd}
+              onChange={setCustomStart}
+            />
+            <span className="text-[#2a4a68]">→</span>
+            <DatePickerButton
+              label="Até"
+              value={customEnd}
+              min={customStart}
+              max={toIsoDate(new Date())}
+              rangeStart={customStart}
+              rangeEnd={customEnd}
+              onChange={setCustomEnd}
+            />
+          </div>
+        )}
       </div>
 
       {/* Financeiro + CRM + logística + pagamentos */}
