@@ -506,6 +506,7 @@ export interface CrmStockItem {
 
 export interface CrmIndicatorsData {
   generated_at: string;
+  period: { start_date: string | null; end_date: string | null };
   totals: {
     revenue: number;
     orders: number;
@@ -557,10 +558,17 @@ export interface CrmIndicatorsData {
   };
 }
 
-export const getCrmIndicators = async (): Promise<CrmIndicatorsData> => {
+export const getCrmIndicators = async ({
+  startDate,
+  endDate,
+}: { startDate?: string; endDate?: string } = {}): Promise<CrmIndicatorsData> => {
   const accessToken = getAccessToken();
   if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
+
+  const body: Record<string, unknown> = {};
+  if (startDate) body.start_date = startDate;
+  if (endDate) body.end_date = endDate;
 
   const response = await fetchWithAuth(`${websiteBackendHost}/dashboard/get_crm_indicators`, {
     method: 'POST',
@@ -569,7 +577,7 @@ export const getCrmIndicators = async (): Promise<CrmIndicatorsData> => {
       client_id: backendClientId,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({}),
+    body: JSON.stringify(body),
   });
 
   const data = (await response.json().catch(() => null)) as unknown;
@@ -608,8 +616,14 @@ export const getCrmIndicators = async (): Promise<CrmIndicatorsData> => {
         }))
       : [];
 
+  const period = (raw.period ?? {}) as Record<string, unknown>;
+
   return {
     generated_at: String(raw.generated_at ?? ''),
+    period: {
+      start_date: typeof period.start_date === 'string' ? period.start_date : null,
+      end_date: typeof period.end_date === 'string' ? period.end_date : null,
+    },
     totals: {
       revenue: parseNumberSafe(totals.revenue),
       orders: parseNumberSafe(totals.orders),
