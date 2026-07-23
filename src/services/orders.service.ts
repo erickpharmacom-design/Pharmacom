@@ -1,6 +1,7 @@
 import { purchaseOrders, saleOrders } from '@/mocks/orders';
 import { PurchaseOrder, SaleOrder } from '@/types/domain';
 import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage, fetchWithAuth, parseNumberSafe } from '@/lib/api';
+import { clampPercentage } from '@/utils/profitability';
 
 const buildLabelPageUrl = (frente: string, verso: string): string => {
   const html = `<!DOCTYPE html>
@@ -639,7 +640,7 @@ export const getCrmIndicators = async ({
       gross_margin_value: parseNumberSafe(totals.gross_margin_value),
       gross_margin_pct: totals.gross_margin_pct === null || totals.gross_margin_pct === undefined
         ? null
-        : parseNumberSafe(totals.gross_margin_pct),
+        : clampPercentage(parseNumberSafe(totals.gross_margin_pct)),
       first_sale_date: String(totals.first_sale_date ?? ''),
       last_sale_date: String(totals.last_sale_date ?? ''),
     },
@@ -668,7 +669,7 @@ export const getCrmIndicators = async ({
           gross_margin_value: parseNumberSafe(m.gross_margin_value),
           gross_margin_pct: m.gross_margin_pct === null || m.gross_margin_pct === undefined
             ? null
-            : parseNumberSafe(m.gross_margin_pct),
+            : clampPercentage(parseNumberSafe(m.gross_margin_pct)),
           growth_pct: m.growth_pct === null || m.growth_pct === undefined
             ? null
             : parseNumberSafe(m.growth_pct),

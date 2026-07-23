@@ -153,9 +153,10 @@ const RaceChart = ({ data, goal }: { data: SalesScoreboardData; goal: number }) 
     Math.max(tooltipAnchorX - tooltipWidth / 2, PAD_L),
     W - PAD_R - tooltipWidth
   );
-  const tooltipY = tooltipAnchorY - tooltipHeight - 12 < PAD_T
+  const preferredTooltipY = tooltipAnchorY - tooltipHeight - 12 < PAD_T
     ? tooltipAnchorY + 12
     : tooltipAnchorY - tooltipHeight - 12;
+  const tooltipY = preferredTooltipY;
 
   const areaPath = cur.length
     ? `M ${x(cur[0].day)},${y(cur[0].cumulative_revenue)} ` +
@@ -167,7 +168,7 @@ const RaceChart = ({ data, goal }: { data: SalesScoreboardData; goal: number }) 
     .filter((d, i, a) => d <= maxDays && a.indexOf(d) === i);
 
   return (
-    <div>
+    <div className={hoveredPoint ? 'relative z-30' : 'relative'}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-4 text-[11px]">
           <span className="flex items-center gap-1.5 font-medium text-[#7dd3fc]">
@@ -184,7 +185,7 @@ const RaceChart = ({ data, goal }: { data: SalesScoreboardData; goal: number }) 
         </span>
       </div>
 
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Faturamento acumulado: mês atual vs mês anterior">
+      <svg viewBox={`0 0 ${W} ${H}`} className="relative z-30 w-full overflow-visible" role="img" aria-label="Faturamento acumulado: mês atual vs mês anterior">
         <defs>
           <linearGradient id="scoreboard-area" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.28" />
@@ -233,14 +234,23 @@ const RaceChart = ({ data, goal }: { data: SalesScoreboardData; goal: number }) 
               className="cursor-pointer"
             />
             {hoveredDay === point.day && (
-              <circle
-                cx={x(point.day)}
-                cy={y(point.cumulative_revenue)}
-                r="4.5"
-                fill="#38bdf8"
-                stroke="#0b1622"
-                strokeWidth="1.5"
-              />
+              <>
+                <circle
+                  cx={x(point.day)}
+                  cy={y(point.cumulative_revenue)}
+                  r="7"
+                  fill="#38bdf8"
+                  opacity="0.25"
+                />
+                <circle
+                  cx={x(point.day)}
+                  cy={y(point.cumulative_revenue)}
+                  r="4.5"
+                  fill="#38bdf8"
+                  stroke="#0b1622"
+                  strokeWidth="1.5"
+                />
+              </>
             )}
           </g>
         ))}

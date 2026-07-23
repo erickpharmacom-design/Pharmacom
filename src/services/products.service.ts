@@ -1,6 +1,7 @@
 import { products, productGroups, suppliers } from '@/mocks/products';
 import { Product, ProductGroup, Supplier } from '@/types/domain';
 import { sanitizeDateLikeFields } from '@/utils/payloadGuards';
+import { calculateSalesMarginRatio } from '@/utils/profitability';
 import {
   backendClientId,
   websiteBackendHost,
@@ -88,6 +89,7 @@ export interface CreateProductInput {
   is_service?: boolean;
   cost_price: number;
   sale_price?: number;
+  /** Margem sobre a venda, em percentual de 0 a 100. Não é markup. */
   margin_percent: number;
   minimum_stock?: number;
   supplier_id: number;
@@ -110,6 +112,7 @@ export interface UpdateProductInput {
   is_service?: boolean;
   cost_price: number;
   sale_price?: number;
+  /** Margem sobre a venda, em percentual de 0 a 100. Não é markup. */
   margin_percent: number;
   minimum_stock?: number;
   supplier_id: number | null;
@@ -604,7 +607,7 @@ const extractProducts = (data: unknown): Product[] | null => {
       supplierId,
       costPrice,
       price: salePrice,
-      margin: salePrice > 0 ? (salePrice - costPrice) / salePrice : 0,
+      margin: calculateSalesMarginRatio(costPrice, salePrice),
       stock,
       minimumStock,
       notes: notes || undefined,

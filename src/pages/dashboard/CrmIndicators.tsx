@@ -29,10 +29,17 @@ const formatPct = (value: number | null, digits = 1) =>
 
 // ─── Filtro de período ─────────────────────────────────────────────────────────
 
-type DatePreset = 'all' | '7d' | '15d' | 'last_month' | 'custom';
+type DatePreset = 'today' | '7d' | '30d' | 'month' | 'last_month' | 'custom';
 
-const DATE_PRESETS: { id: DatePreset; label: string; getRange?: () => { start: Date; end: Date } }[] = [
-  { id: 'all', label: 'Tudo' },
+const DATE_PRESETS: { id: DatePreset; label: string; getRange: () => { start: Date; end: Date } }[] = [
+  {
+    id: 'today',
+    label: 'Hoje',
+    getRange: () => {
+      const today = new Date();
+      return { start: today, end: today };
+    },
+  },
   {
     id: '7d',
     label: '7 dias',
@@ -44,18 +51,26 @@ const DATE_PRESETS: { id: DatePreset; label: string; getRange?: () => { start: D
     },
   },
   {
-    id: '15d',
-    label: '15 dias',
+    id: '30d',
+    label: '30 dias',
     getRange: () => {
       const end = new Date();
       const start = new Date();
-      start.setDate(start.getDate() - 14);
+      start.setDate(start.getDate() - 29);
       return { start, end };
     },
   },
   {
+    id: 'month',
+    label: 'Este mês',
+    getRange: () => {
+      const now = new Date();
+      return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: now };
+    },
+  },
+  {
     id: 'last_month',
-    label: 'Mês anterior',
+    label: 'Mês passado',
     getRange: () => {
       const n = new Date();
       return {
@@ -64,7 +79,14 @@ const DATE_PRESETS: { id: DatePreset; label: string; getRange?: () => { start: D
       };
     },
   },
-  { id: 'custom', label: 'Período' },
+  {
+    id: 'custom',
+    label: 'Período',
+    getRange: () => {
+      const now = new Date();
+      return { start: new Date(now.getFullYear(), now.getMonth(), 1), end: now };
+    },
+  },
 ];
 
 // ─── Chip de variação (crescimento MoM) ───────────────────────────────────────
@@ -112,15 +134,14 @@ const CrmIndicators = () => {
   // mesmo comportamento do placar: nasce minimizado
   const [collapsed, setCollapsed] = useState(true);
 
-  // filtro de período: "Tudo" (histórico completo) é o padrão de sempre
-  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  // Mesmo padrão de "Pedidos do período": abre mostrando o mês atual.
+  const [datePreset, setDatePreset] = useState<DatePreset>('month');
   const [customStart, setCustomStart] = useState(toIsoDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
   const [customEnd, setCustomEnd] = useState(toIsoDate(new Date()));
 
   const { startDate, endDate } = useMemo(() => {
-    if (datePreset === 'all') return { startDate: undefined, endDate: undefined };
     if (datePreset === 'custom') return { startDate: customStart, endDate: customEnd };
-    const { start, end } = DATE_PRESETS.find((p) => p.id === datePreset)!.getRange!();
+    const { start, end } = DATE_PRESETS.find((p) => p.id === datePreset)!.getRange();
     return { startDate: toIsoDate(start), endDate: toIsoDate(end) };
   }, [datePreset, customStart, customEnd]);
 
@@ -304,7 +325,7 @@ const CrmIndicators = () => {
           icon={<Percent className="h-3.5 w-3.5" />}
           label="Margem bruta"
           value={formatPct(totals.gross_margin_pct)}
-          helper={`${formatCompactBRL(totals.gross_margin_value)} · CMV ${formatCompactBRL(totals.cmv_total)} (custo atual)`}
+          helper={`${formatCompactBRL(totals.gross_margin_value)} · lucro bruto ÷ receita líquida · CMV ${formatCompactBRL(totals.cmv_total)} (custo atual)`}
         />
         <MiniStat
           icon={<Wallet className="h-3.5 w-3.5" />}
@@ -388,7 +409,7 @@ const CrmIndicators = () => {
               <span className="text-right"><GrowthChip pct={m.growth_pct} /></span>
               <span className="text-right text-[#c4d6ec]">{m.orders}</span>
               <span className="text-right text-[#c4d6ec]">{formatCompactBRL(m.avg_ticket)}</span>
-              <span className="text-right text-amber-200/90" title={`Lucro bruto ${formatCurrency(m.gross_margin_value)} · CMV ${formatCurrency(m.cmv)}`}>
+              <span className="text-right text-amber-200/90" title={`Margem sobre venda: lucro bruto ÷ receita líquida · Lucro bruto ${formatCurrency(m.gross_margin_value)} · CMV ${formatCurrency(m.cmv)}`}>
                 {formatPct(m.gross_margin_pct)}
               </span>
               <span className="text-right text-emerald-300/90">

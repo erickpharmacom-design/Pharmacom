@@ -39,8 +39,11 @@
 -- Chargeback/refund usam orders.abacatepay_payments (todas as transações),
 -- filtradas pela data do pedido (sale_orders.created_at) quando há período.
 --
--- Margem bruta: CMV calculado na hora via catalog.products.cost_price (custo
--- ATUAL do produto — se o custo mudar no cadastro, a margem histórica muda).
+-- "Margem" significa sempre margem sobre a venda:
+--   (receita líquida - CMV) / receita líquida, limitada entre 0% e 100%.
+-- Não é markup sobre custo. O CMV é calculado na hora via
+-- catalog.products.cost_price (custo ATUAL do produto — se o custo mudar no
+-- cadastro, a margem histórica muda).
 -- Receita líquida = subtotal (produtos, antes do desconto) − descontos;
 -- devoluções já ficam fora porque v_paid_sales só tem pagamentos 'paid';
 -- impostos não existem no banco.
@@ -93,8 +96,9 @@ begin
     'cmv_total', coalesce(sum(oc.cmv), 0),
     'gross_margin_value', coalesce(sum(so.subtotal - coalesce(so.discount, 0)), 0) - coalesce(sum(oc.cmv), 0),
     'gross_margin_pct', case when coalesce(sum(so.subtotal - coalesce(so.discount, 0)), 0) > 0
-      then round((coalesce(sum(so.subtotal - coalesce(so.discount, 0)), 0) - coalesce(sum(oc.cmv), 0))
-        / sum(so.subtotal - coalesce(so.discount, 0)) * 100, 1)
+      then greatest(0, least(100,
+        round((coalesce(sum(so.subtotal - coalesce(so.discount, 0)), 0) - coalesce(sum(oc.cmv), 0))
+          / sum(so.subtotal - coalesce(so.discount, 0)) * 100, 1)))
       else null end,
     'first_sale_date', min(ps.sale_date),
     'last_sale_date', max(ps.sale_date)
@@ -147,7 +151,8 @@ begin
     'cmv', m.cmv,
     'gross_margin_value', m.net_revenue - m.cmv,
     'gross_margin_pct', case when m.net_revenue > 0
-      then round((m.net_revenue - m.cmv) / m.net_revenue * 100, 1)
+      then greatest(0, least(100,
+        round((m.net_revenue - m.cmv) / m.net_revenue * 100, 1)))
       else null end,
     'growth_pct', case when m.prev_revenue > 0
       then round((m.revenue - m.prev_revenue) / m.prev_revenue * 100, 1)

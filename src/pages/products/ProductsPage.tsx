@@ -31,6 +31,7 @@ import {
 import { getSuppliers as getSuppliersCatalog } from '@/services/contacts.service';
 import { Product, Supplier } from '@/types/domain';
 import { formatCurrency } from '@/utils/format';
+import { calculateSalesMarginPercent, calculateSalesMarginRatio } from '@/utils/profitability';
 
 const CADENCE_LABEL_OPTIONS = ['Semanal', 'Quinzenal', 'Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
 const labelCls = 'text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]';
@@ -131,8 +132,7 @@ const getMoneyCentsDigits = (value: string) => {
 const calculateMarginPercent = (costPrice: string, salePrice: string) => {
   const cost = parseMoney(costPrice);
   const sale = parseMoney(salePrice);
-  if (cost <= 0 || sale <= 0) return 0;
-  return ((sale - cost) / cost) * 100;
+  return calculateSalesMarginPercent(cost, sale);
 };
 const formatMarginPercent = (value: number) =>
   new Intl.NumberFormat('pt-BR', {
@@ -762,7 +762,7 @@ const ProductsPage = () => {
                   supplierId: String(supplierId),
                   costPrice: cost,
                   price: sale,
-                  margin: sale > 0 ? (sale - cost) / sale : 0,
+                  margin: calculateSalesMarginRatio(cost, sale),
                   minimumStock: Math.floor(min),
                   notes: form.notes.trim() || undefined,
                   imageUrl: form.imageUrl.trim() || undefined,
@@ -782,7 +782,7 @@ const ProductsPage = () => {
         );
       } else {
         const next = list.length + 1;
-        setList((c) => [{ id: `prd-${String(next).padStart(3, '0')}`, code, name, description: form.description.trim() || undefined, brand: form.brand.trim() || undefined, brandId: brandId ? String(brandId) : undefined, groupId: String(groupId), groupName: groupMatch?.name || undefined, supplierId: String(supplierId), costPrice: cost, price: sale, margin: sale > 0 ? (sale - cost) / sale : 0, stock: 0, minimumStock: Math.floor(min), notes: form.notes.trim() || undefined, imageUrl: form.imageUrl.trim() || undefined, status: form.isActive ? 'ativo' : 'inativo' }, ...c]);
+        setList((c) => [{ id: `prd-${String(next).padStart(3, '0')}`, code, name, description: form.description.trim() || undefined, brand: form.brand.trim() || undefined, brandId: brandId ? String(brandId) : undefined, groupId: String(groupId), groupName: groupMatch?.name || undefined, supplierId: String(supplierId), costPrice: cost, price: sale, margin: calculateSalesMarginRatio(cost, sale), stock: 0, minimumStock: Math.floor(min), notes: form.notes.trim() || undefined, imageUrl: form.imageUrl.trim() || undefined, status: form.isActive ? 'ativo' : 'inativo' }, ...c]);
       }
       closeModal();
       resetProductsPagination();
@@ -1092,8 +1092,15 @@ const ProductsPage = () => {
             render: (row) => {
               const cost = getProductCost(row);
               const sale = row.price;
-              const pct = cost > 0 && sale > 0 ? ((sale - cost) / cost) * 100 : 0;
-              return <span className="tabular-nums text-[1rem] text-[#dfe9f7]">{formatMarginPercent(pct)}%</span>;
+              const pct = calculateSalesMarginPercent(cost, sale);
+              return (
+                <span
+                  className="tabular-nums text-[1rem] text-[#dfe9f7]"
+                  title="Margem sobre venda: (venda − custo) ÷ venda"
+                >
+                  {formatMarginPercent(pct)}%
+                </span>
+              );
             }
           },
           {
@@ -1336,7 +1343,7 @@ const ProductsPage = () => {
               <p className="text-sm font-semibold uppercase tracking-[0.08em] text-[#eff6ff]">Preços e estoque</p>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-2"><span className={labelCls}>Preço de custo *</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.costPrice} onKeyDown={handleMoneyKeyDown('costPrice')} onPaste={handleMoneyPaste('costPrice')} onChange={(e) => setField('costPrice', formatMoney(e.target.value))} /></label>
-                <label className="space-y-2"><span className={labelCls}>Margem (%)</span><input className={`${inputCls} bg-primary/10 border-primary/35 cursor-not-allowed opacity-90`} type="text" value={`${computedMarginDisplay}%`} readOnly aria-readonly /></label>
+                <label className="space-y-2"><span className={labelCls} title="(Venda − custo) ÷ venda, entre 0% e 100%">Margem sobre venda (%)</span><input className={`${inputCls} bg-primary/10 border-primary/35 cursor-not-allowed opacity-90`} type="text" value={`${computedMarginDisplay}%`} readOnly aria-readonly /></label>
                 <label className="space-y-2"><span className={labelCls}>Preço de venda *</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.salePrice} onKeyDown={handleMoneyKeyDown('salePrice')} onPaste={handleMoneyPaste('salePrice')} onChange={(e) => setField('salePrice', formatMoney(e.target.value))} /></label>
                 <label className="space-y-2"><span className={labelCls}>Estoque mínimo</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" placeholder="Quantidade" value={form.minimumStock} onChange={(e) => setField('minimumStock', e.target.value)} /></label>
                 <div className="space-y-2">

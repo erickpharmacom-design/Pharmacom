@@ -25,6 +25,7 @@ export interface Product {
   supplierId: string;
   costPrice?: number;
   price: number;
+  /** Margem sobre a venda como razão de 0 a 1. */
   margin: number;
   stock: number;
   minimumStock?: number;
@@ -156,6 +157,7 @@ export interface SaleOrderItem {
   productId: string;
   quantity: number;
   unitPrice: number;
+  /** Margem sobre a venda como razão de 0 a 1. */
   margin: number;
 }
 
@@ -171,6 +173,7 @@ export interface SaleOrder {
   clientId: string;
   status: OrderStatus;
   total: number;
+  /** Margem sobre a venda como razão de 0 a 1. */
   margin: number;
   createdAt: string;
   items: SaleOrderItem[];
