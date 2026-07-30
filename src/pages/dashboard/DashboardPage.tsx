@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckCircle2, ChevronDown, Circle, Copy, Printer, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, Circle, Copy, Printer, RefreshCw, Search, ShieldCheck, UserRoundCheck, X } from 'lucide-react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import PageHeader from '@/components/ui/PageHeader';
 import StatCard from '@/components/ui/StatCard';
 import SectionCard from '@/components/ui/SectionCard';
@@ -11,6 +12,7 @@ import { getSalesOrders, getLabelUrl, toggleLabelPrinted, type SaleOrderRecord }
 import { getAccessToken } from '@/lib/api';
 import SalesScoreboard from './SalesScoreboard';
 import CrmIndicators from './CrmIndicators';
+import TopSellersCard from './TopSellersCard';
 
 const PAYMENT_LABEL: Record<string, string> = {
   pix: 'PIX',
@@ -59,6 +61,13 @@ const formatDateOnly = (iso: string) =>
 // ─── Date presets ─────────────────────────────────────────────────────────────
 
 type DatePreset = 'today' | '7d' | '30d' | 'month' | 'last_month' | 'custom';
+type PrintFilter = 'all' | 'printed' | 'not_printed';
+
+const PRINT_FILTER_OPTIONS: { value: PrintFilter; label: string }[] = [
+  { value: 'all', label: 'Todos' },
+  { value: 'not_printed', label: 'Não impresso' },
+  { value: 'printed', label: 'Impresso' },
+];
 
 const DATE_PRESETS: { id: DatePreset; label: string; getRange: () => { start: Date; end: Date } }[] = [
   {
@@ -218,6 +227,15 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
               {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
             </span>
           )}
+          <div
+            className="mt-1.5 flex min-w-0 items-center gap-1.5 border-t border-white/[0.05] pt-1.5"
+            title={`Vendedor responsável: ${order.seller_name ?? 'Não informado'}`}
+          >
+            <UserRoundCheck className="h-3 w-3 shrink-0 text-sky-300/55" aria-hidden="true" />
+            <span className="truncate text-[10px] font-medium text-sky-100/60">
+              {order.seller_name ?? 'Não informado'}
+            </span>
+          </div>
         </div>
 
         {/* Ações */}
@@ -285,28 +303,41 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
           </div>
         )}
 
-        <div className="mt-2.5 flex items-center justify-between">
-          {order.order_tracking_code ? (
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[11px] font-medium text-[#5a9ec8]">
-                  {order.order_tracking_code}
-                </span>
-                <button
-                  type="button"
-                  onClick={copyTracking}
-                  className="text-[#3a6a8a] transition hover:text-[#8ac8f0] active:scale-95"
-                >
-                  {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                </button>
-              </div>
-              {order.order_tracking_status && (
-                <p className="mt-0.5 text-[10px] text-text-secondary/45">
-                  {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
-                </p>
-              )}
+        <div className="mt-2.5 flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            {order.order_tracking_code && (
+              <>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[11px] font-medium text-[#5a9ec8]">
+                    {order.order_tracking_code}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyTracking}
+                    className="text-[#3a6a8a] transition hover:text-[#8ac8f0] active:scale-95"
+                    aria-label="Copiar código de rastreio"
+                  >
+                    {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                  </button>
+                </div>
+                {order.order_tracking_status && (
+                  <p className="mt-0.5 text-[10px] text-text-secondary/45">
+                    {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
+                  </p>
+                )}
+              </>
+            )}
+            <div
+              className={`${order.order_tracking_code ? 'mt-1.5' : ''} flex min-w-0 items-center gap-1.5`}
+              title={`Vendedor responsável: ${order.seller_name ?? 'Não informado'}`}
+            >
+              <UserRoundCheck className="h-3.5 w-3.5 shrink-0 text-sky-300/60" aria-hidden="true" />
+              <p className="truncate text-[11px] font-medium text-sky-100/65">
+                <span className="text-text-secondary/45">Vendedor: </span>
+                {order.seller_name ?? 'Não informado'}
+              </p>
             </div>
-          ) : <span />}
+          </div>
 
           <div className="flex items-center gap-0.5">
             <button
@@ -354,7 +385,7 @@ const DashboardPage = () => {
   const [orders, setOrders] = useState<SaleOrderRecord[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [printFilter, setPrintFilter] = useState<'all' | 'printed' | 'not_printed'>('all');
+  const [printFilter, setPrintFilter] = useState<PrintFilter>('all');
   const [printingIds, setPrintingIds] = useState<Set<number>>(new Set());
   const [togglingIds, setTogglingIds] = useState<Set<number>>(new Set());
   const loadingRef = useRef(false);
@@ -431,6 +462,7 @@ const DashboardPage = () => {
             norm(o.client_name ?? '').includes(t) ||
             (o.client_phone ?? '').includes(search.replace(/\D/g, '')) ||
             (o.order_tracking_code ?? '').toLowerCase().includes(t) ||
+            norm(o.seller_name ?? '').includes(t) ||
             o.products.some((p) => norm(p.name).includes(t))
           );
         })
@@ -473,6 +505,7 @@ const DashboardPage = () => {
       <div className="space-y-5 lg:space-y-6">
         <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} compact action={refreshAction} />
         <SalesScoreboard />
+        <TopSellersCard />
         <CrmIndicators />
         <SectionCard>
           <ListPageSkeleton loadingLabel="Carregando dashboard..." />
@@ -491,6 +524,8 @@ const DashboardPage = () => {
       />
 
       <SalesScoreboard />
+
+      <TopSellersCard />
 
       <CrmIndicators />
 
@@ -583,15 +618,44 @@ const DashboardPage = () => {
               ))}
             </div>
 
-            <select
-              value={printFilter}
-              onChange={(e) => setPrintFilter(e.target.value as typeof printFilter)}
-              className="cursor-pointer rounded-lg border border-white/[0.07] bg-[#0c1825] px-2.5 py-[6px] text-[11px] text-text-secondary/60 outline-none transition hover:border-white/[0.13] hover:text-white focus:border-primary/35"
-            >
-              <option value="all">Todos</option>
-              <option value="not_printed">Não impresso</option>
-              <option value="printed">Impresso</option>
-            </select>
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <button
+                  type="button"
+                  className="group inline-flex min-w-[136px] items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#0c1825] px-3 py-[6px] text-[11px] text-text-secondary/65 outline-none transition hover:border-white/[0.15] hover:bg-white/[0.04] hover:text-white data-[state=open]:border-primary/30 data-[state=open]:bg-white/[0.05] data-[state=open]:text-white"
+                >
+                  <span>{PRINT_FILTER_OPTIONS.find((option) => option.value === printFilter)?.label}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-text-secondary/45 transition-transform duration-150 group-data-[state=open]:rotate-180" />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  align="start"
+                  sideOffset={6}
+                  className="z-[1000] min-w-[160px] overflow-hidden rounded-xl border border-white/[0.1] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/60"
+                >
+                  <DropdownMenu.RadioGroup
+                    value={printFilter}
+                    onValueChange={(value) => setPrintFilter(value as PrintFilter)}
+                  >
+                    {PRINT_FILTER_OPTIONS.map((option) => (
+                      <DropdownMenu.RadioItem
+                        key={option.value}
+                        value={option.value}
+                        className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-[12px] text-[#9db2c8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/10 data-[state=checked]:text-[#9dd3fa]"
+                      >
+                        <span>{option.label}</span>
+                        <span className="flex h-4 w-4 items-center justify-center">
+                          <DropdownMenu.ItemIndicator>
+                            <Check className="h-3.5 w-3.5" />
+                          </DropdownMenu.ItemIndicator>
+                        </span>
+                      </DropdownMenu.RadioItem>
+                    ))}
+                  </DropdownMenu.RadioGroup>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
           </div>
 
           {/* Custom date range */}
@@ -631,7 +695,7 @@ const DashboardPage = () => {
               <span>Produtos</span>
               <span className="text-right">Total</span>
               <span className="text-right">Data</span>
-              <span>Rastreio</span>
+              <span>Entrega / vendedor</span>
               <span />
             </div>
             {filteredOrders.map((order) => (
