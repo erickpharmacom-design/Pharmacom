@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckCircle2, ChevronDown, Circle, Copy, Printer, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, Circle, Copy, Printer, RefreshCw, Search, ShieldCheck, UserRoundCheck, X } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import StatCard from '@/components/ui/StatCard';
 import SectionCard from '@/components/ui/SectionCard';
@@ -11,6 +11,7 @@ import { getSalesOrders, getLabelUrl, toggleLabelPrinted, type SaleOrderRecord }
 import { getAccessToken } from '@/lib/api';
 import SalesScoreboard from './SalesScoreboard';
 import CrmIndicators from './CrmIndicators';
+import TopSellersCard from './TopSellersCard';
 
 const PAYMENT_LABEL: Record<string, string> = {
   pix: 'PIX',
@@ -218,6 +219,15 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
               {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
             </span>
           )}
+          <div
+            className="mt-1.5 flex min-w-0 items-center gap-1.5 border-t border-white/[0.05] pt-1.5"
+            title={`Vendedor responsável: ${order.seller_name ?? 'Não informado'}`}
+          >
+            <UserRoundCheck className="h-3 w-3 shrink-0 text-sky-300/55" aria-hidden="true" />
+            <span className="truncate text-[10px] font-medium text-sky-100/60">
+              {order.seller_name ?? 'Não informado'}
+            </span>
+          </div>
         </div>
 
         {/* Ações */}
@@ -285,28 +295,41 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
           </div>
         )}
 
-        <div className="mt-2.5 flex items-center justify-between">
-          {order.order_tracking_code ? (
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[11px] font-medium text-[#5a9ec8]">
-                  {order.order_tracking_code}
-                </span>
-                <button
-                  type="button"
-                  onClick={copyTracking}
-                  className="text-[#3a6a8a] transition hover:text-[#8ac8f0] active:scale-95"
-                >
-                  {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                </button>
-              </div>
-              {order.order_tracking_status && (
-                <p className="mt-0.5 text-[10px] text-text-secondary/45">
-                  {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
-                </p>
-              )}
+        <div className="mt-2.5 flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            {order.order_tracking_code && (
+              <>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[11px] font-medium text-[#5a9ec8]">
+                    {order.order_tracking_code}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyTracking}
+                    className="text-[#3a6a8a] transition hover:text-[#8ac8f0] active:scale-95"
+                    aria-label="Copiar código de rastreio"
+                  >
+                    {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                  </button>
+                </div>
+                {order.order_tracking_status && (
+                  <p className="mt-0.5 text-[10px] text-text-secondary/45">
+                    {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
+                  </p>
+                )}
+              </>
+            )}
+            <div
+              className={`${order.order_tracking_code ? 'mt-1.5' : ''} flex min-w-0 items-center gap-1.5`}
+              title={`Vendedor responsável: ${order.seller_name ?? 'Não informado'}`}
+            >
+              <UserRoundCheck className="h-3.5 w-3.5 shrink-0 text-sky-300/60" aria-hidden="true" />
+              <p className="truncate text-[11px] font-medium text-sky-100/65">
+                <span className="text-text-secondary/45">Vendedor: </span>
+                {order.seller_name ?? 'Não informado'}
+              </p>
             </div>
-          ) : <span />}
+          </div>
 
           <div className="flex items-center gap-0.5">
             <button
@@ -431,6 +454,7 @@ const DashboardPage = () => {
             norm(o.client_name ?? '').includes(t) ||
             (o.client_phone ?? '').includes(search.replace(/\D/g, '')) ||
             (o.order_tracking_code ?? '').toLowerCase().includes(t) ||
+            norm(o.seller_name ?? '').includes(t) ||
             o.products.some((p) => norm(p.name).includes(t))
           );
         })
@@ -473,6 +497,7 @@ const DashboardPage = () => {
       <div className="space-y-5 lg:space-y-6">
         <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} compact action={refreshAction} />
         <SalesScoreboard />
+        <TopSellersCard startDate={startDate} endDate={endDate} periodLabel={dateRangeLabel} />
         <CrmIndicators />
         <SectionCard>
           <ListPageSkeleton loadingLabel="Carregando dashboard..." />
@@ -491,6 +516,8 @@ const DashboardPage = () => {
       />
 
       <SalesScoreboard />
+
+      <TopSellersCard startDate={startDate} endDate={endDate} periodLabel={dateRangeLabel} />
 
       <CrmIndicators />
 
@@ -631,7 +658,7 @@ const DashboardPage = () => {
               <span>Produtos</span>
               <span className="text-right">Total</span>
               <span className="text-right">Data</span>
-              <span>Rastreio</span>
+              <span>Entrega / vendedor</span>
               <span />
             </div>
             {filteredOrders.map((order) => (

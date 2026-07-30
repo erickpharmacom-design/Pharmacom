@@ -1,8 +1,9 @@
-import { supabase } from '@/lib/supabase';
+import { getSupabaseClient } from '@/lib/supabase';
 
 const BUCKET = 'public-products';
 
 export const uploadProductImage = async (file: File): Promise<string> => {
+  const supabase = getSupabaseClient();
   const ext = file.name.split('.').pop() ?? 'jpg';
   const path = `${crypto.randomUUID()}.${ext}`;
 

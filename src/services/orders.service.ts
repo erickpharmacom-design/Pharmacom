@@ -63,6 +63,8 @@ export interface SaleOrderRecord {
   client_id: number;
   client_name: string;
   client_phone: string;
+  seller_id: string | null;
+  seller_name: string | null;
   order_status: string;
   subtotal: number;
   shipping_value: number;
@@ -80,6 +82,52 @@ export interface SaleOrderRecord {
   products: SaleOrderProduct[];
 }
 
+const getNonEmptyText = (...values: unknown[]): string | null => {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+
+  return null;
+};
+
+const getRecord = (value: unknown): Record<string, unknown> | null =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+
+interface OrderSeller {
+  id: string | null;
+  name: string | null;
+}
+
+const getOrdersWithSellers = (data: unknown): Record<string, unknown>[] | null => {
+  const source = getRecord(data);
+  if (!source) return null;
+  if (Array.isArray(source.orders)) return source.orders as Record<string, unknown>[];
+
+  const body = getRecord(source.body);
+  if (body && Array.isArray(body.orders)) return body.orders as Record<string, unknown>[];
+
+  return null;
+};
+
+const mapOrderSellers = (rows: Record<string, unknown>[]): Map<number, OrderSeller> => {
+  const sellersByOrderId = new Map<number, OrderSeller>();
+
+  rows.forEach((row) => {
+    const orderId = parseNumberSafe(row.id ?? row.sale_order_id);
+    if (orderId <= 0) return;
+
+    const seller = getRecord(row.seller);
+    sellersByOrderId.set(orderId, {
+      id: seller?.id == null ? null : String(seller.id),
+      name: getNonEmptyText(seller?.name)
+    });
+  });
+
+  return sellersByOrderId;
+};
+
 export const getSalesOrders = async ({
   startDate,
   endDate,
@@ -93,48 +141,72 @@ export const getSalesOrders = async ({
   if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
-  const body: Record<string, unknown> = { start_date: startDate, end_date: endDate };
-  if (search?.trim()) body.search = search.trim();
+  const periodBody = { start_date: startDate, end_date: endDate };
+  const salesBody: Record<string, unknown> = { ...periodBody };
+  if (search?.trim()) salesBody.search = search.trim();
+  const requestHeaders = {
+    Authorization: `Bearer ${accessToken}`,
+    client_id: backendClientId,
+    'Content-Type': 'application/json'
+  };
 
-  const response = await fetchWithAuth(`${websiteBackendHost}/orders/get_sales`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      client_id: backendClientId,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(body)
-  });
-
-  const data = (await response.json().catch(() => null)) as unknown;
+  const [response, sellersResponse] = await Promise.all([
+    fetchWithAuth(`${websiteBackendHost}/orders/get_sales`, {
+      method: 'POST',
+      headers: requestHeaders,
+      body: JSON.stringify(salesBody)
+    }),
+    fetchWithAuth(`${websiteBackendHost}/orders/get_orders_with_sellers`, {
+      method: 'POST',
+      headers: requestHeaders,
+      body: JSON.stringify(periodBody)
+    })
+  ]);
+  const [data, sellersData] = await Promise.all([
+    response.json().catch(() => null) as Promise<unknown>,
+    sellersResponse.json().catch(() => null) as Promise<unknown>
+  ]);
   const list = Array.isArray(data) ? data : null;
+  const ordersWithSellers = getOrdersWithSellers(sellersData);
 
   if (!response.ok || !list) {
     throw new Error(getErrorMessage(data) || 'Falha ao buscar pedidos.');
   }
+  if (!sellersResponse.ok || !ordersWithSellers) {
+    throw new Error(getErrorMessage(sellersData) || 'Falha ao identificar os vendedores dos pedidos.');
+  }
 
-  return list.map((item: Record<string, unknown>) => ({
-    sale_order_id: (item.sale_order_id ?? item.id) as number,
-    created_at: item.created_at as string,
-    client_id: item.client_id as number,
-    client_name: (item.client_name ?? item.full_name) as string,
-    client_phone: (item.client_phone ?? item.phone) as string,
-    order_status: (item.order_status ?? item.status) as string,
-    subtotal: item.subtotal as number,
-    shipping_value: item.shipping_value as number,
-    payment_fee_value: item.payment_fee_value as number,
-    total_amount: item.total_amount as number,
-    include_insurance: (item.include_insurance ?? false) as boolean,
-    insurance_value: (item.insurance_value ?? 0) as number,
-    payment_type: item.payment_type as string,
-    payment_status: item.payment_status as string,
-    paid_at: item.paid_at as string | null,
-    order_tracking_code: item.order_tracking_code as string | null,
-    order_tracking_status: (item.order_tracking_status ?? null) as string | null,
-    label_printed_at: item.label_printed_at as string | null,
-    items_count: item.items_count as number,
-    products: (item.products ?? []) as SaleOrderRecord['products'],
-  }));
+  const sellersByOrderId = mapOrderSellers(ordersWithSellers);
+
+  return list.map((item: Record<string, unknown>) => {
+    const orderId = parseNumberSafe(item.sale_order_id ?? item.id);
+    const orderSeller = sellersByOrderId.get(orderId);
+
+    return {
+      sale_order_id: orderId,
+      created_at: item.created_at as string,
+      client_id: parseNumberSafe(item.client_id ?? item.contact_id ?? getRecord(item.client)?.id),
+      client_name: (item.client_name ?? item.full_name) as string,
+      client_phone: (item.client_phone ?? item.phone) as string,
+      seller_id: orderSeller?.id ?? null,
+      seller_name: orderSeller?.name ?? null,
+      order_status: (item.order_status ?? item.status) as string,
+      subtotal: item.subtotal as number,
+      shipping_value: item.shipping_value as number,
+      payment_fee_value: item.payment_fee_value as number,
+      total_amount: item.total_amount as number,
+      include_insurance: (item.include_insurance ?? false) as boolean,
+      insurance_value: (item.insurance_value ?? 0) as number,
+      payment_type: item.payment_type as string,
+      payment_status: item.payment_status as string,
+      paid_at: item.paid_at as string | null,
+      order_tracking_code: item.order_tracking_code as string | null,
+      order_tracking_status: (item.order_tracking_status ?? null) as string | null,
+      label_printed_at: item.label_printed_at as string | null,
+      items_count: item.items_count as number,
+      products: (item.products ?? []) as SaleOrderRecord['products'],
+    };
+  });
 };
 
 export const getLabelUrl = async (saleOrderId: number): Promise<string> => {
