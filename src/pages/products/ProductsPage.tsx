@@ -3,7 +3,11 @@ import { ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMe
 import { toast } from 'sonner';
 import { ChevronDown, ImagePlus, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { uploadProductImage } from '@/services/storage.service';
-import { createStockMovement } from '@/services/inventory.service';
+import {
+  createStockMovement,
+  INVENTORY_MOVEMENT_TYPES,
+  MANUAL_STOCK_ADJUSTMENT_REFERENCES
+} from '@/services/inventory.service';
 import { getCurrentUserId, getCurrentUserName, getAccessToken } from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
@@ -198,7 +202,6 @@ const ProductsPage = () => {
   const [editingProductStock, setEditingProductStock] = useState(0);
   const [stockAdjProduct, setStockAdjProduct] = useState<Product | null>(null);
   const [stockAdjQuantity, setStockAdjQuantity] = useState('');
-  const [stockAdjType, setStockAdjType] = useState<'entrada' | 'saida' | 'ajuste'>('ajuste');
   const [stockAdjSaving, setStockAdjSaving] = useState(false);
   const [stockAdjError, setStockAdjError] = useState<string | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -902,7 +905,6 @@ const ProductsPage = () => {
   const openStockAdj = (product: Product) => {
     setStockAdjProduct(product);
     setStockAdjQuantity(String(product.stock ?? 0));
-    setStockAdjType('ajuste');
     setStockAdjError(null);
   };
 
@@ -910,7 +912,6 @@ const ProductsPage = () => {
     if (stockAdjSaving) return;
     setStockAdjProduct(null);
     setStockAdjQuantity('');
-    setStockAdjType('ajuste');
     setStockAdjError(null);
   };
 
@@ -931,16 +932,10 @@ const ProductsPage = () => {
       return;
     }
 
-    const movementTypeId =
-      stockAdjType === 'entrada' ? 1
-      : stockAdjType === 'saida' ? 2
-      : delta >= 0 ? 4 : 5;
-    const movementLabels: Record<string, string> = {
-      entrada: 'Entrada de estoque',
-      saida: 'Saída de estoque',
-      ajuste: 'Ajuste de estoque'
-    };
-    const unitCost = getProductCost(stockAdjProduct);
+    const movementTypeId = delta >= 0 ? 4 : 5;
+    const movementType = INVENTORY_MOVEMENT_TYPES[movementTypeId];
+    const unitCost = Math.max(0, getProductCost(stockAdjProduct));
+    const nextQty = Math.max(0, Math.round(currentQty) + delta);
     const movedAt = new Date().toISOString();
     const currentUserId = getCurrentUserId();
     const currentUserName = getCurrentUserName();
@@ -953,12 +948,12 @@ const ProductsPage = () => {
         movementTypeId,
         quantity: delta,
         unitCost,
-        notes: movementLabels[stockAdjType],
+        referenceType: MANUAL_STOCK_ADJUSTMENT_REFERENCES[movementTypeId],
+        notes: `${movementType.name}: saldo ${currentQty} → ${nextQty}`,
         movedAt,
         userId: currentUserId
       });
       void currentUserName;
-      const nextQty = Math.max(0, Math.round(currentQty) + delta);
       setList((current) =>
         current.map((item) =>
           item.id === stockAdjProduct.id ? { ...item, stock: nextQty } : item
@@ -1732,12 +1727,6 @@ const ProductsPage = () => {
                   onChange={(e) => {
                     setStockAdjQuantity(e.target.value);
                     setStockAdjError(null);
-                    const parsed = Number(e.target.value);
-                    if (Number.isFinite(parsed) && parsed >= 0) {
-                      const d = Math.round(parsed) - Math.round(currentQty);
-                      if (d > 0) setStockAdjType('entrada');
-                      else if (d < 0) setStockAdjType('saida');
-                    }
                   }}
                   autoFocus
                 />
@@ -1745,25 +1734,8 @@ const ProductsPage = () => {
               {delta !== null && delta !== 0 && (
                 <div className="space-y-2">
                   <span className={labelCls}>Tipo de movimentação</span>
-                  <div className="relative">
-                    <select
-                      className={`${selectCls}`}
-                      value={stockAdjType}
-                      onChange={(e) => setStockAdjType(e.target.value as 'entrada' | 'saida' | 'ajuste')}
-                    >
-                      {delta > 0 ? (
-                        <>
-                          <option value="entrada">Entrada de estoque</option>
-                          <option value="ajuste">Ajuste de estoque</option>
-                        </>
-                      ) : (
-                        <>
-                          <option value="saida">Saída de estoque</option>
-                          <option value="ajuste">Ajuste de estoque</option>
-                        </>
-                      )}
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
+                  <div className={`${inputCls} flex items-center`}>
+                    {INVENTORY_MOVEMENT_TYPES[delta > 0 ? 4 : 5].name}
                   </div>
                   <p className={`text-xs font-medium ${delta > 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
                     {delta > 0 ? `+${delta}` : `${delta}`} unidade{Math.abs(delta) !== 1 ? 's' : ''}

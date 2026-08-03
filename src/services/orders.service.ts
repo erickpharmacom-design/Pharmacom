@@ -100,6 +100,10 @@ interface OrderSeller {
   name: string | null;
 }
 
+export interface OrderSellerRecord extends OrderSeller {
+  orderId: number;
+}
+
 const getOrdersWithSellers = (data: unknown): Record<string, unknown>[] | null => {
   const source = getRecord(data);
   if (!source) return null;
@@ -126,6 +130,39 @@ const mapOrderSellers = (rows: Record<string, unknown>[]): Map<number, OrderSell
   });
 
   return sellersByOrderId;
+};
+
+export const getOrderSellers = async ({
+  startDate,
+  endDate
+}: {
+  startDate: string;
+  endDate: string;
+}): Promise<OrderSellerRecord[]> => {
+  const accessToken = getAccessToken();
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
+
+  const response = await fetchWithAuth(`${websiteBackendHost}/orders/get_orders_with_sellers`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      client_id: backendClientId,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ start_date: startDate, end_date: endDate })
+  });
+  const data = (await response.json().catch(() => null)) as unknown;
+  const rows = getOrdersWithSellers(data);
+
+  if (!response.ok || !rows) {
+    throw new Error(getErrorMessage(data) || 'Falha ao identificar os responsáveis dos pedidos.');
+  }
+
+  return [...mapOrderSellers(rows).entries()].map(([orderId, seller]) => ({
+    orderId,
+    ...seller
+  }));
 };
 
 export const getSalesOrders = async ({

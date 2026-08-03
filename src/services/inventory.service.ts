@@ -1,5 +1,11 @@
 import { clearProductsCatalogCache, getProductsCatalog } from '@/services/products.service';
-import { StockBalance, StockMovement } from '@/types/domain';
+import {
+  InventoryMovementOperation,
+  InventoryMovementType,
+  InventoryMovementTypeId,
+  StockBalance,
+  StockMovement
+} from '@/types/domain';
 import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
 import {
   backendClientId,
@@ -42,7 +48,7 @@ const clearStockMovementsCache = () => {
 
 export interface CreateStockMovementInput {
   productId: number;
-  movementTypeId: number;
+  movementTypeId: InventoryMovementTypeId;
   quantity: number;
   unitCost: number;
   userId?: string | null;
@@ -51,6 +57,50 @@ export interface CreateStockMovementInput {
   notes?: string | null;
   movedAt?: string | null;
 }
+
+type InventoryMovementTypeDefinition = {
+  id: InventoryMovementTypeId;
+  code: InventoryMovementType;
+  name: string;
+  operation: InventoryMovementOperation;
+};
+
+export const INVENTORY_MOVEMENT_TYPES: Record<InventoryMovementTypeId, InventoryMovementTypeDefinition> = {
+  1: { id: 1, code: 'purchase', name: 'Compra', operation: 'in' },
+  2: { id: 2, code: 'sale', name: 'Venda', operation: 'out' },
+  3: { id: 3, code: 'purchase_new', name: 'Compra Nova', operation: 'in' },
+  4: { id: 4, code: 'adjustment_in', name: 'Ajuste de Estoque (Entrada)', operation: 'in' },
+  5: { id: 5, code: 'adjustment_out', name: 'Ajuste de Estoque (Saída)', operation: 'out' }
+};
+
+export const MANUAL_STOCK_ADJUSTMENT_REFERENCES = {
+  4: 'manual_adjustment_in',
+  5: 'manual_adjustment_out'
+} as const;
+
+export const getInventoryMovementType = (movementTypeId: number) =>
+  INVENTORY_MOVEMENT_TYPES[movementTypeId as InventoryMovementTypeId] ?? INVENTORY_MOVEMENT_TYPES[4];
+
+const isSaleOrderReference = (referenceType?: string | null) => {
+  const normalized = referenceType?.trim().toLowerCase().replace(/[-\s]+/g, '_') || '';
+  return normalized === 'sale_order' || normalized === 'sales_order';
+};
+
+const getInventoryMovementTypeFromRecord = (
+  movementObject: Record<string, unknown>,
+  record: Record<string, unknown>
+) => {
+  const rawId = movementObject.movement_type_id ?? record.movement_type_id;
+  const parsedId = Number(rawId);
+  if (Number.isInteger(parsedId) && INVENTORY_MOVEMENT_TYPES[parsedId as InventoryMovementTypeId]) {
+    return INVENTORY_MOVEMENT_TYPES[parsedId as InventoryMovementTypeId];
+  }
+
+  const code = readString(movementObject, ['movement_type_code', 'type_code', 'code']) ||
+    readString(record, ['movement_type_code', 'type_code']);
+  return Object.values(INVENTORY_MOVEMENT_TYPES).find((item) => item.code === code) ??
+    INVENTORY_MOVEMENT_TYPES[4];
+};
 
 const requestWithInventoryMiddleware = async ({
   endpoint,
@@ -87,13 +137,6 @@ const requestWithInventoryMiddleware = async ({
   }
 
   return response;
-};
-
-const getMovementTypeFromId = (movementTypeId: number): StockMovement['type'] => {
-  if (movementTypeId === 1 || movementTypeId === 3) return 'entrada';
-  if (movementTypeId === 2) return 'saida';
-  if (movementTypeId === 4 || movementTypeId === 5) return 'ajuste';
-  return 'ajuste';
 };
 
 const readString = (record: Record<string, unknown>, keys: string[]): string => {
@@ -149,7 +192,8 @@ const extractStockMovements = (data: unknown): StockMovement[] | null => {
     const id = String(movementObject.id ?? record.id ?? `mov-${index + 1}`);
     const productId = String(
       movementObject.product_id ?? movementObject.productId ?? record.product_id ?? record.productId ?? ''
-    );
+    ).trim();
+    if (!productId) return null;
     const userId = String(
       record.user_id ??
         record.userId ??
@@ -159,13 +203,26 @@ const extractStockMovements = (data: unknown): StockMovement[] | null => {
         ''
     ).trim();
     const userName = readUserName(record) || readUserName(movementObject);
-    const movementTypeId = parseNumberSafe(
-      movementObject.movement_type_id ?? record.movement_type_id,
-      3
-    );
-    const type = getMovementTypeFromId(movementTypeId);
+    const movementType = getInventoryMovementTypeFromRecord(movementObject, record);
     const quantity = parseNumberSafe(movementObject.quantity ?? record.quantity, 0);
     const unitCost = parseNumberSafe(movementObject.unit_cost ?? record.unit_cost, 0);
+    const productCode =
+      readString(movementObject, ['product_code', 'productCode']) ||
+      readString(record, ['product_code', 'productCode']);
+    const productName =
+      readString(movementObject, ['product_name', 'productName']) ||
+      readString(record, ['product_name', 'productName']);
+    const movementTypeName =
+      readString(movementObject, ['movement_type_name', 'movementTypeName']) ||
+      readString(record, ['movement_type_name', 'movementTypeName']) ||
+      movementType.name;
+    const referenceType =
+      readString(movementObject, ['reference_type', 'referenceType']) ||
+      readString(record, ['reference_type', 'referenceType']);
+    const parsedReferenceId = parseNumberSafe(
+      movementObject.reference_id ?? movementObject.referenceId ?? record.reference_id ?? record.referenceId,
+      0
+    );
     const createdAt =
       (typeof movementObject.moved_at === 'string' ? movementObject.moved_at : '') ||
       (typeof movementObject.created_at === 'string' ? movementObject.created_at : '') ||
@@ -182,11 +239,18 @@ const extractStockMovements = (data: unknown): StockMovement[] | null => {
     return {
       id,
       productId,
+      productCode: productCode || undefined,
+      productName: productName || undefined,
       userId: userId || undefined,
       userName: userName || undefined,
-      type,
+      movementTypeId: movementType.id,
+      type: movementType.code,
+      movementTypeName,
+      operation: movementType.operation,
       quantity,
       unitCost,
+      referenceType: referenceType || undefined,
+      referenceId: parsedReferenceId > 0 ? parsedReferenceId : undefined,
       createdAt,
       note
     };
@@ -233,17 +297,15 @@ export const getStockBalances = async (): Promise<StockBalance[]> => {
     const current = movementTotals.get(productId) ?? 0;
     const absoluteQuantity = Math.abs(movement.quantity);
 
-    if (movement.type === 'entrada') {
+    if (movement.operation === 'in') {
       movementTotals.set(productId, current + absoluteQuantity);
       return;
     }
 
-    if (movement.type === 'saida') {
+    if (movement.operation === 'out') {
       movementTotals.set(productId, current - absoluteQuantity);
       return;
     }
-
-    movementTotals.set(productId, current + movement.quantity);
   });
 
   return catalogProducts.map((product) => ({
@@ -259,15 +321,35 @@ export const STOCK_MOVEMENTS_PAGE_SIZE = 50;
 export const getStockMovements = async ({
   force = false,
   limit = STOCK_MOVEMENTS_PAGE_SIZE,
-  offset = 0
+  offset = 0,
+  productId = null,
+  movementTypeId = null,
+  referenceType = null,
+  referenceId = null,
+  movedAtFrom = null,
+  movedAtTo = null
 }: {
   force?: boolean;
   limit?: number;
   offset?: number;
+  productId?: number | null;
+  movementTypeId?: InventoryMovementTypeId | null;
+  referenceType?: string | null;
+  referenceId?: number | null;
+  movedAtFrom?: string | null;
+  movedAtTo?: string | null;
 } = {}): Promise<StockMovement[]> => {
-  const isPaginated = offset > 0;
+  const usesDefaultQuery =
+    offset === 0 &&
+    limit === STOCK_MOVEMENTS_PAGE_SIZE &&
+    productId == null &&
+    movementTypeId == null &&
+    referenceType == null &&
+    referenceId == null &&
+    movedAtFrom == null &&
+    movedAtTo == null;
 
-  if (!isPaginated) {
+  if (usesDefaultQuery) {
     if (!force) {
       const cached = stockMovementsCache;
       if (cached && cached.expiresAt > Date.now()) {
@@ -286,13 +368,13 @@ export const getStockMovements = async ({
       endpoint: GET_STOCK_MOVEMENTS_ENDPOINT,
       body: JSON.stringify({
         id: null,
-        product_id: null,
-        movement_type_id: null,
-        reference_type: null,
-        reference_id: null,
+        product_id: productId,
+        movement_type_id: movementTypeId,
+        reference_type: referenceType,
+        reference_id: referenceId,
         notes: null,
-        moved_at_from: null,
-        moved_at_to: null,
+        moved_at_from: movedAtFrom,
+        moved_at_to: movedAtTo,
         limit,
         offset
       })
@@ -308,7 +390,7 @@ export const getStockMovements = async ({
     return movements;
   };
 
-  if (isPaginated) {
+  if (!usesDefaultQuery) {
     return fetchPage();
   }
 
@@ -334,6 +416,39 @@ export const getStockMovements = async ({
 export const createStockMovement = async (
   input: CreateStockMovementInput
 ): Promise<StockMovement | null> => {
+  if (!Number.isInteger(input.productId) || input.productId <= 0) {
+    throw new Error('Produto inválido para movimentação de estoque.');
+  }
+  const referenceType = input.referenceType?.trim() || null;
+  const movementTypeId: InventoryMovementTypeId = isSaleOrderReference(referenceType)
+    ? 2
+    : input.movementTypeId;
+  const movementType = INVENTORY_MOVEMENT_TYPES[movementTypeId];
+  if (!movementType) {
+    throw new Error('Tipo de movimentação de estoque inválido.');
+  }
+  if (!Number.isFinite(input.quantity) || input.quantity === 0) {
+    throw new Error('Quantidade inválida para movimentação de estoque.');
+  }
+  if (
+    (movementType.operation === 'in' && input.quantity < 0) ||
+    (movementType.operation === 'out' && input.quantity > 0)
+  ) {
+    throw new Error(`O sinal da quantidade não corresponde ao tipo ${movementType.name}.`);
+  }
+  if (!Number.isFinite(input.unitCost) || input.unitCost < 0) {
+    throw new Error('Informe um custo unitário válido para movimentar o estoque.');
+  }
+  if (
+    input.referenceId != null &&
+    (!Number.isInteger(input.referenceId) || input.referenceId <= 0)
+  ) {
+    throw new Error('Referência inválida para movimentação de estoque.');
+  }
+  if (input.referenceId != null && !referenceType) {
+    throw new Error('Informe o tipo da referência vinculada à movimentação.');
+  }
+
   const normalizedMovedAt = normalizeOptionalDate(input.movedAt) ?? new Date().toISOString();
   const userId = input.userId || getCurrentUserId();
   if (!userId) {
@@ -342,12 +457,12 @@ export const createStockMovement = async (
 
   const requestPayload = sanitizeDateLikeFields({
     product_id: input.productId,
-    movement_type_id: input.movementTypeId,
+    movement_type_id: movementTypeId,
     quantity: input.quantity,
     unit_cost: input.unitCost,
-    reference_type: input.referenceType ?? null,
+    reference_type: referenceType,
     reference_id: input.referenceId ?? null,
-    notes: input.notes ?? null,
+    notes: input.notes?.trim() || null,
     moved_at: normalizedMovedAt,
     user_id: userId
   });

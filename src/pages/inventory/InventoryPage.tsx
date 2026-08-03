@@ -1,5 +1,5 @@
 ﻿import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import DataTable from '@/components/ui/DataTable';
@@ -10,37 +10,39 @@ import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import SearchInput from '@/components/ui/SearchInput';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { Product, StockBalance, StockMovement } from '@/types/domain';
-import { formatShortDate } from '@/utils/format';
 import { getCurrentUserId, getCurrentUserName, getAccessToken } from '@/lib/api';
 import {
   createStockMovement,
   getStockMovements,
+  INVENTORY_MOVEMENT_TYPES,
+  MANUAL_STOCK_ADJUSTMENT_REFERENCES,
   STOCK_MOVEMENTS_PAGE_SIZE
 } from '@/services/inventory.service';
 import { getProductsCatalog, searchProducts, updateMinimumStock } from '@/services/products.service';
-
-const movementReasonLabels: Record<StockMovement['type'], string> = {
-  entrada: 'Entrada de estoque',
-  saida: 'Saída de estoque',
-  ajuste: 'Ajuste de estoque'
-};
+import { getOrderSellers } from '@/services/orders.service';
+import { getSellersReport } from '@/services/sellers-report.service';
+import InventoryInsights from '@/pages/inventory/InventoryInsights';
 
 const parseSafeNumber = (value: unknown, fallback = 0) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
-const resolveSignedMovementQuantity = (movement: StockMovement) => {
-  const absoluteQuantity = Math.abs(parseSafeNumber(movement.quantity, 0));
-  if (movement.type === 'entrada') return absoluteQuantity;
-  if (movement.type === 'saida') return -absoluteQuantity;
-  return parseSafeNumber(movement.quantity, 0);
-};
+const getProductCost = (product: Product) =>
+  Number.isFinite(product.costPrice) ? Number(product.costPrice) : product.price * (1 - product.margin);
 
-const formatSignedQuantity = (value: number) => (value > 0 ? `+${value}` : `${value}`);
+const getLatestKnownMovementCost = (movements: StockMovement[], productId: string) =>
+  movements.reduce<{ cost: number; timestamp: number } | null>((latest, movement) => {
+    if (String(movement.productId) !== productId || !Number.isFinite(movement.unitCost) || movement.unitCost <= 0) {
+      return latest;
+    }
+    const timestamp = new Date(movement.createdAt).getTime();
+    return !latest || timestamp > latest.timestamp ? { cost: movement.unitCost, timestamp } : latest;
+  }, null)?.cost ?? 0;
+
 const getMovementResponsibleKey = (
-  movement: Pick<StockMovement, 'productId' | 'type' | 'quantity' | 'createdAt'>
-) => `${movement.productId}:${movement.type}:${movement.quantity}:${new Date(movement.createdAt).getTime()}`;
+  movement: Pick<StockMovement, 'productId' | 'movementTypeId' | 'quantity' | 'createdAt'>
+) => `${movement.productId}:${movement.movementTypeId}:${movement.quantity}:${new Date(movement.createdAt).getTime()}`;
 
 type PendingAdjustment = {
   nextQuantity: number;
@@ -50,6 +52,34 @@ type PendingAdjustment = {
 const INVENTORY_REFRESH_INTERVAL_MS = 30000;
 const INVENTORY_MIN_REFRESH_GAP_MS = 5000;
 const INVENTORY_SEARCH_LIMIT = 50;
+const INVENTORY_HISTORY_PAGE_SIZE = STOCK_MOVEMENTS_PAGE_SIZE;
+const USER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const isReadableUserName = (value?: string | null) => {
+  const normalized = value?.trim() || '';
+  return Boolean(normalized && !USER_ID_PATTERN.test(normalized));
+};
+
+const toDateInputValue = (date: Date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const getInitialHistoryPeriod = () => {
+  const to = new Date();
+  const from = new Date(to);
+  from.setDate(from.getDate() - 29);
+  return { from: toDateInputValue(from), to: toDateInputValue(to) };
+};
+
+const toMovementBoundary = (date: string, endOfDay = false) => {
+  if (!date) return null;
+  const time = endOfDay ? 'T23:59:59.999' : 'T00:00:00.000';
+  const parsed = new Date(`${date}${time}`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+};
 
 const normalizeSearchText = (value: string) =>
   value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -117,6 +147,7 @@ const getProductSearchScore = (product: Product | undefined, rawSearch: string, 
 };
 
 const InventoryPage = () => {
+  const initialHistoryPeriod = useMemo(getInitialHistoryPeriod, []);
   const [pageLoading, setPageLoading] = useState(true);
   const [refreshingData, setRefreshingData] = useState(false);
   const [inventoryError, setInventoryError] = useState<string | null>(null);
@@ -124,9 +155,9 @@ const InventoryPage = () => {
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [selectedBalance, setSelectedBalance] = useState<StockBalance | null>(null);
   const [adjustmentQuantity, setAdjustmentQuantity] = useState('1');
-  const [adjustmentReason, setAdjustmentReason] = useState<StockMovement['type']>('entrada');
   const [pendingAdjustment, setPendingAdjustment] = useState<PendingAdjustment | null>(null);
   const [applyingAdjustment, setApplyingAdjustment] = useState(false);
+  const [adjustmentError, setAdjustmentError] = useState<string | null>(null);
   const [minimumStockInput, setMinimumStockInput] = useState('0');
   const [savingMinimumStock, setSavingMinimumStock] = useState(false);
   const [minimumStockMessage, setMinimumStockMessage] = useState<string | null>(null);
@@ -135,14 +166,21 @@ const InventoryPage = () => {
   const [searchedProducts, setSearchedProducts] = useState<Product[] | null>(null);
   const [searchingProducts, setSearchingProducts] = useState(false);
   const [balanceSearchError, setBalanceSearchError] = useState<string | null>(null);
+  const [historyDateFrom, setHistoryDateFrom] = useState(initialHistoryPeriod.from);
+  const [historyDateTo, setHistoryDateTo] = useState(initialHistoryPeriod.to);
+  const [responsibleNames, setResponsibleNames] = useState<string[]>([]);
   const [loadingMoreMovements, setLoadingMoreMovements] = useState(false);
   const [hasMoreMovements, setHasMoreMovements] = useState(true);
-  const movementsNextOffsetRef = useRef(STOCK_MOVEMENTS_PAGE_SIZE);
+  const movementsNextOffsetRef = useRef(INVENTORY_HISTORY_PAGE_SIZE);
+  const movementIdsRef = useRef<Set<string>>(new Set());
   const loadingMoreMovementsRef = useRef(false);
   const loadingRef = useRef(false);
+  const inventoryRequestIdRef = useRef(0);
   const lastInventoryLoadAtRef = useRef(0);
   const minimumStockOverridesRef = useRef<Map<string, number>>(new Map());
   const userNameByIdRef = useRef<Map<string, string>>(new Map());
+  const responsibleByOrderIdRef = useRef<Map<number, { userId?: string; userName: string }>>(new Map());
+  const responsibleNamesRangeRef = useRef('');
   const balanceSearchRequestIdRef = useRef(0);
   const movementResponsibleOverridesRef = useRef<Map<string, { userId?: string; userName?: string }>>(
     new Map()
@@ -156,15 +194,67 @@ const InventoryPage = () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
     }
 
+    const requestId = inventoryRequestIdRef.current + 1;
+    inventoryRequestIdRef.current = requestId;
     loadingRef.current = true;
     lastInventoryLoadAtRef.current = Date.now();
     setRefreshingData(true);
     setInventoryError(null);
     try {
-      const [productsResponse, movementsResponse] = await Promise.all([
+      const responsibleNamesRange = `${historyDateFrom}:${historyDateTo}`;
+      const shouldLoadResponsibleNames = responsibleNamesRangeRef.current !== responsibleNamesRange;
+      const [productsResponse, movementsResponse, orderSellers, sellersReport] = await Promise.all([
         getProductsCatalog({ force }),
-        getStockMovements({ force })
+        getStockMovements({
+          force,
+          limit: INVENTORY_HISTORY_PAGE_SIZE,
+          movedAtFrom: toMovementBoundary(historyDateFrom),
+          movedAtTo: toMovementBoundary(historyDateTo, true)
+        }),
+        shouldLoadResponsibleNames
+          ? getOrderSellers({ startDate: historyDateFrom, endDate: historyDateTo }).catch(() => null)
+          : Promise.resolve(null),
+        shouldLoadResponsibleNames
+          ? getSellersReport({ startDate: historyDateFrom, endDate: historyDateTo }).catch(() => null)
+          : Promise.resolve(null)
       ]);
+      if (inventoryRequestIdRef.current !== requestId) return;
+      if (orderSellers || sellersReport) responsibleNamesRangeRef.current = responsibleNamesRange;
+      const namesByKey = new Map<string, string>();
+      if (orderSellers) {
+        orderSellers.forEach((seller) => {
+          if (!isReadableUserName(seller.name)) return;
+          const userName = seller.name!.trim();
+          namesByKey.set(normalizeSearchText(userName), userName);
+          if (seller.id) {
+            userNameByIdRef.current.set(seller.id, userName);
+          }
+          responsibleByOrderIdRef.current.set(seller.orderId, {
+            userId: seller.id || undefined,
+            userName
+          });
+        });
+      }
+      if (sellersReport) {
+        sellersReport.sellers.forEach((seller) => {
+          if (!isReadableUserName(seller.sellerName)) return;
+          const userName = seller.sellerName.trim();
+          namesByKey.set(normalizeSearchText(userName), userName);
+          if (seller.sellerId) userNameByIdRef.current.set(seller.sellerId, userName);
+        });
+      }
+      const currentUserId = getCurrentUserId();
+      const currentUserName = getCurrentUserName();
+      if (currentUserId && isReadableUserName(currentUserName)) {
+        const userName = currentUserName.trim();
+        userNameByIdRef.current.set(currentUserId, userName);
+        namesByKey.set(normalizeSearchText(userName), userName);
+      }
+      if (shouldLoadResponsibleNames) {
+        setResponsibleNames(
+          [...namesByKey.values()].sort((left, right) => left.localeCompare(right, 'pt-BR'))
+        );
+      }
       const minimumStockOverrides = minimumStockOverridesRef.current;
       setCatalogProducts(
         productsResponse.map((product) => {
@@ -176,29 +266,36 @@ const InventoryPage = () => {
       );
       const movementResponsibleOverrides = movementResponsibleOverridesRef.current;
       const normalizedMovements = movementsResponse.map((movement) => {
-        if (movement.userName) return movement;
+        if (isReadableUserName(movement.userName)) return movement;
         if (movement.userId) {
           const userName = userNameByIdRef.current.get(movement.userId);
-          return userName ? { ...movement, userName } : movement;
+          if (userName) return { ...movement, userName };
+        }
+        if (movement.referenceId && movement.referenceType?.toLowerCase().includes('sale_order')) {
+          const orderResponsible = responsibleByOrderIdRef.current.get(movement.referenceId);
+          if (orderResponsible) return { ...movement, ...orderResponsible };
         }
         const responsible = movementResponsibleOverrides.get(getMovementResponsibleKey(movement));
         return responsible ? { ...movement, ...responsible } : movement;
       });
+      movementIdsRef.current = new Set(normalizedMovements.map((movement) => String(movement.id)));
       setMovements(normalizedMovements);
-      movementsNextOffsetRef.current = STOCK_MOVEMENTS_PAGE_SIZE;
-      setHasMoreMovements(movementsResponse.length >= STOCK_MOVEMENTS_PAGE_SIZE);
+      movementsNextOffsetRef.current = INVENTORY_HISTORY_PAGE_SIZE;
+      setHasMoreMovements(movementsResponse.length >= INVENTORY_HISTORY_PAGE_SIZE);
     } catch (error) {
+      if (inventoryRequestIdRef.current !== requestId) return;
       setInventoryError(
         error instanceof Error
           ? error.message
           : 'Não foi possível carregar os dados de estoque.'
       );
     } finally {
+      if (inventoryRequestIdRef.current !== requestId) return;
       loadingRef.current = false;
       setRefreshingData(false);
       setPageLoading(false);
     }
-  }, []);
+  }, [historyDateFrom, historyDateTo]);
 
   const loadMoreMovements = useCallback(async () => {
     if (loadingMoreMovementsRef.current || !hasMoreMovements) return;
@@ -206,35 +303,46 @@ const InventoryPage = () => {
     setLoadingMoreMovements(true);
     try {
       const offset = movementsNextOffsetRef.current;
-      const page = await getStockMovements({ offset, limit: STOCK_MOVEMENTS_PAGE_SIZE });
+      const page = await getStockMovements({
+        offset,
+        limit: INVENTORY_HISTORY_PAGE_SIZE,
+        movedAtFrom: toMovementBoundary(historyDateFrom),
+        movedAtTo: toMovementBoundary(historyDateTo, true)
+      });
       if (page.length === 0) {
         setHasMoreMovements(false);
         return;
       }
       const movementResponsibleOverrides = movementResponsibleOverridesRef.current;
       const normalized = page.map((movement) => {
-        if (movement.userName) return movement;
+        if (isReadableUserName(movement.userName)) return movement;
         if (movement.userId) {
           const userName = userNameByIdRef.current.get(movement.userId);
-          return userName ? { ...movement, userName } : movement;
+          if (userName) return { ...movement, userName };
+        }
+        if (movement.referenceId && movement.referenceType?.toLowerCase().includes('sale_order')) {
+          const orderResponsible = responsibleByOrderIdRef.current.get(movement.referenceId);
+          if (orderResponsible) return { ...movement, ...orderResponsible };
         }
         const responsible = movementResponsibleOverrides.get(getMovementResponsibleKey(movement));
         return responsible ? { ...movement, ...responsible } : movement;
       });
-      setMovements((current) => {
-        const existingIds = new Set(current.map((m) => String(m.id)));
-        const fresh = normalized.filter((m) => !existingIds.has(String(m.id)));
-        return [...current, ...fresh];
-      });
-      movementsNextOffsetRef.current = offset + STOCK_MOVEMENTS_PAGE_SIZE;
-      setHasMoreMovements(page.length >= STOCK_MOVEMENTS_PAGE_SIZE);
+      const fresh = normalized.filter((movement) => !movementIdsRef.current.has(String(movement.id)));
+      if (fresh.length === 0) {
+        setHasMoreMovements(false);
+        return;
+      }
+      fresh.forEach((movement) => movementIdsRef.current.add(String(movement.id)));
+      setMovements((current) => [...current, ...fresh]);
+      movementsNextOffsetRef.current = offset + INVENTORY_HISTORY_PAGE_SIZE;
+      setHasMoreMovements(page.length >= INVENTORY_HISTORY_PAGE_SIZE);
     } catch {
       // silently ignore load-more errors
     } finally {
       loadingMoreMovementsRef.current = false;
       setLoadingMoreMovements(false);
     }
-  }, [hasMoreMovements]);
+  }, [hasMoreMovements, historyDateFrom, historyDateTo]);
 
   useEffect(() => {
     void loadInventoryData({ force: true });
@@ -369,14 +477,28 @@ const InventoryPage = () => {
   );
 
   const resolveResponsibleName = useCallback((movement: StockMovement) => {
+    const currentUserId = getCurrentUserId();
     const currentUserName = getCurrentUserName();
-    if (movement.userName) return movement.userName;
+    if (isReadableUserName(movement.userName)) return movement.userName!.trim();
     if (movement.userId) {
       const mappedUserName = userNameByIdRef.current.get(movement.userId);
       if (mappedUserName) return mappedUserName;
     }
-    if (movement.userId && currentUserName) return currentUserName;
-    return movement.userId || '-';
+    if (movement.userId && movement.userId === currentUserId && isReadableUserName(currentUserName)) {
+      return currentUserName.trim();
+    }
+    return 'Não identificado';
+  }, []);
+
+  const handleHistoryDateRangeChange = useCallback((from: string, to: string) => {
+    if (!from || !to) return;
+    if (from <= to) {
+      setHistoryDateFrom(from);
+      setHistoryDateTo(to);
+      return;
+    }
+    setHistoryDateFrom(to);
+    setHistoryDateTo(from);
   }, []);
 
   const critical = balances.filter(
@@ -385,19 +507,19 @@ const InventoryPage = () => {
   const openStockEditor = (balance: StockBalance) => {
     setSelectedBalance(balance);
     setAdjustmentQuantity(String(balance.quantity));
-    setAdjustmentReason('ajuste');
     setMinimumStockInput(String(Math.max(0, balance.minThreshold)));
     setMinimumStockMessage(null);
     setPendingAdjustment(null);
+    setAdjustmentError(null);
   };
 
   const closeStockEditor = () => {
     setSelectedBalance(null);
     setAdjustmentQuantity('');
-    setAdjustmentReason('ajuste');
     setMinimumStockInput('0');
     setMinimumStockMessage(null);
     setPendingAdjustment(null);
+    setAdjustmentError(null);
   };
 
   const saveMinimumStock = async () => {
@@ -455,7 +577,7 @@ const InventoryPage = () => {
     if (!Number.isFinite(parsedQuantity) || parsedQuantity < 0) return;
     const nextQuantity = Math.max(0, parsedQuantity);
     const movementQuantity = nextQuantity - selectedBalance.quantity;
-    setAdjustmentReason('ajuste');
+    setAdjustmentError(null);
     setPendingAdjustment({ nextQuantity, movementQuantity });
   };
 
@@ -473,21 +595,18 @@ const InventoryPage = () => {
   const applyStockAdjustment = async () => {
     if (!selectedBalance || !pendingAdjustment || applyingAdjustment) return;
     const productId = Number(selectedBalance.productId);
-    if (!Number.isInteger(productId)) {
-      setInventoryError('Produto inválido para movimentação.');
+    if (!Number.isInteger(productId) || productId <= 0) {
+      setAdjustmentError('Produto inválido para movimentação.');
       return;
     }
 
-    const movementTypeId =
-      adjustmentReason === 'entrada'
-        ? 1
-        : adjustmentReason === 'saida'
-          ? 2
-          : pendingAdjustment.movementQuantity >= 0
-            ? 4
-            : 5;
+    const movementTypeId = pendingAdjustment.movementQuantity >= 0 ? 4 : 5;
+    const movementType = INVENTORY_MOVEMENT_TYPES[movementTypeId];
 
     const product = productMap[selectedBalance.productId];
+    const catalogUnitCost = product ? getProductCost(product) : 0;
+    const historicalUnitCost = getLatestKnownMovementCost(movements, selectedBalance.productId);
+    const unitCost = Math.max(0, catalogUnitCost > 0 ? catalogUnitCost : historicalUnitCost);
     const movedAt = new Date().toISOString();
     const currentUserId = getCurrentUserId();
     const currentUserName = getCurrentUserName();
@@ -498,35 +617,45 @@ const InventoryPage = () => {
     try {
       setApplyingAdjustment(true);
       setInventoryError(null);
+      setAdjustmentError(null);
       const createdMovement = await createStockMovement({
         productId,
         movementTypeId,
         quantity: pendingAdjustment.movementQuantity,
-        unitCost: product ? product.price * (1 - product.margin) : 0,
-        notes: movementReasonLabels[adjustmentReason],
+        unitCost,
+        referenceType: MANUAL_STOCK_ADJUSTMENT_REFERENCES[movementTypeId],
+        notes: `${movementType.name}: saldo ${selectedBalance.quantity} → ${pendingAdjustment.nextQuantity}`,
         movedAt,
         userId: currentUserId
       });
       const createdUserId = createdMovement?.userId || currentUserId || undefined;
-      const createdUserName = createdMovement?.userName || currentUserName || createdUserId;
-      if (createdUserId && createdUserName) {
-        userNameByIdRef.current.set(createdUserId, createdUserName);
+      const createdUserName = isReadableUserName(createdMovement?.userName)
+        ? createdMovement!.userName
+        : currentUserName || undefined;
+      if (createdUserId && isReadableUserName(createdUserName)) {
+        userNameByIdRef.current.set(createdUserId, createdUserName!.trim());
       }
       const optimisticMovement: StockMovement = {
         id: createdMovement?.id || `local-${Date.now()}`,
         productId: createdMovement?.productId || selectedBalance.productId,
+        productCode: createdMovement?.productCode || product?.code,
+        productName: createdMovement?.productName || product?.name,
         userId: createdUserId,
         userName: createdUserName,
-        type: createdMovement?.type || adjustmentReason,
+        movementTypeId: createdMovement?.movementTypeId || movementType.id,
+        type: createdMovement?.type || movementType.code,
+        movementTypeName: createdMovement?.movementTypeName || movementType.name,
+        operation: createdMovement?.operation || movementType.operation,
         quantity: createdMovement?.quantity ?? pendingAdjustment.movementQuantity,
-        unitCost: createdMovement?.unitCost ?? (product ? product.price * (1 - product.margin) : 0),
+        unitCost: createdMovement?.unitCost ?? unitCost,
         createdAt: createdMovement?.createdAt || movedAt,
-        note: createdMovement?.note || movementReasonLabels[adjustmentReason]
+        note: createdMovement?.note || movementType.name
       };
       movementResponsibleOverridesRef.current.set(getMovementResponsibleKey(optimisticMovement), {
         userId: optimisticMovement.userId,
         userName: optimisticMovement.userName
       });
+      movementIdsRef.current.add(String(optimisticMovement.id));
       setMovements((current) => [optimisticMovement, ...current]);
 
       const stockDelta = pendingAdjustment.movementQuantity;
@@ -563,7 +692,7 @@ const InventoryPage = () => {
         await loadInventoryData({ force: true });
         closeStockEditor();
       } else {
-        setInventoryError(errorMessage);
+        setAdjustmentError(errorMessage);
       }
     } finally {
       setApplyingAdjustment(false);
@@ -587,20 +716,30 @@ const InventoryPage = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Estoque"
-        description="Controle de inventário com visão executiva"
+        title="Gestão de estoque"
+        description="Histórico de baixas, entradas e saldo atual com rastreabilidade"
       />
       {inventoryError ? (
         <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
           {inventoryError}
         </div>
       ) : null}
-      {refreshingData ? (
-        <div className="text-xs text-text-secondary">Atualizando dados do estoque...</div>
-      ) : null}
+      <InventoryInsights
+        movements={sortedMovements}
+        balances={balances}
+        productMap={productMap}
+        responsibleNames={responsibleNames}
+        dateFrom={historyDateFrom}
+        dateTo={historyDateTo}
+        refreshing={refreshingData}
+        hasMoreMovements={hasMoreMovements}
+        loadingMoreMovements={loadingMoreMovements}
+        onDateRangeChange={handleHistoryDateRangeChange}
+        onLoadMore={loadMoreMovements}
+        resolveResponsibleName={resolveResponsibleName}
+      />
 
-
-      <SectionCard title="Saldo atual" subtitle="Visão por item">
+      <SectionCard title="Saldo atual por produto" subtitle="Posição atual do catálogo e ponto de reposição">
         <div className="mb-3 flex flex-wrap gap-2">
           <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-text-secondary">
             Produtos: <strong className="text-white">{filteredBalances.length}</strong>
@@ -689,95 +828,6 @@ const InventoryPage = () => {
         ) : null}
       </SectionCard>
 
-      <SectionCard
-        title="Movimentações recentes"
-        subtitle="Últimas entradas, saídas e ajustes"
-      >
-        <DataTable
-          data={sortedMovements}
-          stickyHeader
-          maxBodyHeight="min(42vh, 22rem)"
-          onReachEnd={() => void loadMoreMovements()}
-          columns={[
-            {
-              key: 'createdAt',
-              header: 'Data',
-              render: (row) => <span className="text-[#d8e5f4]">{formatShortDate(row.createdAt)}</span>
-            },
-            {
-              key: 'productId',
-              header: 'Produto',
-              render: (row) => (
-                <span className="font-medium text-[#eef5ff]">{productMap[row.productId]?.name || row.productId}</span>
-              )
-            },
-            {
-              key: 'type',
-              header: 'Tipo',
-              render: (row) => (
-                <span
-                  className={[
-                    'inline-flex rounded-full px-2.5 py-1 text-xs font-medium',
-                    row.type === 'entrada'
-                      ? 'bg-emerald-500/10 text-emerald-300'
-                      : row.type === 'saida'
-                        ? 'bg-rose-500/10 text-rose-300'
-                        : 'bg-white/10 text-[#c8d7ea]'
-                  ]
-                    .join(' ')
-                    .trim()}
-                >
-                  {movementReasonLabels[row.type]}
-                </span>
-              )
-            },
-            {
-              key: 'userName',
-              header: 'Responsável',
-              render: (row) => (
-                <span className="text-sm font-medium text-[#d8e5f4]">
-                  {resolveResponsibleName(row)}
-                </span>
-              )
-            },
-            {
-              key: 'quantity',
-              header: 'Quantidade',
-              align: 'right',
-              render: (row) => {
-                const signedQuantity = resolveSignedMovementQuantity(row);
-                return (
-                  <span
-                    className={[
-                      'font-semibold tabular-nums',
-                      signedQuantity > 0
-                        ? 'text-emerald-300'
-                        : signedQuantity < 0
-                          ? 'text-rose-300'
-                          : 'text-[#d8e5f4]'
-                    ]
-                      .join(' ')
-                      .trim()}
-                  >
-                    {formatSignedQuantity(signedQuantity)}
-                  </span>
-                );
-              }
-            }
-          ]}
-        />
-        {sortedMovements.length === 0 ? (
-          <p className="mt-3 text-sm text-text-secondary">
-            Nenhuma movimentação recente encontrada.
-          </p>
-        ) : null}
-        {loadingMoreMovements ? (
-          <div className="mt-3 text-xs text-text-secondary">Carregando mais movimentações...</div>
-        ) : !hasMoreMovements && sortedMovements.length > 0 ? (
-          <div className="mt-3 text-xs text-text-secondary">Todas as movimentações carregadas.</div>
-        ) : null}
-      </SectionCard>
-
       <SideDrawer
         open={Boolean(selectedBalance)}
         onClose={closeStockEditor}
@@ -837,7 +887,10 @@ const InventoryPage = () => {
 
       <ModalShell
         open={Boolean(selectedBalance && pendingAdjustment)}
-        onClose={() => setPendingAdjustment(null)}
+        onClose={() => {
+          setPendingAdjustment(null);
+          setAdjustmentError(null);
+        }}
         title="Confirmar movimentação"
       >
         {selectedBalance && pendingAdjustment ? (
@@ -851,28 +904,25 @@ const InventoryPage = () => {
             </p>
 
             <div className="space-y-2">
-              <label htmlFor="confirm-movement-reason" className="text-xs uppercase tracking-[0.08em] text-text-secondary">
-                Motivo
-              </label>
-              <div className="relative">
-                <select
-                  id="confirm-movement-reason"
-                  value={adjustmentReason}
-                  onChange={(event) => setAdjustmentReason(event.target.value as StockMovement['type'])}
-                  className="pharma-select themed-select w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 pr-10 text-sm text-white outline-none transition focus:border-primary/50"
-                >
-                  <option value="ajuste">Ajuste de estoque</option>
-                  {pendingAdjustment.movementQuantity > 0 && <option value="entrada">Entrada de estoque</option>}
-                  {pendingAdjustment.movementQuantity < 0 && <option value="saida">Saída de estoque</option>}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
+              <span className="text-xs uppercase tracking-[0.08em] text-text-secondary">Tipo</span>
+              <div className="rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 text-sm text-white">
+                {INVENTORY_MOVEMENT_TYPES[pendingAdjustment.movementQuantity >= 0 ? 4 : 5].name}
               </div>
             </div>
+
+            {adjustmentError ? (
+              <div role="alert" className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 py-3 text-sm text-rose-100">
+                {adjustmentError}
+              </div>
+            ) : null}
 
             <div className="flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => setPendingAdjustment(null)}
+                onClick={() => {
+                  setPendingAdjustment(null);
+                  setAdjustmentError(null);
+                }}
                 disabled={applyingAdjustment}
                 className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-semibold text-white transition hover:border-white/20 disabled:cursor-not-allowed disabled:opacity-60"
               >

@@ -33,6 +33,8 @@ function DataTable<T>({
   scrollRegionLabel
 }: DataTableProps<T>) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const endSentinelRef = useRef<HTMLDivElement | null>(null);
+  const lastReachEndRef = useRef<{ data: T[]; requestedAt: number } | null>(null);
   const bodyWrapperStyle: CSSProperties | undefined = maxBodyHeight
     ? { maxHeight: maxBodyHeight, scrollbarGutter: 'stable' }
     : undefined;
@@ -42,6 +44,28 @@ function DataTable<T>({
     if (!scrollContainerRef.current) return;
     scrollContainerRef.current.scrollLeft = 0;
   }, [scrollRegionLabel]);
+
+  useEffect(() => {
+    const target = scrollContainerRef.current;
+    const sentinel = endSentinelRef.current;
+    if (!target || !sentinel || !onReachEnd || typeof IntersectionObserver === 'undefined') return;
+
+    const overflowY = window.getComputedStyle(target).overflowY;
+    const usesInternalScroll = /auto|scroll/.test(overflowY) && target.scrollHeight > target.clientHeight;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        const previous = lastReachEndRef.current;
+        if (previous?.data === data && Date.now() - previous.requestedAt < 5000) return;
+        lastReachEndRef.current = { data, requestedAt: Date.now() };
+        onReachEnd();
+      },
+      { root: usesInternalScroll ? target : null, rootMargin: '0px 0px 120px' }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [data, onReachEnd]);
 
   return (
     <div className="responsive-data-table overflow-hidden rounded-xl border border-white/10 bg-[#101827]/90">
@@ -62,6 +86,9 @@ function DataTable<T>({
                 const target = event.currentTarget;
                 const remaining = target.scrollHeight - target.scrollTop - target.clientHeight;
                 if (remaining <= 96) {
+                  const previous = lastReachEndRef.current;
+                  if (previous?.data === data && Date.now() - previous.requestedAt < 5000) return;
+                  lastReachEndRef.current = { data, requestedAt: Date.now() };
                   onReachEnd();
                 }
               }
@@ -121,6 +148,7 @@ function DataTable<T>({
             ))}
           </tbody>
         </table>
+        {onReachEnd ? <div ref={endSentinelRef} className="h-px w-full" aria-hidden="true" /> : null}
       </div>
     </div>
   );
