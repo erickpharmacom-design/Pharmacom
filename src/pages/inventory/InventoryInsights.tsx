@@ -163,6 +163,11 @@ const getMovementNoteLabel = (movement: StockMovement) => {
   const note = movement.note?.trim();
   if (!note) return 'Sem observação';
 
+  const normalizedNote = normalizeText(note);
+  if (normalizedNote.includes('pagamento aprovado') && /abacate\s*pay/.test(normalizedNote)) {
+    return 'Pagamento aprovado';
+  }
+
   return note
     .replace(/^baixa automática por pagamento aprovado/i, 'Pagamento aprovado')
     .replace(/^baixa automática por pagamento confirmado/i, 'Pagamento confirmado');
