@@ -7,11 +7,10 @@ interface ButtonSpinnerProps {
 const ButtonSpinner = ({ className }: ButtonSpinnerProps) => (
   <span
     aria-hidden="true"
-    className={clsx(
-      'inline-block h-4 w-4 animate-spin rounded-full border-2 border-current/30 border-t-current',
-      className
-    )}
-  />
+    className={clsx('inline-flex h-4 w-4 shrink-0 items-center justify-center', className)}
+  >
+    <span className="block h-full w-full animate-spin rounded-full border-2 border-current/30 border-t-current" />
+  </span>
 );
 
 export default ButtonSpinner;
