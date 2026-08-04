@@ -114,27 +114,61 @@ export interface ManualCatalogProduct {
   quantity: number;
 }
 
-export const sendManualCatalog = async (
+export interface ManualSaleOptions {
+  clientId?: number;
+  includeInsurance: boolean;
+  insuranceBaseValue?: number;
+  insuranceValue?: number;
+  discount?: CatalogDiscount;
+  sendProductsToClient: boolean;
+}
+
+export const buildManualSalePayload = (
   products: ManualCatalogProduct[],
   phone: string,
-  includeInsurance: boolean,
-  discount?: CatalogDiscount
-): Promise<void> => {
+  options: ManualSaleOptions
+): Record<string, unknown> => {
   const body: Record<string, unknown> = {
-    user_phone: phone,
+    user_phone: phone.replace(/\D/g, ''),
     catalog_id: CATALOG_ID,
-    include_insurance: includeInsurance,
-    include_discount: !!discount,
-    products: products.map((p) => ({ id: String(p.id), quantity: p.quantity })),
+    include_insurance: options.includeInsurance,
+    include_discount: !!options.discount,
+    send_products_to_client: options.sendProductsToClient,
+    products: products.map((product) => ({
+      id: String(product.id),
+      quantity: product.quantity,
+    })),
   };
+
+  if (options.clientId && options.clientId > 0) {
+    body.client_id = options.clientId;
+  }
+
   const userId = getCurrentUserId();
   if (userId) {
     body.user_id = userId;
   }
-  if (discount) {
-    body.discount_type = discount.type;
-    body.discount_value = discount.value;
+
+  if (options.discount) {
+    body.discount_type = options.discount.type;
+    body.discount_value = options.discount.value;
   }
+
+  if (options.includeInsurance && options.insuranceBaseValue != null && options.insuranceValue != null) {
+    body.insurance_base_value = options.insuranceBaseValue;
+    body.insurance_value = options.insuranceValue;
+    body.insurance_rate = 15;
+  }
+
+  return body;
+};
+
+export const sendManualCatalog = async (
+  products: ManualCatalogProduct[],
+  phone: string,
+  options: ManualSaleOptions
+): Promise<void> => {
+  const body = buildManualSalePayload(products, phone, options);
   const response = await request(buildUrl('/catalog/send_manual_catalog'), body);
   const data = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
