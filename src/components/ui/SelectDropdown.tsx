@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, LoaderCircle, Search } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 
 export interface SelectDropdownOption {
@@ -74,9 +74,13 @@ const SelectDropdown = ({
           <span className={`min-w-0 flex-1 leading-5 ${loading ? 'truncate whitespace-nowrap' : 'whitespace-normal break-words'} ${selectedOption ? 'text-[#edf5ff]' : 'text-[#70839a]'}`}>
             {loading ? loadingLabel : selectedOption?.label || placeholder}
           </span>
-          <span className="pointer-events-none absolute right-3.5 top-1/2 flex h-4 w-4 -translate-y-1/2 items-center justify-center">
+          <span className="pointer-events-none absolute right-3.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center">
             {loading ? (
-              <LoaderCircle className="h-4 w-4 animate-spin text-primary" />
+              <span
+                role="status"
+                aria-label="Carregando opções"
+                className="block h-5 w-5 animate-spin rounded-full border-2 border-primary/25 border-t-primary"
+              />
             ) : (
               <ChevronDown className="h-4 w-4 text-[#6f879f] transition-transform duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-primary" />
             )}
