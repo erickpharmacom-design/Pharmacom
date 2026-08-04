@@ -169,7 +169,7 @@ export const sendManualCatalog = async (
   options: ManualSaleOptions
 ): Promise<void> => {
   const body = buildManualSalePayload(products, phone, options);
-  const response = await request(buildUrl('/catalog/send_manual_catalog'), body);
+  const response = await request(buildUrl('/catalog/send_produtc_manual'), body);
   const data = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
     throw new Error(getErrorMessage(data) || 'Falha ao enviar catálogo manual.');
