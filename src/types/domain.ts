@@ -7,7 +7,14 @@ export type OrderStatus =
   | 'finalizado'
   | 'cancelado';
 
-export type InventoryMovementType = 'entrada' | 'saida' | 'ajuste';
+export type InventoryMovementTypeId = 1 | 2 | 3 | 4 | 5;
+export type InventoryMovementType =
+  | 'purchase'
+  | 'sale'
+  | 'purchase_new'
+  | 'adjustment_in'
+  | 'adjustment_out';
+export type InventoryMovementOperation = 'in' | 'out';
 
 export interface Product {
   id: string;
@@ -128,11 +135,18 @@ export interface StockBalance {
 export interface StockMovement {
   id: string;
   productId: string;
+  productCode?: string;
+  productName?: string;
   userId?: string;
   userName?: string;
+  movementTypeId: InventoryMovementTypeId;
   type: InventoryMovementType;
+  movementTypeName?: string;
+  operation: InventoryMovementOperation;
   quantity: number;
   unitCost: number;
+  referenceType?: string;
+  referenceId?: number;
   createdAt: string;
   note?: string;
 }

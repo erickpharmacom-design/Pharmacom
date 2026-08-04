@@ -525,7 +525,16 @@ const extractProducts = (data: unknown): Product[] | null => {
       0
     );
     const costPrice = parseNumberSafe(
-      record.cost_price ?? record.costPrice ?? record.p_cost_price,
+      record.cost_price ??
+        record.costPrice ??
+        record.p_cost_price ??
+        record.purchase_price ??
+        record.unit_cost ??
+        record.average_cost ??
+        record.avg_cost ??
+        record.last_cost ??
+        record.preco_custo ??
+        record.custo,
       0
     );
     const stock = parseNumberSafe(
