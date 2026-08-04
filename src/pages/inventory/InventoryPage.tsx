@@ -74,13 +74,6 @@ const getInitialHistoryPeriod = () => {
   return { from: toDateInputValue(from), to: toDateInputValue(to) };
 };
 
-const toMovementBoundary = (date: string, endOfDay = false) => {
-  if (!date) return null;
-  const time = endOfDay ? 'T23:59:59.999' : 'T00:00:00.000';
-  const parsed = new Date(`${date}${time}`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-};
-
 const normalizeSearchText = (value: string) =>
   value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
@@ -187,7 +180,7 @@ const InventoryPage = () => {
   );
 
   const loadInventoryData = useCallback(async ({ force = false }: { force?: boolean } = {}) => {
-    if (!force && loadingRef.current) return;
+    if (loadingRef.current) return;
     if (!force) {
       const now = Date.now();
       if (now - lastInventoryLoadAtRef.current < INVENTORY_MIN_REFRESH_GAP_MS) return;
@@ -208,8 +201,8 @@ const InventoryPage = () => {
         getStockMovements({
           force,
           limit: INVENTORY_HISTORY_PAGE_SIZE,
-          movedAtFrom: toMovementBoundary(historyDateFrom),
-          movedAtTo: toMovementBoundary(historyDateTo, true)
+          startDate: historyDateFrom,
+          endDate: historyDateTo
         }),
         shouldLoadResponsibleNames
           ? getOrderSellers({ startDate: historyDateFrom, endDate: historyDateTo }).catch(() => null)
@@ -306,8 +299,8 @@ const InventoryPage = () => {
       const page = await getStockMovements({
         offset,
         limit: INVENTORY_HISTORY_PAGE_SIZE,
-        movedAtFrom: toMovementBoundary(historyDateFrom),
-        movedAtTo: toMovementBoundary(historyDateTo, true)
+        startDate: historyDateFrom,
+        endDate: historyDateTo
       });
       if (page.length === 0) {
         setHasMoreMovements(false);

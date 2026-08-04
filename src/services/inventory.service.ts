@@ -24,9 +24,8 @@ const backendClientSecret =
 
 const DEFAULT_GET_STOCK_MOVEMENTS_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/inventory/get_stock_movements';
-const GET_STOCK_MOVEMENTS_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/inventory/get_stock_movements`
-  : DEFAULT_GET_STOCK_MOVEMENTS_ENDPOINT;
+const GET_STOCK_MOVEMENTS_CLIENT_ID = 'b61ec48c-9577-44c2-ac0a-a7f008384769';
+const GET_STOCK_MOVEMENTS_CLIENT_SECRECT = '9ac920ca-131f-423d-948c-e401bf5e3cbd';
 const DEFAULT_CREATE_STOCK_MOVEMENT_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/inventory/create_stock_movement';
 const CREATE_STOCK_MOVEMENT_ENDPOINT = websiteBackendHost
@@ -35,8 +34,8 @@ const CREATE_STOCK_MOVEMENT_ENDPOINT = websiteBackendHost
 
 const STOCK_MOVEMENTS_CACHE_TTL_MS = 120_000;
 
-let stockMovementsCache: { value: StockMovement[]; expiresAt: number } | null = null;
-let stockMovementsInFlight: Promise<StockMovement[]> | null = null;
+let stockMovementsCache: { key: string; value: StockMovement[]; expiresAt: number } | null = null;
+let stockMovementsInFlight: { key: string; promise: Promise<StockMovement[]> } | null = null;
 
 const cloneStockMovements = (movements: StockMovement[]) =>
   movements.map((movement) => ({ ...movement }));
@@ -90,7 +89,9 @@ const getInventoryMovementTypeFromRecord = (
   movementObject: Record<string, unknown>,
   record: Record<string, unknown>
 ) => {
-  const rawId = movementObject.movement_type_id ?? record.movement_type_id;
+  const rawId = movementObject.movement_type_id ??
+    (movementObject !== record ? movementObject.id : undefined) ??
+    record.movement_type_id;
   const parsedId = Number(rawId);
   if (Number.isInteger(parsedId) && INVENTORY_MOVEMENT_TYPES[parsedId as InventoryMovementTypeId]) {
     return INVENTORY_MOVEMENT_TYPES[parsedId as InventoryMovementTypeId];
@@ -157,6 +158,7 @@ const readUserName = (record: Record<string, unknown>): string => {
     'created_by_name',
     'responsible_name',
     'responsible_user_name',
+    'responsible',
     'responsavel',
     'user_email',
     'email'
@@ -175,7 +177,19 @@ const readUserName = (record: Record<string, unknown>): string => {
   return '';
 };
 
-const extractStockMovements = (data: unknown): StockMovement[] | null => {
+const extractStockMovements = (data: unknown, depth = 0): StockMovement[] | null => {
+  if (depth > 8) return null;
+
+  if (typeof data === 'string') {
+    const trimmed = data.trim();
+    if (!trimmed) return null;
+    try {
+      return extractStockMovements(JSON.parse(trimmed) as unknown, depth + 1);
+    } catch {
+      return null;
+    }
+  }
+
   const mapRecordToMovement = (
     record: Record<string, unknown>,
     index: number
@@ -188,16 +202,35 @@ const extractStockMovements = (data: unknown): StockMovement[] | null => {
           : record.stockMovement && typeof record.stockMovement === 'object'
             ? (record.stockMovement as Record<string, unknown>)
             : record;
+    const productObject =
+      record.product && typeof record.product === 'object' && !Array.isArray(record.product)
+        ? (record.product as Record<string, unknown>)
+        : record.stock_product && typeof record.stock_product === 'object' && !Array.isArray(record.stock_product)
+          ? (record.stock_product as Record<string, unknown>)
+          : null;
 
-    const id = String(movementObject.id ?? record.id ?? `mov-${index + 1}`);
     const productId = String(
-      movementObject.product_id ?? movementObject.productId ?? record.product_id ?? record.productId ?? ''
+      movementObject.product_id ??
+        movementObject.productId ??
+        record.product_id ??
+        record.productId ??
+        productObject?.id ??
+        productObject?.product_id ??
+        ''
     ).trim();
     if (!productId) return null;
+    const id = String(
+      record.id ??
+        record.movement_id ??
+        record.stock_movement_id ??
+        (movementObject === record ? movementObject.id : undefined) ??
+        `${productId}-${record.moved_at ?? record.created_at ?? index + 1}`
+    );
     const userId = String(
       record.user_id ??
         record.userId ??
         record.p_user_id ??
+        record.responsible_id ??
         movementObject.user_id ??
         movementObject.userId ??
         ''
@@ -208,12 +241,14 @@ const extractStockMovements = (data: unknown): StockMovement[] | null => {
     const unitCost = parseNumberSafe(movementObject.unit_cost ?? record.unit_cost, 0);
     const productCode =
       readString(movementObject, ['product_code', 'productCode']) ||
-      readString(record, ['product_code', 'productCode']);
+      readString(record, ['product_code', 'productCode']) ||
+      (productObject ? readString(productObject, ['sku', 'code', 'product_code', 'productCode']) : '');
     const productName =
       readString(movementObject, ['product_name', 'productName']) ||
-      readString(record, ['product_name', 'productName']);
+      readString(record, ['product_name', 'productName']) ||
+      (productObject ? readString(productObject, ['name', 'product_name', 'productName']) : '');
     const movementTypeName =
-      readString(movementObject, ['movement_type_name', 'movementTypeName']) ||
+      readString(movementObject, ['movement_type_name', 'movementTypeName', 'name']) ||
       readString(record, ['movement_type_name', 'movementTypeName']) ||
       movementType.name;
     const referenceType =
@@ -234,6 +269,7 @@ const extractStockMovements = (data: unknown): StockMovement[] | null => {
       (typeof movementObject.note === 'string' ? movementObject.note : '') ||
       (typeof record.notes === 'string' ? record.notes : '') ||
       (typeof record.note === 'string' ? record.note : '') ||
+      (typeof record.observation === 'string' ? record.observation : '') ||
       '';
 
     return {
@@ -257,32 +293,60 @@ const extractStockMovements = (data: unknown): StockMovement[] | null => {
   };
 
   if (Array.isArray(data)) {
-    return data
+    if (data.length === 0) return [];
+
+    const directMovements = data
       .map((item, index) => {
         if (!item || typeof item !== 'object') return null;
         return mapRecordToMovement(item as Record<string, unknown>, index);
       })
       .filter((item): item is StockMovement => Boolean(item));
+    if (directMovements.length > 0) return directMovements;
+
+    const nestedMovements: StockMovement[] = [];
+    for (const item of data) {
+      const nested = extractStockMovements(item, depth + 1);
+      if (nested?.length) nestedMovements.push(...nested);
+    }
+    return nestedMovements.length > 0 ? nestedMovements : null;
   }
 
   if (!data || typeof data !== 'object') return null;
   const source = data as Record<string, unknown>;
-  const plainData = source.data;
-  if (Array.isArray(plainData)) return extractStockMovements(plainData);
-  const body = source.body;
-  if (Array.isArray(body)) return extractStockMovements(body);
-  const payload = source.payload;
-  if (Array.isArray(payload)) return extractStockMovements(payload);
-  const returned = source.return;
-  if (Array.isArray(returned)) return extractStockMovements(returned);
-  if (returned && typeof returned === 'object') {
-    const returnedObject = returned as Record<string, unknown>;
-    if (Array.isArray(returnedObject.items)) return extractStockMovements(returnedObject.items);
-    if (Array.isArray(returnedObject.movements))
-      return extractStockMovements(returnedObject.movements);
+  const singleMovement = mapRecordToMovement(source, 0);
+  if (singleMovement) return [singleMovement];
+
+  const preferredKeys = [
+    'data',
+    'body',
+    'payload',
+    'return',
+    'items',
+    'movements',
+    'stock_movements',
+    'records',
+    'results',
+    'get_stock_movements'
+  ];
+  let emptyResult: StockMovement[] | null = null;
+
+  for (const key of preferredKeys) {
+    if (!(key in source)) continue;
+    const nested = extractStockMovements(source[key], depth + 1);
+    if (nested?.length) return nested;
+    if (nested) emptyResult = nested;
   }
 
-  return null;
+  for (const [key, value] of Object.entries(source)) {
+    if (preferredKeys.includes(key) || value == null || typeof value === 'boolean' || typeof value === 'number') {
+      continue;
+    }
+    const nested = extractStockMovements(value, depth + 1);
+    if (nested?.length) return nested;
+    if (nested) emptyResult = nested;
+  }
+
+  return emptyResult;
 };
 
 export const getStockBalances = async (): Promise<StockBalance[]> => {
@@ -326,8 +390,8 @@ export const getStockMovements = async ({
   movementTypeId = null,
   referenceType = null,
   referenceId = null,
-  movedAtFrom = null,
-  movedAtTo = null
+  startDate = null,
+  endDate = null
 }: {
   force?: boolean;
   limit?: number;
@@ -336,81 +400,74 @@ export const getStockMovements = async ({
   movementTypeId?: InventoryMovementTypeId | null;
   referenceType?: string | null;
   referenceId?: number | null;
-  movedAtFrom?: string | null;
-  movedAtTo?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
 } = {}): Promise<StockMovement[]> => {
-  const usesDefaultQuery =
-    offset === 0 &&
-    limit === STOCK_MOVEMENTS_PAGE_SIZE &&
-    productId == null &&
-    movementTypeId == null &&
-    referenceType == null &&
-    referenceId == null &&
-    movedAtFrom == null &&
-    movedAtTo == null;
+  const periodKey = `${startDate ?? ''}:${endDate ?? ''}`;
 
-  if (usesDefaultQuery) {
-    if (!force) {
-      const cached = stockMovementsCache;
-      if (cached && cached.expiresAt > Date.now()) {
-        return cloneStockMovements(cached.value);
-      }
-    }
-
-    if (stockMovementsInFlight) {
-      const ongoing = await stockMovementsInFlight;
-      return cloneStockMovements(ongoing);
-    }
-  }
-
-  const fetchPage = async () => {
-    const response = await requestWithInventoryMiddleware({
-      endpoint: GET_STOCK_MOVEMENTS_ENDPOINT,
+  const fetchPeriod = async () => {
+    const response = await fetch(DEFAULT_GET_STOCK_MOVEMENTS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        client_id: GET_STOCK_MOVEMENTS_CLIENT_ID,
+        client_secrect: GET_STOCK_MOVEMENTS_CLIENT_SECRECT,
+        'Content-Type': 'application/json'
+      },
       body: JSON.stringify({
-        id: null,
-        product_id: productId,
-        movement_type_id: movementTypeId,
-        reference_type: referenceType,
-        reference_id: referenceId,
-        notes: null,
-        moved_at_from: movedAtFrom,
-        moved_at_to: movedAtTo,
-        limit,
-        offset
+        start_date: startDate,
+        end_date: endDate
       })
     });
 
     const data = (await response.json().catch(() => null)) as unknown;
-    const movements = extractStockMovements(data);
+    const responseObject =
+      data && typeof data === 'object' && !Array.isArray(data)
+        ? (data as Record<string, unknown>)
+        : null;
+    const movementRows = Array.isArray(responseObject?.movements)
+      ? responseObject.movements
+      : data;
+    const movements = extractStockMovements(movementRows);
 
-    if (!response.ok || !movements) {
+    if (!movements || (!response.ok && movements.length === 0)) {
       throw new Error(getErrorMessage(data) || 'Falha ao listar movimentações de estoque.');
     }
 
     return movements;
   };
 
-  if (!usesDefaultQuery) {
-    return fetchPage();
+  let periodMovements: StockMovement[];
+  const cached = stockMovementsCache;
+  if (stockMovementsInFlight?.key === periodKey) {
+    periodMovements = await stockMovementsInFlight.promise;
+  } else if (!force && cached?.key === periodKey && cached.expiresAt > Date.now()) {
+    periodMovements = cached.value;
+  } else {
+    const movementsPromise = fetchPeriod();
+    stockMovementsInFlight = { key: periodKey, promise: movementsPromise };
+    try {
+      periodMovements = await movementsPromise;
+      stockMovementsCache = {
+        key: periodKey,
+        value: cloneStockMovements(periodMovements),
+        expiresAt: Date.now() + STOCK_MOVEMENTS_CACHE_TTL_MS
+      };
+    } finally {
+      if (stockMovementsInFlight?.promise === movementsPromise) {
+        stockMovementsInFlight = null;
+      }
+    }
   }
 
-  const movementsPromise = (async () => {
-    const movements = await fetchPage();
-    stockMovementsCache = {
-      value: cloneStockMovements(movements),
-      expiresAt: Date.now() + STOCK_MOVEMENTS_CACHE_TTL_MS
-    };
-    return movements;
-  })();
+  const filteredMovements = periodMovements.filter((movement) => {
+    if (productId != null && String(movement.productId) !== String(productId)) return false;
+    if (movementTypeId != null && movement.movementTypeId !== movementTypeId) return false;
+    if (referenceType != null && movement.referenceType !== referenceType) return false;
+    if (referenceId != null && movement.referenceId !== referenceId) return false;
+    return true;
+  });
 
-  stockMovementsInFlight = movementsPromise;
-
-  try {
-    const result = await movementsPromise;
-    return cloneStockMovements(result);
-  } finally {
-    stockMovementsInFlight = null;
-  }
+  return cloneStockMovements(filteredMovements.slice(offset, offset + limit));
 };
 
 export const createStockMovement = async (
