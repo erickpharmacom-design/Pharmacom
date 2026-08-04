@@ -1032,3 +1032,19 @@ body {
     animation: none !important;
   }
 }
+
+/* The manual-sale flow keeps a card-like surface on phones while using the
+   wider catalog proportion on larger screens. */
+.manual-sale-dialog {
+  width: min(460px, calc(100vw - 24px)) !important;
+  border-radius: 1.5rem;
+}
+
+@media (max-width: 640px) {
+  .overlay-panel.manual-sale-dialog {
+    width: calc(100vw - 16px) !important;
+    height: auto;
+    max-height: calc(100dvh - 16px);
+    border-radius: 1.25rem;
+  }
+}

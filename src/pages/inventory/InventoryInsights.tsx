@@ -1,4 +1,4 @@
-import { type ReactElement, useEffect, useMemo, useState } from 'react';
+import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import {
@@ -7,6 +7,7 @@ import {
   Boxes,
   Check,
   ChevronDown,
+  LoaderCircle,
   ReceiptText,
   Search,
   UserRound
@@ -26,6 +27,7 @@ type InventoryInsightsProps = {
   dateFrom: string;
   dateTo: string;
   refreshing: boolean;
+  filtering: boolean;
   hasMoreMovements: boolean;
   loadingMoreMovements: boolean;
   onDateRangeChange: (from: string, to: string) => void;
@@ -205,6 +207,7 @@ const InventoryInsights = ({
   dateFrom,
   dateTo,
   refreshing,
+  filtering,
   hasMoreMovements,
   loadingMoreMovements,
   onDateRangeChange,
@@ -215,8 +218,30 @@ const InventoryInsights = ({
   const [originFilter, setOriginFilter] = useState('all');
   const [responsibleFilter, setResponsibleFilter] = useState('all');
   const [datePreset, setDatePreset] = useState<InventoryDatePreset>('30d');
+  const [applyingFilters, setApplyingFilters] = useState(false);
+  const filterTransitionTimeoutRef = useRef<number | null>(null);
+
+  const beginFilterTransition = () => {
+    setApplyingFilters(true);
+    if (filterTransitionTimeoutRef.current != null) {
+      window.clearTimeout(filterTransitionTimeoutRef.current);
+    }
+    filterTransitionTimeoutRef.current = window.setTimeout(() => {
+      setApplyingFilters(false);
+      filterTransitionTimeoutRef.current = null;
+    }, 280);
+  };
+
+  useEffect(() => () => {
+    if (filterTransitionTimeoutRef.current != null) {
+      window.clearTimeout(filterTransitionTimeoutRef.current);
+    }
+  }, []);
+
+  const resultsLoading = filtering || applyingFilters;
 
   const selectDatePreset = (preset: typeof INVENTORY_DATE_PRESETS[number]) => {
+    beginFilterTransition();
     setDatePreset(preset.id);
     if (preset.id === 'custom') return;
 
@@ -331,6 +356,7 @@ const InventoryInsights = ({
     Number(responsibleFilter !== 'all');
 
   const clearFilters = () => {
+    beginFilterTransition();
     setProductQuery('');
     setOriginFilter('all');
     setResponsibleFilter('all');
@@ -364,7 +390,7 @@ const InventoryInsights = ({
         <div className="flex flex-col gap-3 border-b border-white/[0.05] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div className="flex items-center gap-2">
             <h2 className="text-[15px] font-semibold text-white">Movimentações</h2>
-            {refreshing ? <span className="text-[10px] text-text-secondary/40">Atualizando…</span> : null}
+            {refreshing || resultsLoading ? <span className="text-[10px] text-primary/80">Atualizando…</span> : null}
           </div>
 
           <div className="flex max-w-full flex-col items-start gap-2 sm:items-end">
@@ -375,11 +401,12 @@ const InventoryInsights = ({
                     key={preset.id}
                     type="button"
                     onClick={() => selectDatePreset(preset)}
+                    disabled={resultsLoading}
                     className={`whitespace-nowrap rounded-[5px] px-2.5 py-[5px] text-[11px] font-medium transition ${
                       datePreset === preset.id
                         ? 'bg-white/[0.09] text-white shadow-sm'
                         : 'text-text-secondary/55 hover:text-white/80'
-                    }`}
+                    } disabled:cursor-not-allowed disabled:opacity-55`}
                   >
                     {preset.label}
                   </button>
@@ -395,7 +422,10 @@ const InventoryInsights = ({
                   max={dateTo}
                   rangeStart={dateFrom}
                   rangeEnd={dateTo}
-                  onChange={(value) => onDateRangeChange(value, dateTo)}
+                  onChange={(value) => {
+                    beginFilterTransition();
+                    onDateRangeChange(value, dateTo);
+                  }}
                 />
                 <span className="text-xs text-[#2a4a68]">→</span>
                 <DatePickerButton
@@ -405,7 +435,10 @@ const InventoryInsights = ({
                   max={toIsoDate(new Date())}
                   rangeStart={dateFrom}
                   rangeEnd={dateTo}
-                  onChange={(value) => onDateRangeChange(dateFrom, value)}
+                  onChange={(value) => {
+                    beginFilterTransition();
+                    onDateRangeChange(dateFrom, value);
+                  }}
                 />
               </div>
             ) : null}
@@ -420,7 +453,10 @@ const InventoryInsights = ({
               <input
                 type="search"
                 value={productQuery}
-                onChange={(event) => setProductQuery(event.target.value)}
+                onChange={(event) => {
+                  setProductQuery(event.target.value);
+                  beginFilterTransition();
+                }}
                 placeholder="Nome, código ou ID"
                 className="h-9 w-full rounded-lg border border-white/[0.07] bg-white/[0.025] pl-8 pr-3 text-xs text-white outline-none transition placeholder:text-text-secondary/35 hover:border-white/[0.12] focus:border-primary/40"
               />
@@ -433,6 +469,7 @@ const InventoryInsights = ({
               <DropdownMenu.Trigger asChild>
                 <button
                   type="button"
+                  disabled={resultsLoading}
                   className="group flex h-9 w-full items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2.5 text-left text-xs text-white outline-none transition hover:border-white/[0.12] hover:bg-white/[0.04] data-[state=open]:border-primary/35 data-[state=open]:bg-white/[0.05]"
                 >
                   <ReceiptText className="h-3.5 w-3.5 shrink-0 text-[#5a7591]" />
@@ -448,7 +485,13 @@ const InventoryInsights = ({
                   sideOffset={6}
                   className="z-[1000] max-h-72 min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-xl border border-white/[0.1] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/60"
                 >
-                  <DropdownMenu.RadioGroup value={originFilter} onValueChange={setOriginFilter}>
+                  <DropdownMenu.RadioGroup
+                    value={originFilter}
+                    onValueChange={(value) => {
+                      setOriginFilter(value);
+                      beginFilterTransition();
+                    }}
+                  >
                     <DropdownMenu.RadioItem
                       value="all"
                       className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs text-[#9db2c8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/10 data-[state=checked]:text-[#9dd3fa]"
@@ -482,6 +525,7 @@ const InventoryInsights = ({
               <DropdownMenu.Trigger asChild>
                 <button
                   type="button"
+                  disabled={resultsLoading}
                   className="group flex h-9 w-full items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2.5 text-left text-xs text-white outline-none transition hover:border-white/[0.12] hover:bg-white/[0.04] data-[state=open]:border-primary/35 data-[state=open]:bg-white/[0.05]"
                 >
                   <UserRound className="h-3.5 w-3.5 shrink-0 text-[#5a7591]" />
@@ -495,7 +539,13 @@ const InventoryInsights = ({
                   sideOffset={6}
                   className="z-[1000] max-h-64 min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-xl border border-white/[0.1] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/60"
                 >
-                  <DropdownMenu.RadioGroup value={responsibleFilter} onValueChange={setResponsibleFilter}>
+                  <DropdownMenu.RadioGroup
+                    value={responsibleFilter}
+                    onValueChange={(value) => {
+                      setResponsibleFilter(value);
+                      beginFilterTransition();
+                    }}
+                  >
                     <DropdownMenu.RadioItem
                       value="all"
                       className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs text-[#9db2c8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/10 data-[state=checked]:text-[#9dd3fa]"
@@ -526,7 +576,7 @@ const InventoryInsights = ({
           <button
             type="button"
             onClick={clearFilters}
-            disabled={activeFilters === 0}
+            disabled={activeFilters === 0 || resultsLoading}
             className="h-9 self-end rounded-lg border border-white/[0.07] px-3 text-[10px] font-medium text-text-secondary/50 transition hover:border-white/[0.13] hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
           >
             Limpar {activeFilters > 0 ? `(${activeFilters})` : ''}
@@ -541,7 +591,11 @@ const InventoryInsights = ({
             <article key={kpi.label} className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.025] px-4 py-3.5">
               <div>
                 <p className="text-[10px] font-medium text-text-secondary/50">{kpi.label}</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums tracking-tight text-white">{kpi.value}</p>
+                {resultsLoading ? (
+                  <span className="mt-2 block h-6 w-12 animate-pulse rounded-md bg-white/[0.08]" />
+                ) : (
+                  <p className="mt-1 text-xl font-semibold tabular-nums tracking-tight text-white">{kpi.value}</p>
+                )}
               </div>
               <Icon className={`h-4 w-4 ${kpi.tone}`} />
             </article>
@@ -551,10 +605,26 @@ const InventoryInsights = ({
 
       <SectionCard
         title="Histórico de baixas e movimentações"
-        subtitle={`${filteredMovements.length.toLocaleString('pt-BR')} movimentações encontradas no período`}
+        subtitle={resultsLoading
+          ? 'Atualizando movimentações do período…'
+          : `${filteredMovements.length.toLocaleString('pt-BR')} movimentações encontradas no período`}
       >
-        <div className="inventory-history-table">
-          <DataTable
+        {resultsLoading ? (
+          <div
+            className="flex min-h-[19rem] flex-col items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.015] px-5 text-center"
+            role="status"
+            aria-live="polite"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-full border border-primary/25 bg-primary/10 text-primary shadow-[0_0_28px_rgba(79,169,245,0.14)]">
+              <LoaderCircle className="h-5 w-5 animate-spin" />
+            </span>
+            <p className="mt-3 text-sm font-semibold text-[#e6f1ff]">Atualizando resultados</p>
+            <p className="mt-1 text-xs text-text-secondary">Aplicando os filtros selecionados…</p>
+          </div>
+        ) : (
+          <>
+            <div className="inventory-history-table">
+              <DataTable
             data={filteredMovements}
             dense
             stickyHeader
@@ -682,15 +752,17 @@ const InventoryInsights = ({
               }
             }
             ]}
-          />
-        </div>
-        {filteredMovements.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-text-secondary">Nenhum registro corresponde aos filtros atuais.</div>
-        ) : null}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
-          <span>{hasMoreMovements ? 'Role a tabela para carregar mais registros.' : 'Todos os registros do período foram carregados.'}</span>
-          {loadingMoreMovements ? <span className="text-primary">Carregando mais movimentações…</span> : null}
-        </div>
+              />
+            </div>
+            {filteredMovements.length === 0 ? (
+              <div className="mt-3 rounded-xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-text-secondary">Nenhum registro corresponde aos filtros atuais.</div>
+            ) : null}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
+              <span>{hasMoreMovements ? 'Role a tabela para carregar mais registros.' : 'Todos os registros do período foram carregados.'}</span>
+              {loadingMoreMovements ? <span className="text-primary">Carregando mais movimentações…</span> : null}
+            </div>
+          </>
+        )}
       </SectionCard>
     </div>
     </Tooltip.Provider>
