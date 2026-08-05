@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,6 +26,7 @@ import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
 import {
   getAllClients,
+  registerInPersonManualSale,
   sendManualCatalog,
   type CatalogClient,
   type CatalogDiscount,
@@ -130,6 +131,13 @@ const parsePrice = (value: string) => {
 
 const normalizePhone = (value: string) => value.replace(/\D/g, '');
 
+const createManualSaleIdempotencyKey = () => {
+  const suffix = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `venda-manual-${suffix}`;
+};
+
 const isManualSaleSeller = (seller: Seller) =>
   seller.name.trim().toLocaleLowerCase('pt-BR') !== 'thalyson';
 
@@ -182,6 +190,7 @@ const ManualSaleDialog = ({
   const [sendProductsToClient, setSendProductsToClient] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const inPersonSaleIdempotencyKey = useRef('');
 
   useEffect(() => {
     if (!open) return;
@@ -200,6 +209,7 @@ const ManualSaleDialog = ({
     setDiscountType('fixed');
     setDiscountValue('');
     setSendProductsToClient(false);
+    inPersonSaleIdempotencyKey.current = '';
     setError(null);
     setQuantities(
       Object.fromEntries(products.map((product) => [product.product_id, 1]))
@@ -528,6 +538,10 @@ const ManualSaleDialog = ({
 
   const handleSubmit = async () => {
     if (!selectedClient || submitting) return;
+    if (!sendProductsToClient && (!Number.isInteger(selectedClient.client_id) || selectedClient.client_id <= 0)) {
+      setError('O cliente precisa estar salvo no banco antes de registrar uma venda presencial.');
+      return;
+    }
     if (products.length === 0) {
       setError('Selecione ao menos um produto.');
       return;
@@ -562,21 +576,32 @@ const ManualSaleDialog = ({
     setSubmitting(true);
     setError(null);
     try {
-      await sendManualCatalog(
-        products.map((product) => ({
-          id: product.product_id,
-          quantity: quantities[product.product_id] ?? 1,
-        })),
-        selectedClient.phone,
-        {
+      const saleProducts = products.map((product) => ({
+        id: product.product_id,
+        quantity: quantities[product.product_id] ?? 1,
+      }));
+      const saleOptions = {
+        clientId: selectedClient.client_id,
+        includeInsurance,
+        insuranceBaseValue: insuranceBase,
+        insuranceValue,
+        discount,
+      };
+
+      if (sendProductsToClient) {
+        await sendManualCatalog(saleProducts, selectedClient.phone, {
+          ...saleOptions,
+          sendProductsToClient: true,
+        });
+      } else {
+        inPersonSaleIdempotencyKey.current ||= createManualSaleIdempotencyKey();
+        await registerInPersonManualSale(saleProducts, selectedClient.phone, {
+          ...saleOptions,
           clientId: selectedClient.client_id,
-          includeInsurance,
-          insuranceBaseValue: insuranceBase,
-          insuranceValue,
-          discount,
-          sendProductsToClient,
-        }
-      );
+          idempotencyKey: inPersonSaleIdempotencyKey.current,
+        });
+        inPersonSaleIdempotencyKey.current = '';
+      }
       toast.success('Venda manual registrada', {
         description: sendProductsToClient
           ? 'O envio pelo Melhor Envio foi solicitado.'
