@@ -123,6 +123,11 @@ export interface ManualSaleOptions {
   sendProductsToClient: boolean;
 }
 
+interface InPersonManualSaleOptions extends Omit<ManualSaleOptions, 'sendProductsToClient'> {
+  clientId: number;
+  idempotencyKey: string;
+}
+
 export const buildManualSalePayload = (
   products: ManualCatalogProduct[],
   phone: string,
@@ -173,5 +178,48 @@ export const sendManualCatalog = async (
   const data = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
     throw new Error(getErrorMessage(data) || 'Falha ao enviar catálogo manual.');
+  }
+};
+
+export const registerInPersonManualSale = async (
+  products: ManualCatalogProduct[],
+  phone: string,
+  options: InPersonManualSaleOptions
+): Promise<void> => {
+  const userId = getCurrentUserId();
+  if (!Number.isInteger(options.clientId) || options.clientId <= 0) {
+    throw new Error('Cliente inválido para registrar a venda presencial.');
+  }
+  if (!userId) {
+    throw new Error('Sessão expirada. Faça login novamente.');
+  }
+  if (!options.idempotencyKey.trim()) {
+    throw new Error('Não foi possível preparar a venda presencial. Tente novamente.');
+  }
+
+  const payload = {
+    header_client_id: options.clientId,
+    client_id: options.clientId,
+    user_id: userId,
+    user_phone: phone.replace(/\D/g, ''),
+    catalog_id: CATALOG_ID,
+    products: products.map((product) => ({
+      id: product.id,
+      quantity: product.quantity,
+    })),
+    include_insurance: options.includeInsurance,
+    insurance_base_value: options.includeInsurance ? options.insuranceBaseValue ?? 0 : 0,
+    insurance_value: options.includeInsurance ? options.insuranceValue ?? 0 : 0,
+    insurance_rate: 15,
+    include_discount: !!options.discount,
+    discount_type: options.discount?.type ?? 'fixed',
+    discount_value: options.discount?.value ?? 0,
+    idempotency_key: options.idempotencyKey,
+  };
+
+  const response = await request(buildUrl('/orders/register_manual_sale'), { payload });
+  const data = (await response.json().catch(() => null)) as unknown;
+  if (!response.ok) {
+    throw new Error(getErrorMessage(data) || 'Falha ao registrar a venda presencial.');
   }
 };
