@@ -169,10 +169,11 @@ export const buildManualSalePayload = (
   options: ManualSaleOptions
 ): Record<string, unknown> => {
   const sellerPhone = options.sellerPhone?.replace(/\D/g, '') || '';
+  const includeDeliveryFlag = Boolean((options as any).includeDelivery);
   const body: Record<string, unknown> = {
     user_phone: sellerPhone || phone.replace(/\D/g, ''),
     catalog_id: CATALOG_ID,
-    include_insurance: options.includeInsurance,
+    include_insurance: !!options.includeInsurance && includeDeliveryFlag,
     include_discount: !!options.discount,
     send_products_to_client: options.sendProductsToClient,
     products: products.map((product) => ({
@@ -203,7 +204,7 @@ export const buildManualSalePayload = (
     body.discount_value = options.discount.value;
   }
 
-  if (options.includeInsurance && options.insuranceBaseValue != null && options.insuranceValue != null) {
+  if (includeDeliveryFlag && options.includeInsurance && options.insuranceBaseValue != null && options.insuranceValue != null) {
     body.insurance_base_value = options.insuranceBaseValue;
     body.insurance_value = options.insuranceValue;
     body.insurance_rate = 15;
