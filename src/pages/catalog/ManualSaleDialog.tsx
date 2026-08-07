@@ -446,29 +446,79 @@ const ManualSaleDialog = ({
       setError('Informe a UF com duas letras, por exemplo SP.');
       return;
     }
-    if (cpf && !isValidCpfBR(cpf)) {
+    if (!cpf) {
+      setError('Informe o CPF do cliente.');
+      return;
+    }
+    if (!isValidCpfBR(cpf)) {
       setError('CPF inválido. Confira os dígitos informados.');
       return;
     }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!email) {
+      setError('Informe o e-mail do cliente.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('Informe um e-mail válido.');
       return;
     }
-    if (birthDate && !isValidDateInputBR(birthDate)) {
+    if (!birthDate) {
+      setError('Informe a data de nascimento do cliente.');
+      return;
+    }
+    if (!isValidDateInputBR(birthDate)) {
       setError('Informe uma data de nascimento válida no formato dd/mm/aaaa.');
       return;
     }
-    if (mainZipCode && !isValidZipCodeBR(mainZipCode)) {
+    if (!mainZipCode || !isValidZipCodeBR(mainZipCode)) {
       setError('Informe um CEP principal válido no formato 00000-000.');
       return;
     }
-    if (!deliverySameAsMain && clientForm.deliveryState.trim() && !/^[A-Z]{2}$/.test(clientForm.deliveryState.trim().toUpperCase())) {
-      setError('Informe a UF de entrega com duas letras, por exemplo SP.');
+    if (!clientForm.mainStreet.trim()) {
+      setError('Informe a rua do endereço principal.');
       return;
     }
-    if (!deliverySameAsMain && deliveryZipCode && !isValidZipCodeBR(deliveryZipCode)) {
-      setError('Informe um CEP de entrega válido no formato 00000-000.');
+    if (!clientForm.mainNumber.trim()) {
+      setError('Informe o número do endereço principal.');
       return;
+    }
+    if (!clientForm.mainNeighborhood.trim()) {
+      setError('Informe o bairro do endereço principal.');
+      return;
+    }
+    if (!clientForm.mainComplement.trim()) {
+      setError('Informe o complemento do endereço principal.');
+      return;
+    }
+    if (!deliverySameAsMain) {
+      if (!deliveryZipCode || !isValidZipCodeBR(deliveryZipCode)) {
+        setError('Informe um CEP de entrega válido no formato 00000-000.');
+        return;
+      }
+      if (!clientForm.deliveryStreet.trim()) {
+        setError('Informe a rua do endereço de entrega.');
+        return;
+      }
+      if (!clientForm.deliveryNumber.trim()) {
+        setError('Informe o número do endereço de entrega.');
+        return;
+      }
+      if (!clientForm.deliveryNeighborhood.trim()) {
+        setError('Informe o bairro do endereço de entrega.');
+        return;
+      }
+      if (!clientForm.deliveryCity.trim()) {
+        setError('Informe a cidade do endereço de entrega.');
+        return;
+      }
+      if (!clientForm.deliveryState.trim() || !/^[A-Z]{2}$/.test(clientForm.deliveryState.trim().toUpperCase())) {
+        setError('Informe a UF de entrega com duas letras, por exemplo SP.');
+        return;
+      }
+      if (!clientForm.deliveryComplement.trim()) {
+        setError('Informe o complemento do endereço de entrega.');
+        return;
+      }
     }
 
     setSavingClient(true);
@@ -622,7 +672,7 @@ const ManualSaleDialog = ({
         if (!submitting && !savingClient) onClose();
       }}
       title="Registrar venda manual"
-      panelClassName="manual-sale-dialog !w-[min(460px,calc(100vw-24px))] max-w-none border-[#2a4058] bg-[rgba(8,14,24,0.98)]"
+      panelClassName="manual-sale-dialog max-w-none border-[#2a4058] bg-[rgba(8,14,24,0.98)]"
     >
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-white/[0.02] p-1">
@@ -675,7 +725,7 @@ const ManualSaleDialog = ({
               </button>
               <button
                 type="button"
-                onClick={() => { setClientMode('create'); setSelectedClient(null); setError(null); }}
+                onClick={() => { setClientMode('create'); setSelectedClient(null); setError(null); setShowAdditionalClientDetails(true); }}
                 className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition ${
                   clientMode === 'create'
                     ? 'bg-primary/15 text-primary shadow-sm'
@@ -721,12 +771,14 @@ const ManualSaleDialog = ({
                         placeholder="Digite o nome ou telefone do cliente"
                         autoFocus
                       />
-                      {loadingClients && (
-                        <ButtonSpinner className="absolute right-3.5 top-1/2 -translate-y-1/2 text-primary" />
-                      )}
                     </div>
                     <div className="max-h-52 overflow-y-auto rounded-xl border border-white/10 bg-white/[0.015]">
-                      {filteredClients.length > 0 ? (
+                      {loadingClients ? (
+                        <div className="px-5 py-7 text-center">
+                          <ButtonSpinner className="mx-auto text-primary" />
+                          <p className="mt-3 text-sm text-text-secondary">Buscando clientes...</p>
+                        </div>
+                      ) : filteredClients.length > 0 ? (
                         filteredClients.map((client, index) => (
                           <button
                             key={`${client.client_id}-${client.phone}`}
@@ -871,7 +923,7 @@ const ManualSaleDialog = ({
                   >
                     <span>
                       <span className="block text-sm font-semibold text-[#e5eef9]">Adicionar dados complementares</span>
-                      <span className="mt-0.5 block text-[11px] text-text-secondary">CPF, nascimento, origem, endereços e observações.</span>
+                      <span className="mt-0.5 block text-[11px] text-text-secondary">CPF, nascimento, origem, endereços e observações. Todos obrigatórios.</span>
                     </span>
                     <ChevronDown className={`h-4 w-4 shrink-0 text-[#9db0c7] transition-transform ${showAdditionalClientDetails ? 'rotate-180' : ''}`} />
                   </button>
@@ -879,7 +931,7 @@ const ManualSaleDialog = ({
                   {showAdditionalClientDetails && (
                     <div id="additional-client-details" className="grid gap-3 border-t border-white/[0.07] p-3.5 min-[430px]:grid-cols-2">
                   <label>
-                    <span className={labelClassName}>CPF (opcional)</span>
+                    <span className={labelClassName}>CPF *</span>
                     <input
                       className={inputClassName}
                       value={clientForm.cpf}
@@ -889,7 +941,7 @@ const ManualSaleDialog = ({
                     />
                   </label>
                   <label>
-                    <span className={labelClassName}>E-mail (opcional)</span>
+                    <span className={labelClassName}>E-mail *</span>
                     <input
                       className={inputClassName}
                       value={clientForm.email}
@@ -900,7 +952,7 @@ const ManualSaleDialog = ({
                   </label>
 
                   <label>
-                    <span className={labelClassName}>Data de nascimento (opcional)</span>
+                    <span className={labelClassName}>Data de nascimento *</span>
                     <input
                       className={inputClassName}
                       value={clientForm.birthDate}
@@ -912,7 +964,7 @@ const ManualSaleDialog = ({
                   </label>
 
                   <div>
-                    <span className={labelClassName}>Origem do contato</span>
+                    <span className={labelClassName}>Origem do contato *</span>
                     <SelectDropdown
                       value={clientForm.contactSource}
                       options={contactSourceOptions}
@@ -929,7 +981,7 @@ const ManualSaleDialog = ({
                     </div>
 
                     <label>
-                      <span className={labelClassName}>CEP (opcional)</span>
+                      <span className={labelClassName}>CEP *</span>
                       <div className="flex gap-2">
                         <input
                           className={inputClassName}
@@ -953,19 +1005,19 @@ const ManualSaleDialog = ({
                     </label>
 
                     <label>
-                      <span className={labelClassName}>Rua</span>
+                      <span className={labelClassName}>Rua *</span>
                       <input className={inputClassName} value={clientForm.mainStreet} onChange={(event) => updateClientForm('mainStreet', event.target.value)} placeholder="Rua, avenida ou logradouro" />
                     </label>
                     <label>
-                      <span className={labelClassName}>Número</span>
+                      <span className={labelClassName}>Número *</span>
                       <input className={inputClassName} value={clientForm.mainNumber} onChange={(event) => updateClientForm('mainNumber', event.target.value)} placeholder="Número" />
                     </label>
                     <label>
-                      <span className={labelClassName}>Bairro</span>
+                      <span className={labelClassName}>Bairro *</span>
                       <input className={inputClassName} value={clientForm.mainNeighborhood} onChange={(event) => updateClientForm('mainNeighborhood', event.target.value)} placeholder="Bairro" />
                     </label>
                     <label>
-                      <span className={labelClassName}>Complemento</span>
+                      <span className={labelClassName}>Complemento *</span>
                       <input className={inputClassName} value={clientForm.mainComplement} onChange={(event) => updateClientForm('mainComplement', event.target.value)} placeholder="Apartamento, bloco, referência" />
                     </label>
                   </section>
@@ -991,7 +1043,7 @@ const ManualSaleDialog = ({
                     {!deliverySameAsMain && (
                       <div className="space-y-3">
                         <label>
-                          <span className={labelClassName}>CEP de entrega (opcional)</span>
+                          <span className={labelClassName}>CEP de entrega *</span>
                           <div className="flex gap-2">
                             <input
                               className={inputClassName}
@@ -1013,18 +1065,18 @@ const ManualSaleDialog = ({
                           </div>
                           {addressLookup.deliveryError ? <p className="mt-1.5 text-[11px] text-rose-300">{addressLookup.deliveryError}</p> : null}
                         </label>
-                        <label><span className={labelClassName}>Rua</span><input className={inputClassName} value={clientForm.deliveryStreet} onChange={(event) => updateClientForm('deliveryStreet', event.target.value)} placeholder="Rua, avenida ou logradouro" /></label>
-                        <label><span className={labelClassName}>Número</span><input className={inputClassName} value={clientForm.deliveryNumber} onChange={(event) => updateClientForm('deliveryNumber', event.target.value)} placeholder="Número" /></label>
-                        <label><span className={labelClassName}>Bairro</span><input className={inputClassName} value={clientForm.deliveryNeighborhood} onChange={(event) => updateClientForm('deliveryNeighborhood', event.target.value)} placeholder="Bairro" /></label>
-                        <label><span className={labelClassName}>Cidade</span><input className={inputClassName} value={clientForm.deliveryCity} onChange={(event) => updateClientForm('deliveryCity', event.target.value)} placeholder="Cidade" /></label>
-                        <label><span className={labelClassName}>UF</span><input className={inputClassName} value={clientForm.deliveryState} onChange={(event) => updateClientForm('deliveryState', event.target.value.toUpperCase().slice(0, 2))} maxLength={2} placeholder="SP" /></label>
-                        <label><span className={labelClassName}>Complemento</span><input className={inputClassName} value={clientForm.deliveryComplement} onChange={(event) => updateClientForm('deliveryComplement', event.target.value)} placeholder="Apartamento, bloco, referência" /></label>
+                        <label><span className={labelClassName}>Rua *</span><input className={inputClassName} value={clientForm.deliveryStreet} onChange={(event) => updateClientForm('deliveryStreet', event.target.value)} placeholder="Rua, avenida ou logradouro" /></label>
+                        <label><span className={labelClassName}>Número *</span><input className={inputClassName} value={clientForm.deliveryNumber} onChange={(event) => updateClientForm('deliveryNumber', event.target.value)} placeholder="Número" /></label>
+                        <label><span className={labelClassName}>Bairro *</span><input className={inputClassName} value={clientForm.deliveryNeighborhood} onChange={(event) => updateClientForm('deliveryNeighborhood', event.target.value)} placeholder="Bairro" /></label>
+                        <label><span className={labelClassName}>Cidade *</span><input className={inputClassName} value={clientForm.deliveryCity} onChange={(event) => updateClientForm('deliveryCity', event.target.value)} placeholder="Cidade" /></label>
+                        <label><span className={labelClassName}>UF *</span><input className={inputClassName} value={clientForm.deliveryState} onChange={(event) => updateClientForm('deliveryState', event.target.value.toUpperCase().slice(0, 2))} maxLength={2} placeholder="SP" /></label>
+                        <label><span className={labelClassName}>Complemento *</span><input className={inputClassName} value={clientForm.deliveryComplement} onChange={(event) => updateClientForm('deliveryComplement', event.target.value)} placeholder="Apartamento, bloco, referência" /></label>
                       </div>
                     )}
                   </section>
 
                   <label className="min-[430px]:col-span-2">
-                    <span className={labelClassName}>Observações</span>
+                    <span className={labelClassName}>Observações *</span>
                     <textarea
                       className={`${inputClassName} min-h-24 resize-y`}
                       value={clientForm.notes}
