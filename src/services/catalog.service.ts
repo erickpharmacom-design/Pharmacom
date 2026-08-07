@@ -293,7 +293,14 @@ export const registerManualSaleWithFreight = async (
     body.payment_id = options.paymentId;
   }
 
-  const response = await request(buildUrl('/orders/vendamanual_frete'), body);
+  
+  // Only include insurance details when insurance was selected
+  if (options.includeInsurance) {
+    body.insurance_base_value = options.insuranceBaseValue ?? 0;
+    body.insurance_rate = 15;
+    body.insurance_value = options.insuranceValue ?? 0;
+  }
+const response = await request(buildUrl('/orders/vendamanual_frete'), body);
   const data = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
     throw new Error(getErrorMessage(data) || 'Falha ao registrar venda com frete.');
@@ -424,7 +431,14 @@ export const registerInPersonManualSale = async (
     body.payment_id = options.paymentId;
   }
 
-  const response = await request(buildUrl('/orders/vendamanual_frete'), body);
+  
+  // Only include insurance details when insurance was selected
+  if (options.includeInsurance) {
+    body.insurance_base_value = options.insuranceBaseValue ?? 0;
+    body.insurance_rate = 15;
+    body.insurance_value = options.insuranceValue ?? 0;
+  }
+const response = await request(buildUrl('/orders/vendamanual_frete'), body);
   const data = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
     throw new Error(getErrorMessage(data) || 'Falha ao registrar a venda presencial.');
