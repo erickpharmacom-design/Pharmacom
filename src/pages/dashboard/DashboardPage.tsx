@@ -38,8 +38,8 @@ const TRACKING_STATUS_LABEL: Record<string, string> = {
 
 const TRACKING_STATUS_STYLE: Record<string, string> = {
   pending:     'bg-amber-500/10 text-amber-300/80 ring-amber-500/20',
-  released:    'bg-blue-500/10 text-blue-300/80 ring-blue-500/20',
-  tracking_available: 'bg-blue-500/10 text-blue-300/80 ring-blue-500/20',
+  released:    'bg-blue-500/15 text-blue-200/90 ring-blue-500/30',
+  tracking_available: 'bg-blue-500/15 text-blue-200/90 ring-blue-500/30',
   generated:   'bg-violet-500/10 text-violet-300/80 ring-violet-500/20',
   posted:      'bg-orange-500/10 text-orange-300/80 ring-orange-500/20',
   received:    'bg-sky-500/10 text-sky-300/80 ring-sky-500/20',
@@ -55,7 +55,8 @@ const normalizeTrackingStatus = (status: string | null | undefined) => String(st
 
 const getTrackingStatusInfo = (status: string | null | undefined) => {
   const normalized = normalizeTrackingStatus(status);
-  const mappedStatus = normalized === 'tracking_available' ? 'released' : normalized;
+  const isTrackingAvailable = normalized === 'tracking_available' || normalized === 'tracking available' || normalized === 'tracking-available';
+  const mappedStatus = isTrackingAvailable ? 'released' : normalized;
 
   return {
     label: TRACKING_STATUS_LABEL[mappedStatus] ?? String(status ?? ''),
