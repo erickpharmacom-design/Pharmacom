@@ -222,7 +222,10 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
               </button>
             </div>
           ) : (
-            <span className="text-[12px] text-text-secondary/20">—</span>
+            <div className="space-y-1">
+              <p className="text-[11px] font-medium text-text-secondary/45">Entrega presencial</p>
+              <span className="text-[12px] text-text-secondary/20">—</span>
+            </div>
           )}
           {order.order_tracking_status && (
             <span className={`mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${TRACKING_STATUS_STYLE[order.order_tracking_status] ?? 'bg-white/5 text-text-secondary/60 ring-white/10'}`}>

@@ -26,10 +26,11 @@ import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
 import {
   getAllClients,
-  registerInPersonManualSale,
-  sendManualCatalog,
+  registerManualSale,
+  registerManualSaleWithFreight,
   type CatalogClient,
   type CatalogDiscount,
+  type ManualCatalogProduct,
   type MetaProduct,
 } from '@/services/catalog.service';
 import { createOrUpdateClient, getAddressByCep, getSellers } from '@/services/contacts.service';
@@ -139,7 +140,9 @@ const createManualSaleIdempotencyKey = () => {
 };
 
 const isManualSaleSeller = (seller: Seller) =>
-  seller.name.trim().toLocaleLowerCase('pt-BR') !== 'thalyson';
+  seller.name.trim().toLocaleLowerCase('pt-BR') !== 'thalyson' &&
+  Boolean(seller.userId) &&
+  Boolean(seller.phone);
 
 const stateOptions: SelectDropdownOption[] = BRAZIL_STATES.map((state) => ({
   value: state.code,
@@ -166,6 +169,7 @@ const ManualSaleDialog = ({
   const [sellers, setSellers] = useState<Seller[]>([]);
   const [loadingClients, setLoadingClients] = useState(false);
   const [selectedClient, setSelectedClient] = useState<CatalogClient | null>(null);
+  const [selectedSellerId, setSelectedSellerId] = useState('');
   const [clientSearch, setClientSearch] = useState('');
   const [clientForm, setClientForm] = useState<QuickClientForm>(emptyClientForm);
   const [municipalities, setMunicipalities] = useState<BrazilMunicipality[]>([]);
@@ -227,6 +231,7 @@ const ManualSaleDialog = ({
           ...current,
           sellerId: current.sellerId || firstEligibleSeller?.id || '',
         }));
+        setSelectedSellerId((current) => current || firstEligibleSeller?.id || '');
       })
       .catch(() => {
         if (!active) return;
@@ -295,6 +300,11 @@ const ManualSaleDialog = ({
       badge: seller.name.trim().charAt(0) || 'V',
     })),
     [sellers]
+  );
+
+  const selectedSeller = useMemo(
+    () => sellers.find((seller) => seller.id === selectedSellerId) ?? null,
+    [selectedSellerId, sellers]
   );
 
   const municipalityOptions = useMemo<SelectDropdownOption[]>(
@@ -566,6 +576,7 @@ const ManualSaleDialog = ({
 
       setClients((current) => [client, ...current.filter((item) => item.client_id !== client.client_id)]);
       setSelectedClient(client);
+      setSelectedSellerId(String(sellerId));
       setStep(2);
       toast.success('Cliente cadastrado', {
         description: 'Os dados foram confirmados. A venda manual já pode ser configurada.',
@@ -588,6 +599,18 @@ const ManualSaleDialog = ({
 
   const handleSubmit = async () => {
     if (!selectedClient || submitting) return;
+    if (!selectedSellerId) {
+      setError('Selecione o vendedor responsável antes de registrar a venda.');
+      return;
+    }
+    if (!selectedSeller) {
+      setError('Vendedor responsável inválido. Selecione outro vendedor.');
+      return;
+    }
+    if (!selectedSeller.userId || !selectedSeller.phone) {
+      setError('O vendedor selecionado não possui os dados completos. Escolha outro vendedor.');
+      return;
+    }
     if (!sendProductsToClient && (!Number.isInteger(selectedClient.client_id) || selectedClient.client_id <= 0)) {
       setError('O cliente precisa estar salvo no banco antes de registrar uma venda presencial.');
       return;
@@ -626,32 +649,60 @@ const ManualSaleDialog = ({
     setSubmitting(true);
     setError(null);
     try {
-      const saleProducts = products.map((product) => ({
+      const saleProducts: ManualCatalogProduct[] = products.map((product) => ({
         id: product.product_id,
+        title: product.title,
+        price: product.price,
         quantity: quantities[product.product_id] ?? 1,
       }));
+
+      const deliveryAddress = sendProductsToClient
+        ? {
+            zipCode: clientForm.deliveryZipCode || clientForm.mainZipCode,
+            street: deliverySameAsMain ? clientForm.mainStreet : clientForm.deliveryStreet,
+            number: deliverySameAsMain ? clientForm.mainNumber : clientForm.deliveryNumber,
+            complement: deliverySameAsMain ? clientForm.mainComplement : clientForm.deliveryComplement,
+            neighborhood: deliverySameAsMain ? clientForm.mainNeighborhood : clientForm.deliveryNeighborhood,
+            city: deliverySameAsMain ? clientForm.city : clientForm.deliveryCity,
+            state: deliverySameAsMain ? clientForm.state : clientForm.deliveryState,
+          }
+        : undefined;
+
       const saleOptions = {
         clientId: selectedClient.client_id,
+        clientName: selectedClient.full_name,
         includeInsurance,
         insuranceBaseValue: insuranceBase,
         insuranceValue,
         discount,
+        includeDelivery: sendProductsToClient,
+        deliveryType: sendProductsToClient ? ('melhor_envio' as const) : undefined,
+        deliveryAddress,
+        saleOrderId: undefined,
+        paymentId: undefined,
+        idempotencyKey: inPersonSaleIdempotencyKey.current || createManualSaleIdempotencyKey(),
+        sellerId: selectedSeller.id,
+        sellerUserId: selectedSeller.userId,
+        sellerName: selectedSeller.name,
+        sellerPhone: selectedSeller.phone,
       };
 
       if (sendProductsToClient) {
-        await sendManualCatalog(saleProducts, selectedClient.phone, {
-          ...saleOptions,
-          sendProductsToClient: true,
-        });
+        await registerManualSaleWithFreight(saleProducts, selectedClient.phone, saleOptions);
       } else {
-        inPersonSaleIdempotencyKey.current ||= createManualSaleIdempotencyKey();
-        await registerInPersonManualSale(saleProducts, selectedClient.phone, {
+        const idempotencyKey = inPersonSaleIdempotencyKey.current || createManualSaleIdempotencyKey();
+        inPersonSaleIdempotencyKey.current = idempotencyKey;
+
+        await registerManualSale(saleProducts, selectedClient.phone, {
           ...saleOptions,
-          clientId: selectedClient.client_id,
-          idempotencyKey: inPersonSaleIdempotencyKey.current,
+          idempotencyKey,
+          includeDelivery: false,
+          deliveryType: undefined,
+          deliveryAddress: undefined,
         });
-        inPersonSaleIdempotencyKey.current = '';
       }
+
+      inPersonSaleIdempotencyKey.current = '';
       toast.success('Venda manual registrada', {
         description: sendProductsToClient
           ? 'O envio pelo Melhor Envio foi solicitado.'
@@ -1137,6 +1188,19 @@ const ManualSaleDialog = ({
 
             <div className="space-y-4">
               <div className="space-y-4">
+                <section>
+                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-[0.09em] text-[#9db0c7]">Vendedor responsável</h4>
+                  <div className="rounded-xl border border-white/10 bg-white/[0.015] p-3.5">
+                    <SelectDropdown
+                      value={selectedSellerId}
+                      options={sellerOptions}
+                      placeholder="Selecione o vendedor responsável"
+                      ariaLabel="Selecionar vendedor responsável"
+                      disabled={sellerOptions.length === 0}
+                      onChange={setSelectedSellerId}
+                    />
+                  </div>
+                </section>
                 <section>
                   <h4 className="mb-2 text-xs font-semibold uppercase tracking-[0.09em] text-[#9db0c7]">Produtos</h4>
                   <div className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.015]">
