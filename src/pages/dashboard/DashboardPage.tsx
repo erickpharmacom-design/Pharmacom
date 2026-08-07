@@ -19,6 +19,7 @@ const PAYMENT_LABEL: Record<string, string> = {
   credit_card: 'Cartão',
   cash: 'Dinheiro',
   boleto: 'Boleto',
+  cash: 'Dinheiro',
 };
 
 const TRACKING_STATUS_LABEL: Record<string, string> = {
@@ -52,6 +53,16 @@ const TRACKING_STATUS_STYLE: Record<string, string> = {
 };
 
 const normalizeTrackingStatus = (status: string | null | undefined) => String(status ?? '').trim().toLowerCase();
+
+const getTrackingStatusInfo = (status: string | null | undefined) => {
+  const normalized = normalizeTrackingStatus(status);
+  const mappedStatus = normalized === 'tracking_available' ? 'released' : normalized;
+
+  return {
+    label: TRACKING_STATUS_LABEL[mappedStatus] ?? String(status ?? ''),
+    style: TRACKING_STATUS_STYLE[mappedStatus] ?? 'bg-white/5 text-text-secondary/60 ring-white/10',
+  };
+};
 
 const getMonthStart = () => {
   const n = new Date();
@@ -231,11 +242,14 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
               <span className="text-[12px] text-text-secondary/20">—</span>
             </div>
           )}
-          {order.order_tracking_status && (
-            <span className={`mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${TRACKING_STATUS_STYLE[normalizeTrackingStatus(order.order_tracking_status)] ?? 'bg-white/5 text-text-secondary/60 ring-white/10'}`}>
-              {TRACKING_STATUS_LABEL[normalizeTrackingStatus(order.order_tracking_status)] ?? order.order_tracking_status}
-            </span>
-          )}
+          {order.order_tracking_status && (() => {
+            const statusInfo = getTrackingStatusInfo(order.order_tracking_status);
+            return (
+              <span className={`mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${statusInfo.style}`}>
+                {statusInfo.label}
+              </span>
+            );
+          })()}
           <div
             className="mt-1.5 flex min-w-0 items-center gap-1.5 border-t border-white/[0.05] pt-1.5"
             title={`Vendedor responsável: ${order.seller_name ?? 'Não informado'}`}
@@ -329,11 +343,14 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
                     {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
                   </button>
                 </div>
-                {order.order_tracking_status && (
-                  <span className={`mt-0.5 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${TRACKING_STATUS_STYLE[normalizeTrackingStatus(order.order_tracking_status)] ?? 'bg-white/5 text-text-secondary/60 ring-white/10'}`}>
-                    {TRACKING_STATUS_LABEL[normalizeTrackingStatus(order.order_tracking_status)] ?? order.order_tracking_status}
-                  </span>
-                )}
+                {order.order_tracking_status && (() => {
+                  const statusInfo = getTrackingStatusInfo(order.order_tracking_status);
+                  return (
+                    <span className={`mt-0.5 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${statusInfo.style}`}>
+                      {statusInfo.label}
+                    </span>
+                  );
+                })()}
               </>
             )}
             <div
