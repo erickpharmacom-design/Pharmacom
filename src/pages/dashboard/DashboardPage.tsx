@@ -23,6 +23,7 @@ const PAYMENT_LABEL: Record<string, string> = {
 const TRACKING_STATUS_LABEL: Record<string, string> = {
   pending: 'Aguardando liberação',
   released: 'Frete liberado',
+  tracking_available: 'Frete liberado',
   generated: 'Etiqueta gerada',
   posted: 'Postado',
   received: 'Em trânsito',
@@ -37,6 +38,7 @@ const TRACKING_STATUS_LABEL: Record<string, string> = {
 const TRACKING_STATUS_STYLE: Record<string, string> = {
   pending:     'bg-amber-500/10 text-amber-300/80 ring-amber-500/20',
   released:    'bg-blue-500/10 text-blue-300/80 ring-blue-500/20',
+  tracking_available: 'bg-blue-500/10 text-blue-300/80 ring-blue-500/20',
   generated:   'bg-violet-500/10 text-violet-300/80 ring-violet-500/20',
   posted:      'bg-orange-500/10 text-orange-300/80 ring-orange-500/20',
   received:    'bg-sky-500/10 text-sky-300/80 ring-sky-500/20',
@@ -47,6 +49,8 @@ const TRACKING_STATUS_STYLE: Record<string, string> = {
   suspended:   'bg-yellow-500/10 text-yellow-300/80 ring-yellow-500/20',
   paused:      'bg-slate-500/10 text-slate-300/70 ring-slate-500/20',
 };
+
+const normalizeTrackingStatus = (status: string | null | undefined) => String(status ?? '').trim().toLowerCase();
 
 const getMonthStart = () => {
   const n = new Date();
@@ -226,8 +230,8 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
             </div>
           )}
           {order.order_tracking_status && (
-            <span className={`mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${TRACKING_STATUS_STYLE[order.order_tracking_status] ?? 'bg-white/5 text-text-secondary/60 ring-white/10'}`}>
-              {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
+            <span className={`mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${TRACKING_STATUS_STYLE[normalizeTrackingStatus(order.order_tracking_status)] ?? 'bg-white/5 text-text-secondary/60 ring-white/10'}`}>
+              {TRACKING_STATUS_LABEL[normalizeTrackingStatus(order.order_tracking_status)] ?? order.order_tracking_status}
             </span>
           )}
           <div
@@ -324,9 +328,9 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
                   </button>
                 </div>
                 {order.order_tracking_status && (
-                  <p className="mt-0.5 text-[10px] text-text-secondary/45">
-                    {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
-                  </p>
+                  <span className={`mt-0.5 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${TRACKING_STATUS_STYLE[normalizeTrackingStatus(order.order_tracking_status)] ?? 'bg-white/5 text-text-secondary/60 ring-white/10'}`}>
+                    {TRACKING_STATUS_LABEL[normalizeTrackingStatus(order.order_tracking_status)] ?? order.order_tracking_status}
+                  </span>
                 )}
               </>
             )}
