@@ -170,6 +170,9 @@ export const buildManualSalePayload = (
 ): Record<string, unknown> => {
   const sellerPhone = options.sellerPhone?.replace(/\D/g, '') || '';
   const includeDeliveryFlag = Boolean((options as any).includeDelivery);
+  if (options.includeInsurance && !includeDeliveryFlag) {
+    throw new Error('Seguro só pode ser selecionado quando o envio Melhor Envio estiver ativo.');
+  }
   const body: Record<string, unknown> = {
     user_phone: sellerPhone || phone.replace(/\D/g, ''),
     catalog_id: CATALOG_ID,
@@ -220,6 +223,9 @@ export const registerManualSaleWithFreight = async (
 ): Promise<void> => {
   if (!options.sellerId || !options.sellerUserId || !options.sellerPhone) {
     throw new Error('Vendedor responsável inválido para registrar a venda com frete.');
+  }
+  if (options.includeInsurance && !options.includeDelivery) {
+    throw new Error('Seguro só pode ser selecionado quando o envio Melhor Envio estiver ativo.');
   }
 
   const cleanPhone = phone.replace(/\D/g, '');
@@ -316,6 +322,10 @@ export const registerManualSale = async (
     throw new Error('Vendedor responsável inválido para registrar a venda manual.');
   }
 
+  if (options.includeInsurance && !options.includeDelivery) {
+    throw new Error('Seguro só pode ser selecionado quando o envio Melhor Envio estiver ativo.');
+  }
+
   const payload = buildManualSalePayload(products, phone, {
     ...options,
     sendProductsToClient: false,
@@ -365,6 +375,10 @@ export const registerInPersonManualSale = async (
   }
   if (!options.sellerId || !options.sellerUserId || !options.sellerPhone) {
     throw new Error('Vendedor responsável inválido para registrar a venda presencial.');
+  }
+
+  if (options.includeInsurance && !options.includeDelivery) {
+    throw new Error('Seguro só pode ser selecionado quando o envio Melhor Envio estiver ativo.');
   }
 
   const cleanPhone = phone.replace(/\D/g, '');
