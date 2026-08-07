@@ -82,9 +82,11 @@ interface SuppliersApiRecord {
 interface SellersApiRecord {
   id?: string | number;
   seller_id?: string | number;
+  user_id?: string | null;
   name?: string | null;
   seller_name?: string | null;
   full_name?: string | null;
+  phone?: string | null;
   is_active?: boolean | null;
   total_count?: number;
   total_pages?: number;
@@ -758,6 +760,9 @@ export const inactivateSupplier = async (id: string): Promise<void> => {
 const toSeller = (record: SellersApiRecord): Seller | null => {
   const id = normalizeUnknownText(record.id ?? record.seller_id).trim();
   const name = normalizeText(record.name ?? record.seller_name ?? record.full_name).trim();
+  const userId = normalizeUnknownText(record.user_id);
+  const phone = normalizeUnknownText(record.phone);
+  const isActive = record.is_active ?? true;
 
   if (!id || !name) {
     return null;
@@ -765,7 +770,10 @@ const toSeller = (record: SellersApiRecord): Seller | null => {
 
   return {
     id,
-    name
+    name,
+    userId: userId || undefined,
+    phone: phone || undefined,
+    isActive
   };
 };
 

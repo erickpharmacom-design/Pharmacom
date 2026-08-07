@@ -896,6 +896,14 @@ const CatalogSendPage = () => {
         onComplete={() => {
           setManualSaleOpen(false);
           clearSelection();
+          (async () => {
+            try {
+              const data = await getMetaProducts();
+              setProducts(data);
+            } catch (err) {
+              setLoadError(err instanceof Error ? err.message : 'Falha ao recarregar produtos.');
+            }
+          })();
         }}
       />
     </div>
