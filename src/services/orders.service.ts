@@ -95,11 +95,27 @@ const getRecord = (value: unknown): Record<string, unknown> | null =>
     ? value as Record<string, unknown>
     : null;
 
-const getFirstRecord = (value: unknown): Record<string, unknown> | null => {
-  if (Array.isArray(value) && value.length > 0) {
-    return getRecord(value[0]);
+const findTrackingField = (value: unknown, keys: string[]): string | null => {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') return value.trim() || null;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findTrackingField(item, keys);
+      if (found) return found;
+    }
+    return null;
   }
-  return getRecord(value);
+  if (typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  for (const key of keys) {
+    const field = record[key];
+    if (typeof field === 'string' && field.trim()) return field.trim();
+  }
+  for (const nested of Object.values(record)) {
+    const found = findTrackingField(nested, keys);
+    if (found) return found;
+  }
+  return null;
 };
 
 interface OrderSeller {
@@ -225,7 +241,12 @@ export const getSalesOrders = async ({
   return list.map((item: Record<string, unknown>) => {
     const orderId = parseNumberSafe(item.sale_order_id ?? item.id);
     const orderSeller = sellersByOrderId.get(orderId);
-    const tracking = getFirstRecord(item.tracking ?? item.tracking_code ?? item.trackingCode);
+    const trackingCode = findTrackingField(item.order_tracking_code ?? item.tracking_code ?? item.trackingCode ?? item.tracking, [
+      'order_tracking_code', 'tracking_code', 'trackingCode', 'code', 'trackingNumber', 'tracking_number', 'number'
+    ]);
+    const trackingStatus = findTrackingField(item.order_tracking_status ?? item.tracking_status ?? item.trackingStatus ?? item.tracking, [
+      'order_tracking_status', 'tracking_status', 'trackingStatus', 'status', 'state'
+    ]);
 
     const subtotal = parseNumberSafe(item.subtotal);
     const shippingValue = parseNumberSafe(item.shipping_value);
@@ -253,8 +274,8 @@ export const getSalesOrders = async ({
       payment_type: item.payment_type as string,
       payment_status: item.payment_status as string,
       paid_at: item.paid_at as string | null,
-      order_tracking_code: (item.order_tracking_code ?? item.tracking_code ?? item.trackingCode ?? tracking?.code ?? tracking?.tracking_code ?? tracking?.trackingNumber ?? tracking?.tracking_number ?? null) as string | null,
-      order_tracking_status: (item.order_tracking_status ?? item.tracking_status ?? item.trackingStatus ?? tracking?.status ?? tracking?.tracking_status ?? tracking?.trackingStatus ?? null) as string | null,
+      order_tracking_code: trackingCode as string | null,
+      order_tracking_status: trackingStatus as string | null,
       label_printed_at: item.label_printed_at as string | null,
       items_count: item.items_count as number,
       products: (item.products ?? []) as SaleOrderRecord['products'],
