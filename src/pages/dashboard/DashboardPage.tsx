@@ -239,7 +239,11 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
             </div>
           ) : (
             <div className="space-y-1">
-              <p className="text-[11px] font-medium text-text-secondary/45">Entrega presencial</p>
+              {(order.shipping_value ?? 0) > 0 || order.order_tracking_status ? (
+                <p className="text-[11px] font-medium text-text-secondary/45">Frete (Melhor Envio)</p>
+              ) : (
+                <p className="text-[11px] font-medium text-text-secondary/45">Entrega presencial</p>
+              )}
               <span className="text-[12px] text-text-secondary/20">—</span>
             </div>
           )}
