@@ -218,6 +218,7 @@ export const getSalesOrders = async ({
   return list.map((item: Record<string, unknown>) => {
     const orderId = parseNumberSafe(item.sale_order_id ?? item.id);
     const orderSeller = sellersByOrderId.get(orderId);
+    const tracking = getRecord(item.tracking);
 
     const subtotal = parseNumberSafe(item.subtotal);
     const shippingValue = parseNumberSafe(item.shipping_value);
@@ -245,8 +246,8 @@ export const getSalesOrders = async ({
       payment_type: item.payment_type as string,
       payment_status: item.payment_status as string,
       paid_at: item.paid_at as string | null,
-      order_tracking_code: item.order_tracking_code as string | null,
-      order_tracking_status: (item.order_tracking_status ?? null) as string | null,
+      order_tracking_code: (item.order_tracking_code ?? item.tracking_code ?? item.trackingCode ?? tracking?.code ?? tracking?.tracking_code ?? null) as string | null,
+      order_tracking_status: (item.order_tracking_status ?? item.tracking_status ?? item.trackingStatus ?? tracking?.status ?? tracking?.tracking_status ?? null) as string | null,
       label_printed_at: item.label_printed_at as string | null,
       items_count: item.items_count as number,
       products: (item.products ?? []) as SaleOrderRecord['products'],
@@ -782,6 +783,7 @@ export const getCrmIndicators = async ({
           insurance_total: parseNumberSafe(m.insurance_total),
           pix_revenue: parseNumberSafe(m.pix_revenue),
           card_revenue: parseNumberSafe(m.card_revenue),
+          cash_revenue: parseNumberSafe(m.cash_revenue),
           discounts_total: parseNumberSafe(m.discounts_total),
           net_revenue: parseNumberSafe(m.net_revenue),
           cmv: parseNumberSafe(m.cmv),
