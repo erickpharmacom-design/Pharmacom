@@ -220,6 +220,14 @@ export const getSalesOrders = async ({
     const orderSeller = sellersByOrderId.get(orderId);
     const tracking = getRecord(item.tracking);
 
+    const subtotal = parseNumberSafe(item.subtotal);
+    const shipping_value = parseNumberSafe(item.shipping_value);
+    const payment_fee_value = parseNumberSafe(item.payment_fee_value);
+    const computed_total_amount = subtotal + shipping_value + payment_fee_value;
+    const total_amount = Math.abs(parseNumberSafe(item.total_amount) - computed_total_amount) > 0.005
+      ? computed_total_amount
+      : parseNumberSafe(item.total_amount);
+
     return {
       sale_order_id: orderId,
       created_at: item.created_at as string,
@@ -229,10 +237,10 @@ export const getSalesOrders = async ({
       seller_id: orderSeller?.id ?? null,
       seller_name: orderSeller?.name ?? null,
       order_status: (item.order_status ?? item.status) as string,
-      subtotal: item.subtotal as number,
-      shipping_value: item.shipping_value as number,
-      payment_fee_value: item.payment_fee_value as number,
-      total_amount: item.total_amount as number,
+      subtotal,
+      shipping_value,
+      payment_fee_value,
+      total_amount,
       include_insurance: (item.include_insurance ?? false) as boolean,
       insurance_value: (item.insurance_value ?? 0) as number,
       payment_type: item.payment_type as string,
