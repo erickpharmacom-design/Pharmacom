@@ -427,7 +427,7 @@ const CatalogSendPage = () => {
                 <div className="flex flex-col gap-2">
                   <button
                     type="button"
-                    onClick={() => void openModal('standard')}
+                    onClick={() => void openModal('manual')}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.3)] transition hover:bg-primary-dark"
                   >
                     <Send className="h-4 w-4" />
@@ -483,7 +483,7 @@ const CatalogSendPage = () => {
           </button>
           <button
             type="button"
-            onClick={() => void openModal('standard')}
+            onClick={() => void openModal('manual')}
             className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background"
           >
             <Send className="h-4 w-4" />
