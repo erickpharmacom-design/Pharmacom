@@ -95,6 +95,29 @@ const getRecord = (value: unknown): Record<string, unknown> | null =>
     ? value as Record<string, unknown>
     : null;
 
+const findTrackingField = (value: unknown, keys: string[]): string | null => {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') return value.trim() || null;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findTrackingField(item, keys);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  for (const key of keys) {
+    const field = record[key];
+    if (typeof field === 'string' && field.trim()) return field.trim();
+  }
+  for (const nested of Object.values(record)) {
+    const found = findTrackingField(nested, keys);
+    if (found) return found;
+  }
+  return null;
+};
+
 interface OrderSeller {
   id: string | null;
   name: string | null;
@@ -218,6 +241,20 @@ export const getSalesOrders = async ({
   return list.map((item: Record<string, unknown>) => {
     const orderId = parseNumberSafe(item.sale_order_id ?? item.id);
     const orderSeller = sellersByOrderId.get(orderId);
+    const trackingCode = findTrackingField(item.order_tracking_code ?? item.tracking_code ?? item.trackingCode ?? item.tracking, [
+      'order_tracking_code', 'tracking_code', 'trackingCode', 'code', 'trackingNumber', 'tracking_number', 'number'
+    ]);
+    const trackingStatus = findTrackingField(item.order_tracking_status ?? item.tracking_status ?? item.trackingStatus ?? item.tracking, [
+      'order_tracking_status', 'tracking_status', 'trackingStatus', 'status', 'state'
+    ]);
+
+    const subtotal = parseNumberSafe(item.subtotal);
+    const shipping_value = parseNumberSafe(item.shipping_value);
+    const payment_fee_value = parseNumberSafe(item.payment_fee_value);
+    const computed_total_amount = subtotal + shipping_value + payment_fee_value;
+    const total_amount = Math.abs(parseNumberSafe(item.total_amount) - computed_total_amount) > 0.005
+      ? computed_total_amount
+      : parseNumberSafe(item.total_amount);
 
     return {
       sale_order_id: orderId,
@@ -228,17 +265,17 @@ export const getSalesOrders = async ({
       seller_id: orderSeller?.id ?? null,
       seller_name: orderSeller?.name ?? null,
       order_status: (item.order_status ?? item.status) as string,
-      subtotal: item.subtotal as number,
-      shipping_value: item.shipping_value as number,
-      payment_fee_value: item.payment_fee_value as number,
-      total_amount: item.total_amount as number,
+      subtotal,
+      shipping_value,
+      payment_fee_value,
+      total_amount,
       include_insurance: (item.include_insurance ?? false) as boolean,
       insurance_value: (item.insurance_value ?? 0) as number,
       payment_type: item.payment_type as string,
       payment_status: item.payment_status as string,
       paid_at: item.paid_at as string | null,
-      order_tracking_code: item.order_tracking_code as string | null,
-      order_tracking_status: (item.order_tracking_status ?? null) as string | null,
+      order_tracking_code: trackingCode as string | null,
+      order_tracking_status: trackingStatus as string | null,
       label_printed_at: item.label_printed_at as string | null,
       items_count: item.items_count as number,
       products: (item.products ?? []) as SaleOrderRecord['products'],
@@ -313,6 +350,7 @@ export interface ScoreboardMonthStats {
   insurance_total: number;
   pix_revenue: number;
   card_revenue: number;
+  cash_revenue: number;
 }
 
 export interface ScoreboardDailyPoint {
@@ -404,6 +442,7 @@ const normalizeMonthStats = (raw: Record<string, unknown> | undefined): Scoreboa
   insurance_total: parseNumberSafe(raw?.insurance_total),
   pix_revenue: parseNumberSafe(raw?.pix_revenue),
   card_revenue: parseNumberSafe(raw?.card_revenue),
+  cash_revenue: parseNumberSafe(raw?.cash_revenue),
 });
 
 const normalizeDailySeries = (raw: unknown): ScoreboardDailyPoint[] =>
@@ -772,6 +811,7 @@ export const getCrmIndicators = async ({
           insurance_total: parseNumberSafe(m.insurance_total),
           pix_revenue: parseNumberSafe(m.pix_revenue),
           card_revenue: parseNumberSafe(m.card_revenue),
+          cash_revenue: parseNumberSafe(m.cash_revenue),
           discounts_total: parseNumberSafe(m.discounts_total),
           net_revenue: parseNumberSafe(m.net_revenue),
           cmv: parseNumberSafe(m.cmv),

@@ -1023,3 +1023,25 @@ body {
     animation: none !important;
   }
 }
+
+/* The manual-sale flow keeps a larger desktop width while still adapting for smaller screens. */
+.manual-sale-dialog {
+  width: min(900px, 96vw) !important;
+  max-width: 900px;
+  border-radius: 1.5rem;
+}
+
+@media (max-width: 1024px) {
+  .manual-sale-dialog {
+    width: min(86vw, 760px) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .overlay-panel.manual-sale-dialog {
+    width: calc(100vw - 16px) !important;
+    height: auto;
+    max-height: calc(100dvh - 16px);
+    border-radius: 1.25rem;
+  }
+}

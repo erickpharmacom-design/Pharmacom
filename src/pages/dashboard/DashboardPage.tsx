@@ -18,11 +18,13 @@ const PAYMENT_LABEL: Record<string, string> = {
   pix: 'PIX',
   credit_card: 'Cartão',
   boleto: 'Boleto',
+  cash: 'Dinheiro',
 };
 
 const TRACKING_STATUS_LABEL: Record<string, string> = {
   pending: 'Aguardando liberação',
   released: 'Frete liberado',
+  tracking_available: 'Frete liberado',
   generated: 'Etiqueta gerada',
   posted: 'Postado',
   received: 'Em trânsito',
@@ -36,7 +38,8 @@ const TRACKING_STATUS_LABEL: Record<string, string> = {
 
 const TRACKING_STATUS_STYLE: Record<string, string> = {
   pending:     'bg-amber-500/10 text-amber-300/80 ring-amber-500/20',
-  released:    'bg-blue-500/10 text-blue-300/80 ring-blue-500/20',
+  released:    'bg-blue-500/15 text-blue-200/90 ring-blue-500/30',
+  tracking_available: 'bg-blue-500/15 text-blue-200/90 ring-blue-500/30',
   generated:   'bg-violet-500/10 text-violet-300/80 ring-violet-500/20',
   posted:      'bg-orange-500/10 text-orange-300/80 ring-orange-500/20',
   received:    'bg-sky-500/10 text-sky-300/80 ring-sky-500/20',
@@ -46,6 +49,19 @@ const TRACKING_STATUS_STYLE: Record<string, string> = {
   undelivered: 'bg-rose-500/10 text-rose-300/80 ring-rose-500/20',
   suspended:   'bg-yellow-500/10 text-yellow-300/80 ring-yellow-500/20',
   paused:      'bg-slate-500/10 text-slate-300/70 ring-slate-500/20',
+};
+
+const normalizeTrackingStatus = (status: string | null | undefined) => String(status ?? '').trim().toLowerCase();
+
+const getTrackingStatusInfo = (status: string | null | undefined) => {
+  const normalized = normalizeTrackingStatus(status);
+  const isTrackingAvailable = normalized === 'tracking_available' || normalized === 'tracking available' || normalized === 'tracking-available';
+  const mappedStatus = isTrackingAvailable ? 'released' : normalized;
+
+  return {
+    label: TRACKING_STATUS_LABEL[mappedStatus] ?? String(status ?? ''),
+    style: TRACKING_STATUS_STYLE[mappedStatus] ?? 'bg-white/5 text-text-secondary/60 ring-white/10',
+  };
 };
 
 const getMonthStart = () => {
@@ -220,13 +236,23 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
               </button>
             </div>
           ) : (
-            <span className="text-[12px] text-text-secondary/20">—</span>
+            <div className="space-y-1">
+              {(order.shipping_value ?? 0) > 0 || order.order_tracking_status ? (
+                <p className="text-[11px] font-medium text-text-secondary/45">Frete (Melhor Envio)</p>
+              ) : (
+                <p className="text-[11px] font-medium text-text-secondary/45">Entrega presencial</p>
+              )}
+              <span className="text-[12px] text-text-secondary/20">—</span>
+            </div>
           )}
-          {order.order_tracking_status && (
-            <span className={`mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${TRACKING_STATUS_STYLE[order.order_tracking_status] ?? 'bg-white/5 text-text-secondary/60 ring-white/10'}`}>
-              {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
-            </span>
-          )}
+          {order.order_tracking_status && (() => {
+            const statusInfo = getTrackingStatusInfo(order.order_tracking_status);
+            return (
+              <span className={`mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${statusInfo.style}`}>
+                {statusInfo.label}
+              </span>
+            );
+          })()}
           <div
             className="mt-1.5 flex min-w-0 items-center gap-1.5 border-t border-white/[0.05] pt-1.5"
             title={`Vendedor responsável: ${order.seller_name ?? 'Não informado'}`}
@@ -320,11 +346,14 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
                     {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
                   </button>
                 </div>
-                {order.order_tracking_status && (
-                  <p className="mt-0.5 text-[10px] text-text-secondary/45">
-                    {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
-                  </p>
-                )}
+                {order.order_tracking_status && (() => {
+                  const statusInfo = getTrackingStatusInfo(order.order_tracking_status);
+                  return (
+                    <span className={`mt-0.5 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${statusInfo.style}`}>
+                      {statusInfo.label}
+                    </span>
+                  );
+                })()}
               </>
             )}
             <div

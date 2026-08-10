@@ -1308,6 +1308,7 @@ export const updateProduct = async (input: UpdateProductInput): Promise<void> =>
     supplier_id: input.supplier_id && input.supplier_id > 0 ? input.supplier_id : null,
     group_id: input.group_id,
     cost_price: input.cost_price,
+    sale_price: input.sale_price ?? null,
     margin_percent: input.margin_percent,
     description: input.description ?? null,
     brand_id: input.brand_id ?? null,
