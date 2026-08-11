@@ -321,6 +321,7 @@ export interface ScoreboardMonthStats {
   insurance_total: number;
   pix_revenue: number;
   card_revenue: number;
+  cash_revenue: number;
 }
 
 export interface ScoreboardDailyPoint {
@@ -412,6 +413,7 @@ const normalizeMonthStats = (raw: Record<string, unknown> | undefined): Scoreboa
   insurance_total: parseNumberSafe(raw?.insurance_total),
   pix_revenue: parseNumberSafe(raw?.pix_revenue),
   card_revenue: parseNumberSafe(raw?.card_revenue),
+  cash_revenue: parseNumberSafe(raw?.cash_revenue),
 });
 
 const normalizeDailySeries = (raw: unknown): ScoreboardDailyPoint[] =>

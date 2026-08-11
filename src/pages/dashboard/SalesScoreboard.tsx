@@ -502,10 +502,13 @@ const SalesScoreboard = () => {
 
     const pix = data.current_month.pix_revenue;
     const card = data.current_month.card_revenue;
-    const payTotal = pix + card;
+    const cash = data.current_month.cash_revenue;
+    const payTotal = pix + card + cash;
     const pixPct = payTotal > 0 ? (pix / payTotal) * 100 : 0;
+    const cardPct = payTotal > 0 ? (card / payTotal) * 100 : 0;
+    const cashPct = payTotal > 0 ? (cash / payTotal) * 100 : 0;
 
-    return { hasGoal, beaten, pct, gap, runRate, willBeat, goal, dailyNeeded, bestDayThisMonth, pix, card, payTotal, pixPct };
+    return { hasGoal, beaten, pct, gap, runRate, willBeat, goal, dailyNeeded, bestDayThisMonth, pix, card, cash, payTotal, pixPct, cardPct, cashPct };
   }, [data]);
 
   if (loading) {
@@ -536,7 +539,7 @@ const SalesScoreboard = () => {
 
   const curLabel = monthLabel(data.reference.current_month);
   const prevLabel = monthLabel(data.reference.previous_month);
-  const { hasGoal, beaten, pct, gap, runRate, willBeat, goal, dailyNeeded, bestDayThisMonth, pix, card, payTotal, pixPct } = derived;
+  const { hasGoal, beaten, pct, gap, runRate, willBeat, goal, dailyNeeded, bestDayThisMonth, pix, card, cash, payTotal, pixPct, cardPct, cashPct } = derived;
 
   const sectionClass = [
     'overflow-hidden rounded-xl border transition-colors duration-700',
@@ -782,8 +785,15 @@ const SalesScoreboard = () => {
                   style={{ width: `${pixPct}%` }}
                 />
                 <div
-                  className="h-full flex-1 bg-gradient-to-r from-violet-500 to-violet-400 transition-[width] duration-700"
+                  className="h-full bg-gradient-to-r from-violet-500 to-violet-400 transition-[width] duration-700"
+                  style={{ width: `${cardPct}%` }}
                 />
+                {cash > 0 ? (
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-400 to-yellow-300 transition-[width] duration-700"
+                    style={{ width: `${cashPct}%` }}
+                  />
+                ) : null}
               </div>
               <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] tabular-nums">
                 <span className="text-emerald-300">
@@ -792,8 +802,14 @@ const SalesScoreboard = () => {
                 </span>
                 <span className="text-violet-300">
                   Cartão <span className="font-semibold">{formatCompactBRL(card)}</span>{' '}
-                  <span className="text-violet-300/60">({(100 - pixPct).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%)</span>
+                  <span className="text-violet-300/60">({cardPct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%)</span>
                 </span>
+                {cash > 0 ? (
+                  <span className="text-amber-200">
+                    Dinheiro <span className="font-semibold">{formatCompactBRL(cash)}</span>{' '}
+                    <span className="text-amber-200/60">({cashPct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%)</span>
+                  </span>
+                ) : null}
               </div>
             </>
           ) : (
