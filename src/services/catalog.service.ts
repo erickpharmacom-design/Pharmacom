@@ -170,13 +170,16 @@ export const buildManualSalePayload = (
 ): Record<string, unknown> => {
   const sellerPhone = options.sellerPhone?.replace(/\D/g, '') || '';
   const includeDeliveryFlag = Boolean((options as any).includeDelivery);
-  if (options.includeInsurance && !includeDeliveryFlag) {
+  const canIncludeInsurance = options.includeInsurance && (
+    includeDeliveryFlag || options.sendProductsToClient
+  );
+  if (options.includeInsurance && !canIncludeInsurance) {
     throw new Error('Seguro só pode ser selecionado quando o envio Melhor Envio estiver ativo.');
   }
   const body: Record<string, unknown> = {
     user_phone: sellerPhone || phone.replace(/\D/g, ''),
     catalog_id: CATALOG_ID,
-    include_insurance: !!options.includeInsurance && includeDeliveryFlag,
+    include_insurance: canIncludeInsurance,
     include_discount: !!options.discount,
     send_products_to_client: options.sendProductsToClient,
     products: products.map((product) => ({
