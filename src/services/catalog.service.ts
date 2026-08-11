@@ -240,13 +240,14 @@ export const registerManualSaleWithFreight = async (
 
   const cleanPhone = phone.replace(/\D/g, '');
   const items = products.map((product) => {
+    const itemPrice = parsePrice(product.price ?? '0');
     return {
-      name: product.title,
-      title: product.title,
+      name: product.title ?? '',
+      title: product.title ?? '',
       currency: 'BRL',
       quantity: product.quantity,
-      itemPrice: parsePrice(String(product.id)),
-      totalPrice: parsePrice(String(product.id)) * product.quantity,
+      itemPrice,
+      totalPrice: itemPrice * product.quantity,
       productRetailerId: String(product.id),
     };
   });
@@ -262,14 +263,23 @@ export const registerManualSaleWithFreight = async (
     seller_name: options.sellerName,
     catalog_id: CATALOG_ID,
     include_delivery: options.includeDelivery,
-    delivery_type: options.deliveryType,
+    delivery_type: options.deliveryType ?? null,
     has_address: Boolean(options.deliveryAddress),
+    address: {
+      zip_code: options.deliveryAddress?.zipCode ?? '',
+      street: options.deliveryAddress?.street ?? '',
+      number: options.deliveryAddress?.number ?? '',
+      complement: options.deliveryAddress?.complement ?? '',
+      neighborhood: options.deliveryAddress?.neighborhood ?? '',
+      city: options.deliveryAddress?.city ?? '',
+      state: options.deliveryAddress?.state ?? '',
+    },
     include_insurance: options.includeInsurance,
     insurance_base_value: options.includeInsurance ? options.insuranceBaseValue ?? 0 : 0,
     insurance_rate: options.includeInsurance ? 15 : 0,
     insurance_value: options.includeInsurance ? options.insuranceValue ?? 0 : 0,
     include_discount: !!options.discount,
-    discount_type: options.discount?.type,
+    discount_type: options.discount?.type ?? null,
     discount_value: options.discount?.value ?? 0,
     products: products.map((product) => ({
       id: String(product.id),
@@ -288,19 +298,8 @@ export const registerManualSaleWithFreight = async (
       total: { BRL: subtotal },
       subtotal: { BRL: subtotal },
     },
+    send_products_to_client: false,
   };
-
-  if (options.deliveryAddress) {
-    body.address = {
-      zip_code: options.deliveryAddress.zipCode,
-      street: options.deliveryAddress.street,
-      number: options.deliveryAddress.number,
-      complement: options.deliveryAddress.complement,
-      neighborhood: options.deliveryAddress.neighborhood,
-      city: options.deliveryAddress.city,
-      state: options.deliveryAddress.state,
-    };
-  }
 
   if (options.saleOrderId != null) {
     body.sale_order_id = options.saleOrderId;
