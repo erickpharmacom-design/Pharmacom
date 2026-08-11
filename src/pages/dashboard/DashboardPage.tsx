@@ -19,7 +19,6 @@ const PAYMENT_LABEL: Record<string, string> = {
   credit_card: 'Cartão',
   cash: 'Dinheiro',
   boleto: 'Boleto',
-  cash: 'Dinheiro',
 };
 
 const TRACKING_STATUS_LABEL: Record<string, string> = {
