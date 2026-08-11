@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import whatsappLogo from '@/assets/icons/whatsapp.svg';
 import ModalShell from '@/components/ui/ModalShell';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
@@ -815,7 +816,7 @@ const ManualSaleDialog = ({
                     : 'text-text-secondary hover:bg-white/[0.04] hover:text-white'
                 }`}
               >
-                <Send className="h-3.5 w-3.5" />
+                <img src={whatsappLogo} alt="" className="h-3.5 w-3.5" />
                 Enviar cadastro
               </button>
             </div>
