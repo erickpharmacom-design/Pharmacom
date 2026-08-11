@@ -140,7 +140,9 @@ interface InPersonManualSaleOptions extends Omit<ManualSaleOptions, 'sendProduct
   paymentId?: number;
 }
 
-type ManualSaleFreightOptions = InPersonManualSaleOptions;
+type ManualSaleFreightOptions = Omit<InPersonManualSaleOptions, 'clientId'> & {
+  clientId?: number;
+};
 
 export interface ManualSaleAddress {
   zipCode: string;

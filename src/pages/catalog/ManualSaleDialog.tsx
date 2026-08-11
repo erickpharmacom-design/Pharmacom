@@ -164,7 +164,7 @@ const ManualSaleDialog = ({
   onComplete,
 }: ManualSaleDialogProps) => {
   const [step, setStep] = useState<1 | 2>(1);
-  const [clientMode, setClientMode] = useState<'existing' | 'create'>('existing');
+  const [clientMode, setClientMode] = useState<'existing' | 'create' | 'whatsapp'>('existing');
   const [clients, setClients] = useState<CatalogClient[]>([]);
   const [sellers, setSellers] = useState<Seller[]>([]);
   const [loadingClients, setLoadingClients] = useState(false);
@@ -306,6 +306,7 @@ const ManualSaleDialog = ({
     () => sellers.find((seller) => seller.id === selectedSellerId) ?? null,
     [selectedSellerId, sellers]
   );
+  const requiresWhatsAppRegistration = clientMode === 'whatsapp' && selectedClient?.client_id === 0;
 
   const municipalityOptions = useMemo<SelectDropdownOption[]>(
     () => municipalities.map((municipality) => ({
@@ -597,6 +598,25 @@ const ManualSaleDialog = ({
     setStep(2);
   };
 
+  const goToSaleWithWhatsAppRegistration = () => {
+    const fullName = clientForm.fullName.trim();
+    const phone = formatPhoneBR(clientForm.phone);
+
+    if (!fullName || !isValidPhoneBR(phone)) {
+      setError('Informe nome completo e telefone válido para enviar o cadastro pelo WhatsApp.');
+      return;
+    }
+
+    setSelectedClient({
+      client_id: 0,
+      full_name: fullName,
+      phone: normalizePhone(phone),
+    });
+    setSendProductsToClient(true);
+    setError(null);
+    setStep(2);
+  };
+
   const handleSubmit = async () => {
     if (!selectedClient || submitting) return;
     if (!selectedSellerId) {
@@ -761,7 +781,7 @@ const ManualSaleDialog = ({
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-white/[0.025] p-1">
+            <div className="grid grid-cols-1 gap-1 rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:grid-cols-3">
               <button
                 type="button"
                 onClick={() => { setClientMode('existing'); setError(null); }}
@@ -785,6 +805,18 @@ const ManualSaleDialog = ({
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 Novo cliente
+              </button>
+              <button
+                type="button"
+                onClick={() => { setClientMode('whatsapp'); setSelectedClient(null); setError(null); }}
+                className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition ${
+                  clientMode === 'whatsapp'
+                    ? 'bg-primary/15 text-primary shadow-sm'
+                    : 'text-text-secondary hover:bg-white/[0.04] hover:text-white'
+                }`}
+              >
+                <Send className="h-3.5 w-3.5" />
+                Enviar cadastro
               </button>
             </div>
 
@@ -869,6 +901,41 @@ const ManualSaleDialog = ({
                     </div>
                   </>
                 )}
+              </div>
+            ) : clientMode === 'whatsapp' ? (
+              <div className="space-y-4 rounded-xl border border-primary/25 bg-primary/[0.05] p-4">
+                <div>
+                  <h5 className="text-sm font-semibold text-[#e5eef9]">Pedido com cadastro pelo WhatsApp</h5>
+                  <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                    O pedido segue pelo Melhor Envio e o backend verifica o cadastro antes de enviar as orientações ao cliente.
+                  </p>
+                </div>
+                <label>
+                  <span className={labelClassName}>Nome completo *</span>
+                  <input
+                    className={inputClassName}
+                    value={clientForm.fullName}
+                    onChange={(event) => updateClientForm('fullName', event.target.value)}
+                    placeholder="Nome completo do cliente"
+                  />
+                </label>
+                <label>
+                  <span className={labelClassName}>Telefone com DDD *</span>
+                  <input
+                    className={inputClassName}
+                    value={clientForm.phone}
+                    onChange={(event) => updateClientForm('phone', formatPhoneBR(event.target.value))}
+                    inputMode="tel"
+                    placeholder="(11) 99999-9999"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={goToSaleWithWhatsAppRegistration}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background transition hover:bg-primary-dark"
+                >
+                  Configurar pedido <ArrowRight className="h-4 w-4" />
+                </button>
               </div>
             ) : (
               <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
@@ -1324,13 +1391,21 @@ const ManualSaleDialog = ({
 
                   <button
                     type="button"
-                    onClick={() => setSendProductsToClient((current) => !current)}
-                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${sendProductsToClient ? 'border-primary/35 bg-primary/[0.07]' : 'border-white/10 bg-white/[0.02]'}`}
+                    onClick={() => {
+                      if (!requiresWhatsAppRegistration) setSendProductsToClient((current) => !current);
+                    }}
+                    aria-pressed={sendProductsToClient}
+                    aria-disabled={requiresWhatsAppRegistration}
+                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${sendProductsToClient ? 'border-primary/35 bg-primary/[0.07]' : 'border-white/10 bg-white/[0.02]'} ${requiresWhatsAppRegistration ? 'cursor-not-allowed' : ''}`}
                   >
                     <Send className={`h-5 w-5 ${sendProductsToClient ? 'text-primary' : 'text-text-secondary'}`} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-[#e5eef9]">Enviar pelo Melhor Envio</p>
-                      <p className="text-xs text-text-secondary">Gere o envio pelo Melhor Envio somente quando houver frete.</p>
+                      <p className="text-xs text-text-secondary">
+                        {requiresWhatsAppRegistration
+                          ? 'Obrigatório para o cliente receber o cadastro pelo WhatsApp.'
+                          : 'Gere o envio pelo Melhor Envio somente quando houver frete.'}
+                      </p>
                     </div>
                     <span className={`h-5 w-9 rounded-full p-0.5 transition ${sendProductsToClient ? 'bg-primary' : 'bg-white/15'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${sendProductsToClient ? 'translate-x-4' : ''}`} /></span>
                   </button>
