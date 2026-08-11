@@ -307,7 +307,9 @@ const ManualSaleDialog = ({
     () => sellers.find((seller) => seller.id === selectedSellerId) ?? null,
     [selectedSellerId, sellers]
   );
-  const requiresWhatsAppRegistration = clientMode === 'whatsapp' && selectedClient?.client_id === 0;
+  const requiresWhatsAppRegistration = Boolean(
+    selectedClient && (!Number.isInteger(selectedClient.client_id) || selectedClient.client_id <= 0)
+  );
 
   const municipalityOptions = useMemo<SelectDropdownOption[]>(
     () => municipalities.map((municipality) => ({
