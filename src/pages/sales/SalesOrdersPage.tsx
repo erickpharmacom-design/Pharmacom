@@ -94,6 +94,7 @@ const STATUS_TONE: Record<string, StatusTone> = {
 const PAYMENT_LABEL: Record<string, string> = {
   pix: 'PIX',
   credit_card: 'Cartão',
+  cash: 'Dinheiro',
   boleto: 'Boleto',
 };
 
