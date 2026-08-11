@@ -67,6 +67,7 @@ export interface SaleOrderRecord {
   seller_name: string | null;
   order_status: string;
   subtotal: number;
+  discount: number;
   shipping_value: number;
   payment_fee_value: number;
   total_amount: number;
@@ -249,12 +250,10 @@ export const getSalesOrders = async ({
     ]);
 
     const subtotal = parseNumberSafe(item.subtotal);
+    const discount = parseNumberSafe(item.discount);
     const shippingValue = parseNumberSafe(item.shipping_value);
     const paymentFeeValue = parseNumberSafe(item.payment_fee_value);
-    const computedTotalAmount = subtotal + shippingValue + paymentFeeValue;
-    const totalAmount = Math.abs(parseNumberSafe(item.total_amount) - computedTotalAmount) > 0.005
-      ? computedTotalAmount
-      : parseNumberSafe(item.total_amount);
+    const totalAmount = Math.max(0, subtotal - discount) + shippingValue + paymentFeeValue;
 
     return {
       sale_order_id: orderId,
@@ -266,6 +265,7 @@ export const getSalesOrders = async ({
       seller_name: orderSeller?.name ?? null,
       order_status: (item.order_status ?? item.status) as string,
       subtotal,
+      discount,
       shipping_value: shippingValue,
       payment_fee_value: paymentFeeValue,
       total_amount: totalAmount,

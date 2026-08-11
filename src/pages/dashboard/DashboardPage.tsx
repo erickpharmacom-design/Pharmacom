@@ -156,7 +156,7 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
     setTimeout(() => setCopied(false), 1800);
   };
 
-  const hasBreakdown = order.shipping_value > 0 || order.payment_fee_value > 0;
+  const hasBreakdown = order.discount > 0 || order.shipping_value > 0 || order.payment_fee_value > 0;
 
   return (
     <>
@@ -202,7 +202,9 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
           </p>
           {hasBreakdown && (
             <p className="mt-0.5 text-[10px] tabular-nums text-text-secondary/40">
-              {formatCurrency(order.subtotal)} + {formatCurrency(order.shipping_value)}
+              {formatCurrency(order.subtotal)}
+              {order.discount > 0 ? ` - ${formatCurrency(order.discount)}` : ''}
+              {order.shipping_value > 0 ? ` + ${formatCurrency(order.shipping_value)}` : ''}
               {order.payment_fee_value > 0 ? ` + ${formatCurrency(order.payment_fee_value)}` : ''}
             </p>
           )}
