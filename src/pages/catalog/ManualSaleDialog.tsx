@@ -632,7 +632,7 @@ const ManualSaleDialog = ({
       setError('O vendedor selecionado não possui os dados completos. Escolha outro vendedor.');
       return;
     }
-    if (!sendProductsToClient && (!Number.isInteger(selectedClient.client_id) || selectedClient.client_id <= 0)) {
+    if (!sendProductsToClient && !requiresWhatsAppRegistration && (!Number.isInteger(selectedClient.client_id) || selectedClient.client_id <= 0)) {
       setError('O cliente precisa estar salvo no banco antes de registrar uma venda presencial.');
       return;
     }
