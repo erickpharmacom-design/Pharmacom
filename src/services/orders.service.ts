@@ -250,10 +250,14 @@ export const getSalesOrders = async ({
     ]);
 
     const subtotal = parseNumberSafe(item.subtotal);
-    const discount = parseNumberSafe(item.discount);
     const shippingValue = parseNumberSafe(item.shipping_value);
     const paymentFeeValue = parseNumberSafe(item.payment_fee_value);
-    const totalAmount = Math.max(0, subtotal - discount) + shippingValue + paymentFeeValue;
+    const totalAmount = parseNumberSafe(item.total_amount);
+    const explicitDiscount = parseNumberSafe(item.discount ?? item.discount_value ?? item.discount_amount);
+    const grossAmount = subtotal + shippingValue + paymentFeeValue;
+    const discount = explicitDiscount > 0
+      ? explicitDiscount
+      : Math.max(0, grossAmount - totalAmount);
 
     return {
       sale_order_id: orderId,
