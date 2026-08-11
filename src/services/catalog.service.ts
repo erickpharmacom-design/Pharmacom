@@ -234,10 +234,6 @@ export const registerManualSaleWithFreight = async (
   if (!options.sellerId || !options.sellerUserId || !options.sellerPhone) {
     throw new Error('Vendedor responsável inválido para registrar a venda com frete.');
   }
-  if (options.includeInsurance && !options.includeDelivery) {
-    throw new Error('Seguro só pode ser selecionado quando o envio Melhor Envio estiver ativo.');
-  }
-
   const cleanPhone = phone.replace(/\D/g, '');
   const items = products.map((product) => {
     const itemPrice = parsePrice(product.price ?? '0');
@@ -306,6 +302,10 @@ export const registerManualSaleWithFreight = async (
   }
   if (options.paymentId != null) {
     body.payment_id = options.paymentId;
+  }
+
+  if (!options.includeDelivery) {
+    body.situacao = 'semfrete';
   }
 
   

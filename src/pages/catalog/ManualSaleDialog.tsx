@@ -708,7 +708,7 @@ const ManualSaleDialog = ({
         sellerPhone: selectedSeller.phone,
       };
 
-      if (sendProductsToClient) {
+      if (sendProductsToClient || requiresWhatsAppRegistration) {
         await registerManualSaleWithFreight(saleProducts, selectedClient.phone, saleOptions);
       } else {
         const idempotencyKey = inPersonSaleIdempotencyKey.current || createManualSaleIdempotencyKey();
@@ -1392,20 +1392,15 @@ const ManualSaleDialog = ({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      if (!requiresWhatsAppRegistration) setSendProductsToClient((current) => !current);
-                    }}
+                    onClick={() => setSendProductsToClient((current) => !current)}
                     aria-pressed={sendProductsToClient}
-                    aria-disabled={requiresWhatsAppRegistration}
-                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${sendProductsToClient ? 'border-primary/35 bg-primary/[0.07]' : 'border-white/10 bg-white/[0.02]'} ${requiresWhatsAppRegistration ? 'cursor-not-allowed' : ''}`}
+                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${sendProductsToClient ? 'border-primary/35 bg-primary/[0.07]' : 'border-white/10 bg-white/[0.02]'}`}
                   >
                     <Send className={`h-5 w-5 ${sendProductsToClient ? 'text-primary' : 'text-text-secondary'}`} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-[#e5eef9]">Enviar pelo Melhor Envio</p>
                       <p className="text-xs text-text-secondary">
-                        {requiresWhatsAppRegistration
-                          ? 'Obrigatório para o cliente receber o cadastro pelo WhatsApp.'
-                          : 'Gere o envio pelo Melhor Envio somente quando houver frete.'}
+                        Gere o envio pelo Melhor Envio somente quando houver frete.
                       </p>
                     </div>
                     <span className={`h-5 w-9 rounded-full p-0.5 transition ${sendProductsToClient ? 'bg-primary' : 'bg-white/15'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${sendProductsToClient ? 'translate-x-4' : ''}`} /></span>
