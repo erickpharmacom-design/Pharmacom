@@ -601,7 +601,8 @@ const DashboardPage = () => {
 
           {/* Row 2: date segments + print filter */}
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex gap-0 overflow-hidden rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5">
+            <div className="max-w-full overflow-x-auto overscroll-x-contain">
+              <div className="flex w-max gap-0 rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5">
               {DATE_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
@@ -616,6 +617,7 @@ const DashboardPage = () => {
                   {preset.label}
                 </button>
               ))}
+              </div>
             </div>
 
             <DropdownMenu.Root>
