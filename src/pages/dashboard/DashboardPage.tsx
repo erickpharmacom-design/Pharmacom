@@ -188,6 +188,7 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
           {hasBreakdown && (
             <p className="mt-0.5 text-[10px] tabular-nums text-text-secondary/40">
               {formatCurrency(order.subtotal)} + {formatCurrency(order.shipping_value)}
+              {order.payment_fee_value > 0 ? ` + ${formatCurrency(order.payment_fee_value)}` : ''}
             </p>
           )}
         </div>
