@@ -169,6 +169,7 @@ export const buildManualSalePayload = (
   options: ManualSaleOptions
 ): Record<string, unknown> => {
   const sellerPhone = options.sellerPhone?.replace(/\D/g, '') || '';
+  const currentUserId = getCurrentUserId();
   const includeDeliveryFlag = Boolean((options as any).includeDelivery);
   const canIncludeInsurance = options.includeInsurance && (
     includeDeliveryFlag || options.sendProductsToClient
@@ -181,7 +182,6 @@ export const buildManualSalePayload = (
     catalog_id: CATALOG_ID,
     include_insurance: canIncludeInsurance,
     include_discount: !!options.discount,
-    send_products_to_client: options.sendProductsToClient,
     products: products.map((product) => ({
       id: String(product.id),
       quantity: product.quantity,
@@ -197,8 +197,13 @@ export const buildManualSalePayload = (
     if (sellerId !== undefined) body.seller_id = sellerId;
   }
 
-  if (options.sellerUserId) {
-    body.user_id = options.sellerUserId;
+  const userId = options.sellerUserId || currentUserId;
+  if (userId) {
+    body.user_id = userId;
+  }
+
+  if (!options.sendProductsToClient) {
+    body.send_products_to_client = false;
   }
 
   if (options.sellerName) {
