@@ -606,7 +606,7 @@ const ManualSaleDialog = ({
     const phone = formatPhoneBR(clientForm.phone);
 
     if (!fullName || !isValidPhoneBR(phone)) {
-      setError('Informe nome completo e telefone válido para enviar o cadastro pelo WhatsApp.');
+      setError('Informe o nome do cliente e um telefone válido para enviar o cadastro pelo WhatsApp.');
       return;
     }
 
@@ -748,7 +748,7 @@ const ManualSaleDialog = ({
       title="Registrar venda manual"
       panelClassName="manual-sale-dialog max-w-none border-[#2a4058] bg-[rgba(8,14,24,0.98)]"
     >
-      <div className="space-y-4">
+      <div className="space-y-5 sm:space-y-6">
         <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-white/[0.02] p-1">
           {[
             { number: 1 as const, label: 'Cliente', icon: UserCheck },
@@ -776,7 +776,7 @@ const ManualSaleDialog = ({
         </div>
 
         {step === 1 ? (
-          <div className="space-y-3.5">
+          <div className="space-y-4 sm:space-y-5">
             <div>
               <h4 className="text-sm font-semibold text-[#edf4ff]">Quem está comprando?</h4>
               <p className="mt-0.5 text-xs text-text-secondary">
@@ -906,38 +906,40 @@ const ManualSaleDialog = ({
                 )}
               </div>
             ) : clientMode === 'whatsapp' ? (
-              <div className="space-y-4 rounded-xl border border-primary/25 bg-primary/[0.05] p-4">
+              <div className="space-y-4 rounded-xl border border-primary/25 bg-primary/[0.05] p-4 sm:p-5">
                 <div>
                   <h5 className="text-sm font-semibold text-[#e5eef9]">Pedido com cadastro pelo WhatsApp</h5>
                   <p className="mt-1 text-xs leading-relaxed text-text-secondary">
                     O pedido segue pelo Melhor Envio e o backend verifica o cadastro antes de enviar as orientações ao cliente.
                   </p>
                 </div>
-                <label>
-                  <span className={labelClassName}>Nome completo *</span>
-                  <input
-                    className={inputClassName}
-                    value={clientForm.fullName}
-                    onChange={(event) => updateClientForm('fullName', event.target.value)}
-                    placeholder="Nome completo do cliente"
-                  />
-                </label>
-                <label>
-                  <span className={labelClassName}>Telefone com DDD *</span>
-                  <input
-                    className={inputClassName}
-                    value={clientForm.phone}
-                    onChange={(event) => updateClientForm('phone', formatPhoneBR(event.target.value))}
-                    inputMode="tel"
-                    placeholder="(11) 99999-9999"
-                  />
-                </label>
+                <div className="space-y-6">
+                  <label className="block">
+                    <span className={labelClassName}>Nome do cliente *</span>
+                    <input
+                      className={inputClassName}
+                      value={clientForm.fullName}
+                      onChange={(event) => updateClientForm('fullName', event.target.value)}
+                      placeholder="Nome do cliente"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className={labelClassName}>Telefone com DDD *</span>
+                    <input
+                      className={inputClassName}
+                      value={clientForm.phone}
+                      onChange={(event) => updateClientForm('phone', formatPhoneBR(event.target.value))}
+                      inputMode="tel"
+                      placeholder="(11) 99999-9999"
+                    />
+                  </label>
+                </div>
                 <button
                   type="button"
                   onClick={goToSaleWithWhatsAppRegistration}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background transition hover:bg-primary-dark"
                 >
-                  Configurar pedido <ArrowRight className="h-4 w-4" />
+                  Enviar cadastro ao cliente <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
             ) : (
@@ -1226,16 +1228,18 @@ const ManualSaleDialog = ({
               <p className="rounded-xl border border-rose-400/30 bg-rose-500/[0.08] px-4 py-3 text-sm text-rose-200">{error}</p>
             )}
 
-            <div className="border-t border-white/[0.07] pt-3">
-              <button
-                type="button"
-                onClick={goToSale}
-                disabled={!selectedClient || clientMode !== 'existing'}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-background transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-35"
-              >
-                Configurar venda <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
+            {clientMode === 'existing' ? (
+              <div className="border-t border-white/[0.07] pt-4 sm:pt-5">
+                <button
+                  type="button"
+                  onClick={goToSale}
+                  disabled={!selectedClient}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-background transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  Configurar venda <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            ) : null}
           </div>
         ) : (
           <div className="space-y-4">

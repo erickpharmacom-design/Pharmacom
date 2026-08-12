@@ -424,31 +424,33 @@ const CatalogSendPage = () => {
                   ))}
                 </ul>
 
-                <div className="flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void openModal('manual')}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.3)] transition hover:bg-primary-dark"
-                  >
-                    <Send className="h-4 w-4" />
-                    Enviar ao cliente
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setManualSaleOpen(true)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-primary/35 bg-primary/[0.06] px-4 py-3 text-sm font-semibold text-[#9fd5fb] transition hover:border-primary/60 hover:bg-primary/[0.11]"
-                  >
-                    <ReceiptText className="h-4 w-4" />
-                    Registrar venda manual
-                  </button>
-                  <button
-                    type="button"
-                    onClick={clearSelection}
-                    className="w-full rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-text-secondary transition hover:border-white/20 hover:text-white"
-                  >
-                    Limpar seleção
-                  </button>
-                </div>
+                {manualSaleOpen ? null : (
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void openModal('manual')}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.3)] transition hover:bg-primary-dark"
+                    >
+                      <Send className="h-4 w-4" />
+                      Enviar ao cliente
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setManualSaleOpen(true)}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-primary/35 bg-primary/[0.06] px-4 py-3 text-sm font-semibold text-[#9fd5fb] transition hover:border-primary/60 hover:bg-primary/[0.11]"
+                    >
+                      <ReceiptText className="h-4 w-4" />
+                      Registrar venda manual
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearSelection}
+                      className="w-full rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-text-secondary transition hover:border-white/20 hover:text-white"
+                    >
+                      Limpar seleção
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -456,7 +458,7 @@ const CatalogSendPage = () => {
       </div>
 
       {/* Mobile floating cart bar */}
-      {selected.size > 0 && (
+      {selected.size > 0 && !manualSaleOpen ? (
         <div className="fixed inset-x-0 bottom-0 z-50 flex items-center gap-3 border-t border-white/15 bg-[rgba(10,17,28,0.97)] px-4 py-3 backdrop-blur-xl lg:hidden">
           <div className="flex items-center gap-2 text-sm text-[#e3ebf7]">
             <ShoppingCart className="h-4 w-4 text-primary" />
@@ -490,7 +492,7 @@ const CatalogSendPage = () => {
             Enviar ao cliente
           </button>
         </div>
-      )}
+      ) : null}
 
       {/* Send confirmation modal */}
       <ModalShell
