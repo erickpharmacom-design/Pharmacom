@@ -2,6 +2,7 @@ import { purchaseOrders, saleOrders } from '@/mocks/orders';
 import { PurchaseOrder, SaleOrder } from '@/types/domain';
 import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage, fetchWithAuth, parseNumberSafe } from '@/lib/api';
 import { clampPercentage } from '@/utils/profitability';
+import { findTrackingValue, getExplicitDiscountSource } from '@/utils/orderNormalization';
 
 const buildLabelPageUrl = (frente: string, verso: string): string => {
   const html = `<!DOCTYPE html>
@@ -95,29 +96,6 @@ const getRecord = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : null;
-
-const findTrackingField = (value: unknown, keys: string[]): string | null => {
-  if (value === null || value === undefined) return null;
-  if (typeof value === 'string') return value.trim() || null;
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const found = findTrackingField(item, keys);
-      if (found) return found;
-    }
-    return null;
-  }
-  if (typeof value !== 'object') return null;
-  const record = value as Record<string, unknown>;
-  for (const key of keys) {
-    const field = record[key];
-    if (typeof field === 'string' && field.trim()) return field.trim();
-  }
-  for (const nested of Object.values(record)) {
-    const found = findTrackingField(nested, keys);
-    if (found) return found;
-  }
-  return null;
-};
 
 interface OrderSeller {
   id: string | null;
@@ -242,22 +220,18 @@ export const getSalesOrders = async ({
   return list.map((item: Record<string, unknown>) => {
     const orderId = parseNumberSafe(item.sale_order_id ?? item.id);
     const orderSeller = sellersByOrderId.get(orderId);
-    const trackingCode = findTrackingField(item.order_tracking_code ?? item.tracking_code ?? item.trackingCode ?? item.tracking, [
-      'order_tracking_code', 'tracking_code', 'trackingCode', 'code', 'trackingNumber', 'tracking_number', 'number'
+    const trackingCode = findTrackingValue(item.order_tracking_code ?? item.tracking_code ?? item.trackingCode ?? item.tracking, [
+      'order_tracking_code', 'tracking_code', 'trackingCode', 'trackingNumber', 'tracking_number'
     ]);
-    const trackingStatus = findTrackingField(item.order_tracking_status ?? item.tracking_status ?? item.trackingStatus ?? item.tracking, [
-      'order_tracking_status', 'tracking_status', 'trackingStatus', 'status', 'state'
+    const trackingStatus = findTrackingValue(item.order_tracking_status ?? item.tracking_status ?? item.trackingStatus ?? item.tracking, [
+      'order_tracking_status', 'tracking_status', 'trackingStatus'
     ]);
 
     const subtotal = parseNumberSafe(item.subtotal);
     const shippingValue = parseNumberSafe(item.shipping_value);
     const paymentFeeValue = parseNumberSafe(item.payment_fee_value);
     const totalAmount = parseNumberSafe(item.total_amount);
-    const explicitDiscount = parseNumberSafe(item.discount ?? item.discount_value ?? item.discount_amount);
-    const grossAmount = subtotal + shippingValue + paymentFeeValue;
-    const discount = explicitDiscount > 0
-      ? explicitDiscount
-      : Math.max(0, grossAmount - totalAmount);
+    const discount = parseNumberSafe(getExplicitDiscountSource(item));
 
     return {
       sale_order_id: orderId,

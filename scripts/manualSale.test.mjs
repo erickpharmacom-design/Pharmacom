@@ -21,11 +21,16 @@ const tempModulePath = path.join(tempDir, 'manualSale.mjs');
 await fs.writeFile(tempModulePath, transpiled.outputText, 'utf8');
 
 const {
+  buildManualSaleInsuranceFields,
+  calculateManualSaleGrandTotal,
   calculateManualSaleInsurance,
   calculateManualSaleTotals,
+  isCompleteManualSaleAddress,
   normalizeManualPercentageInput,
+  normalizeManualSaleSellerId,
   parseManualSaleDiscount,
   parseManualSaleInsuranceBase,
+  parseManualSaleShippingValue,
 } = await import(
   pathToFileURL(tempModulePath).href
 );
@@ -60,6 +65,42 @@ test('insurance uses the seller-provided base and calculates fifteen percent', (
 
   assert.equal(insuranceBase, 1250.5);
   assert.equal(calculateManualSaleInsurance(insuranceBase), 187.58);
+});
+
+test('manual sale payload sends fifteen percent as the insurance charge', () => {
+  assert.deepEqual(buildManualSaleInsuranceFields(true, 150), {
+    insurance_base_value: 22.5,
+    insurance_rate: 15,
+    insurance_value: 22.5
+  });
+});
+
+test('manual sale grand total adds freight and insurance after discount', () => {
+  assert.equal(calculateManualSaleGrandTotal(200, 30, 22.5), 252.5);
+});
+
+test('manual sale freight parses a positive currency input', () => {
+  assert.equal(parseManualSaleShippingValue('3050'), 30.5);
+  assert.throws(() => parseManualSaleShippingValue(''), /frete maior que zero/);
+});
+
+test('manual sale rejects an empty seller instead of coercing it to zero', () => {
+  assert.equal(normalizeManualSaleSellerId(''), undefined);
+  assert.equal(normalizeManualSaleSellerId('   '), undefined);
+  assert.equal(normalizeManualSaleSellerId('12'), 12);
+});
+
+test('manual sale requires a complete delivery address', () => {
+  assert.equal(isCompleteManualSaleAddress(undefined), false);
+  assert.equal(isCompleteManualSaleAddress({ zipCode: '', street: '', number: '' }), false);
+  assert.equal(isCompleteManualSaleAddress({
+    zipCode: '30110-028',
+    street: 'Rua da Bahia',
+    number: '100',
+    neighborhood: 'Centro',
+    city: 'Belo Horizonte',
+    state: 'MG'
+  }), true);
 });
 
 test('insurance requires a positive manual base', () => {

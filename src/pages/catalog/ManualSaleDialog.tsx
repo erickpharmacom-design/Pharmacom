@@ -48,12 +48,16 @@ import {
   isValidZipCodeBR,
 } from '@/utils/format';
 import {
+  calculateManualSaleGrandTotal,
   calculateManualSaleTotals,
   calculateManualSaleInsurance,
+  isCompleteManualSaleAddress,
   MANUAL_SALE_INSURANCE_RATE,
+  normalizeManualSaleSellerId,
   normalizeManualPercentageInput,
   parseManualSaleInsuranceBase,
   parseManualSaleDiscount,
+  parseManualSaleShippingValue,
 } from '@/utils/manualSale';
 import {
   BRAZIL_STATES,
@@ -187,12 +191,13 @@ const ManualSaleDialog = ({
   }>({ mainLoading: false, deliveryLoading: false, mainError: null, deliveryError: null });
   const [savingClient, setSavingClient] = useState(false);
   const [quantities, setQuantities] = useState<Record<number, number>>({});
-  const [includeInsurance, setIncludeInsurance] = useState(true);
+  const [includeInsurance, setIncludeInsurance] = useState(false);
   const [insuranceBaseValue, setInsuranceBaseValue] = useState('');
   const [discountEnabled, setDiscountEnabled] = useState(false);
   const [discountType, setDiscountType] = useState<CatalogDiscount['type']>('fixed');
   const [discountValue, setDiscountValue] = useState('');
   const [sendProductsToClient, setSendProductsToClient] = useState(false);
+  const [shippingValueInput, setShippingValueInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const inPersonSaleIdempotencyKey = useRef('');
@@ -208,12 +213,13 @@ const ManualSaleDialog = ({
     setDeliverySameAsMain(true);
     setShowAdditionalClientDetails(false);
     setAddressLookup({ mainLoading: false, deliveryLoading: false, mainError: null, deliveryError: null });
-    setIncludeInsurance(true);
+    setIncludeInsurance(false);
     setInsuranceBaseValue('');
     setDiscountEnabled(false);
     setDiscountType('fixed');
     setDiscountValue('');
     setSendProductsToClient(false);
+    setShippingValueInput('');
     inPersonSaleIdempotencyKey.current = '';
     setError(null);
     setQuantities(
@@ -359,6 +365,22 @@ const ManualSaleDialog = ({
     }
   }
 
+  let shippingValuePreview = 0;
+  let shippingValidationError: string | undefined;
+  if (sendProductsToClient) {
+    try {
+      shippingValuePreview = parseManualSaleShippingValue(shippingValueInput);
+    } catch (caught) {
+      shippingValidationError = caught instanceof Error ? caught.message : 'Informe um valor de frete válido.';
+    }
+  }
+
+  const manualSaleGrandTotal = calculateManualSaleGrandTotal(
+    totals.total,
+    shippingValuePreview,
+    insuranceValuePreview ?? 0
+  );
+
   const updateClientForm = (field: keyof QuickClientForm, value: string) => {
     setClientForm((current) => ({ ...current, [field]: value }));
     setError(null);
@@ -446,9 +468,9 @@ const ManualSaleDialog = ({
     const birthDate = clientForm.birthDate.trim();
     const mainZipCode = clientForm.mainZipCode.trim();
     const deliveryZipCode = clientForm.deliveryZipCode.trim();
-    const sellerId = Number(clientForm.sellerId);
+    const sellerId = normalizeManualSaleSellerId(clientForm.sellerId);
 
-    if (!fullName || !phone || !city || !state || !Number.isFinite(sellerId)) {
+    if (!fullName || !phone || !city || !state || typeof sellerId !== 'number' || sellerId <= 0) {
       setError('Preencha nome, telefone, cidade, UF e vendedor para continuar.');
       return;
     }
@@ -615,7 +637,8 @@ const ManualSaleDialog = ({
       full_name: fullName,
       phone: normalizePhone(phone),
     });
-    setSendProductsToClient(true);
+    setSendProductsToClient(false);
+    setIncludeInsurance(false);
     setError(null);
     setStep(2);
   };
@@ -669,6 +692,16 @@ const ManualSaleDialog = ({
       }
     }
 
+    let shippingValue = 0;
+    if (sendProductsToClient) {
+      try {
+        shippingValue = parseManualSaleShippingValue(shippingValueInput);
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : 'Informe um valor de frete válido.');
+        return;
+      }
+    }
+
     setSubmitting(true);
     setError(null);
     try {
@@ -691,19 +724,32 @@ const ManualSaleDialog = ({
           }
         : undefined;
 
+      if (
+        sendProductsToClient
+        && requiresWhatsAppRegistration
+        && !isCompleteManualSaleAddress(deliveryAddress)
+      ) {
+        setError('Conclua o cadastro com um endereço de entrega antes de ativar o Melhor Envio.');
+        return;
+      }
+
+      const idempotencyKey = inPersonSaleIdempotencyKey.current || createManualSaleIdempotencyKey();
+      inPersonSaleIdempotencyKey.current = idempotencyKey;
+
       const saleOptions = {
         clientId: selectedClient.client_id,
         clientName: selectedClient.full_name,
         includeInsurance,
         insuranceBaseValue: insuranceBase,
         insuranceValue,
+        shippingValue,
         discount,
         includeDelivery: sendProductsToClient,
         deliveryType: sendProductsToClient ? ('melhor_envio' as const) : undefined,
         deliveryAddress,
         saleOrderId: undefined,
         paymentId: undefined,
-        idempotencyKey: inPersonSaleIdempotencyKey.current || createManualSaleIdempotencyKey(),
+        idempotencyKey,
         sellerId: selectedSeller.id,
         sellerUserId: selectedSeller.userId,
         sellerName: selectedSeller.name,
@@ -713,9 +759,6 @@ const ManualSaleDialog = ({
       if (sendProductsToClient || requiresWhatsAppRegistration) {
         await registerManualSaleWithFreight(saleProducts, selectedClient.phone, saleOptions);
       } else {
-        const idempotencyKey = inPersonSaleIdempotencyKey.current || createManualSaleIdempotencyKey();
-        inPersonSaleIdempotencyKey.current = idempotencyKey;
-
         await registerManualSale(saleProducts, selectedClient.phone, {
           ...saleOptions,
           idempotencyKey,
@@ -910,7 +953,7 @@ const ManualSaleDialog = ({
                 <div>
                   <h5 className="text-sm font-semibold text-[#e5eef9]">Pedido com cadastro pelo WhatsApp</h5>
                   <p className="mt-1 text-xs leading-relaxed text-text-secondary">
-                    O pedido segue pelo Melhor Envio e o backend verifica o cadastro antes de enviar as orientações ao cliente.
+                    O backend verifica o cadastro antes de enviar as orientações ao cliente. O Melhor Envio só será liberado após o endereço estar completo.
                   </p>
                 </div>
                 <div className="space-y-6">
@@ -1338,7 +1381,7 @@ const ManualSaleDialog = ({
                         </div>
                       </label>
                       <p id="insurance-base-help" className="mt-2 text-[11px] leading-4 text-[#a9c9b6]">
-                        Informe manualmente o valor total correto. Inclua o frete quando houver.
+                        Informe manualmente o valor usado como base. O frete é preenchido separadamente.
                       </p>
                       {insuranceBasePreview != null && insuranceValuePreview != null ? (
                         <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-emerald-400/15 bg-emerald-500/[0.06] px-2.5 py-2 text-xs">
@@ -1398,30 +1441,72 @@ const ManualSaleDialog = ({
 
                   <button
                     type="button"
-                    onClick={() => setSendProductsToClient((current) => !current)}
+                    onClick={() => {
+                      setSendProductsToClient((current) => {
+                        if (current) {
+                          setShippingValueInput('');
+                          setIncludeInsurance(false);
+                          setInsuranceBaseValue('');
+                        }
+                        return !current;
+                      });
+                      setError(null);
+                    }}
+                    disabled={requiresWhatsAppRegistration}
                     aria-pressed={sendProductsToClient}
-                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${sendProductsToClient ? 'border-primary/35 bg-primary/[0.07]' : 'border-white/10 bg-white/[0.02]'}`}
+                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${sendProductsToClient ? 'border-primary/35 bg-primary/[0.07]' : 'border-white/10 bg-white/[0.02]'}`}
                   >
                     <Send className={`h-5 w-5 ${sendProductsToClient ? 'text-primary' : 'text-text-secondary'}`} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-[#e5eef9]">Enviar pelo Melhor Envio</p>
                       <p className="text-xs text-text-secondary">
-                        Gere o envio pelo Melhor Envio somente quando houver frete.
+                        {requiresWhatsAppRegistration
+                          ? 'Conclua o cadastro e o endereço do cliente antes de gerar o envio.'
+                          : 'Gere o envio pelo Melhor Envio somente quando houver frete.'}
                       </p>
                     </div>
                     <span className={`h-5 w-9 rounded-full p-0.5 transition ${sendProductsToClient ? 'bg-primary' : 'bg-white/15'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${sendProductsToClient ? 'translate-x-4' : ''}`} /></span>
                   </button>
+                  {sendProductsToClient && (
+                    <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-3">
+                      <label className="block">
+                        <span className={labelClassName}>Valor do frete *</span>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-primary">R$</span>
+                          <input
+                            className={`${inputClassName} border-primary/20 pl-9 focus:border-primary/60 focus:ring-primary/15 ${shippingValidationError ? 'border-rose-400/60' : ''}`}
+                            value={shippingValueInput ? (Number(shippingValueInput) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}
+                            onChange={(event) => {
+                              setShippingValueInput(event.target.value.replace(/\D/g, ''));
+                              setError(null);
+                            }}
+                            inputMode="decimal"
+                            placeholder="0,00"
+                            aria-invalid={Boolean(shippingValidationError)}
+                            aria-describedby={shippingValidationError ? 'manual-sale-shipping-error' : undefined}
+                          />
+                        </div>
+                      </label>
+                      {shippingValidationError ? (
+                        <p id="manual-sale-shipping-error" className="mt-2 text-xs text-rose-300">{shippingValidationError}</p>
+                      ) : (
+                        <p className="mt-2 text-[11px] text-[#9ec5df]">Informe o valor cobrado pelo envio.</p>
+                      )}
+                    </div>
+                  )}
                 </section>
               </div>
 
-              <aside className="rounded-xl border border-white/10 bg-[#0c1623] p-3.5">
+              <aside className="rounded-xl border border-white/10 bg-[#0c1623] p-4 sm:p-5">
                 <div className="flex items-center justify-between gap-3">
-                  <h4 className="text-sm font-semibold text-[#edf4ff]">Resumo</h4>
-                  <span className="text-base font-bold tabular-nums text-primary">{hasInvalidDiscount ? '—' : formatCurrency(totals.total)}</span>
+                  <h4 className="text-base font-semibold text-[#edf4ff]">Resumo</h4>
+                  <span className="text-xl font-bold tabular-nums text-primary">{hasInvalidDiscount || shippingValidationError ? '—' : formatCurrency(manualSaleGrandTotal)}</span>
                 </div>
-                <dl className="mt-3 space-y-2 text-xs">
-                  <div className="flex justify-between gap-3 text-text-secondary"><dt>Subtotal</dt><dd className="tabular-nums text-[#dce8f8]">{formatCurrency(totals.subtotal)}</dd></div>
-                  <div className="flex justify-between gap-3 text-text-secondary"><dt>Desconto</dt><dd className="tabular-nums text-violet-300">{hasInvalidDiscount ? 'Valor inválido' : `− ${formatCurrency(totals.discount)}`}</dd></div>
+                <dl className="mt-4 space-y-3.5 text-base">
+                  <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Subtotal</dt><dd className="font-semibold tabular-nums text-[#dce8f8]">{formatCurrency(totals.subtotal)}</dd></div>
+                  <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Seguro</dt><dd className="font-semibold tabular-nums text-emerald-300">{formatCurrency(insuranceValuePreview ?? 0)}</dd></div>
+                  <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Frete</dt><dd className="font-semibold tabular-nums text-primary">{shippingValidationError ? 'Valor inválido' : formatCurrency(shippingValuePreview)}</dd></div>
+                  <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Desconto</dt><dd className="font-semibold tabular-nums text-violet-300">{hasInvalidDiscount ? 'Valor inválido' : `− ${formatCurrency(totals.discount)}`}</dd></div>
                 </dl>
                 {includeInsurance && (
                   <div className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/[0.06] p-3">
@@ -1444,7 +1529,7 @@ const ManualSaleDialog = ({
 
             <div className="sticky -bottom-6 z-10 -mx-1 flex gap-2 border-t border-white/[0.07] bg-[rgba(8,14,24,0.96)] px-1 pb-1 pt-3 backdrop-blur-xl">
               <button type="button" onClick={() => setStep(1)} disabled={submitting} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 text-[#cbd8e8] hover:bg-white/5 disabled:opacity-50" aria-label="Voltar"><ArrowLeft className="h-4 w-4" /></button>
-              <button type="button" onClick={() => void handleSubmit()} disabled={submitting || !selectedClient || hasInvalidDiscount} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_24px_rgba(63,169,245,0.24)] transition hover:bg-primary-dark disabled:opacity-50">
+              <button type="button" onClick={() => void handleSubmit()} disabled={submitting || !selectedClient || hasInvalidDiscount || Boolean(shippingValidationError)} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_24px_rgba(63,169,245,0.24)] transition hover:bg-primary-dark disabled:opacity-50">
                 {submitting ? <ButtonSpinner /> : <ShoppingBag className="h-4 w-4" />}
                 {submitting ? 'Registrando venda...' : 'Registrar venda manual'}
               </button>
