@@ -42,6 +42,7 @@ interface OrderDiscountValues {
   explicitDiscount: number | null;
   subtotal: number;
   shippingValue: number;
+  insuranceValue: number;
   paymentFeeValue: number;
   totalAmount: number;
 }
@@ -50,12 +51,13 @@ export const resolveOrderDiscount = ({
   explicitDiscount,
   subtotal,
   shippingValue,
+  insuranceValue,
   paymentFeeValue,
   totalAmount,
 }: OrderDiscountValues): number => {
   if (explicitDiscount !== null && explicitDiscount > 0) return explicitDiscount;
 
-  const inferredDiscount = subtotal + shippingValue + paymentFeeValue - totalAmount;
+  const inferredDiscount = subtotal + shippingValue + insuranceValue + paymentFeeValue - totalAmount;
   return Math.max(0, Math.round(inferredDiscount * 100) / 100);
 };
 

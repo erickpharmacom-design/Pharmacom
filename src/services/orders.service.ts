@@ -229,6 +229,7 @@ export const getSalesOrders = async ({
 
     const subtotal = parseNumberSafe(item.subtotal);
     const shippingValue = parseNumberSafe(item.shipping_value);
+    const insuranceValue = parseNumberSafe(item.insurance_value);
     const paymentFeeValue = parseNumberSafe(item.payment_fee_value);
     const totalAmount = parseNumberSafe(item.total_amount);
     const explicitDiscountSource = getExplicitDiscountSource(item);
@@ -238,6 +239,7 @@ export const getSalesOrders = async ({
         : parseNumberSafe(explicitDiscountSource),
       subtotal,
       shippingValue,
+      insuranceValue,
       paymentFeeValue,
       totalAmount,
     });
@@ -257,7 +259,7 @@ export const getSalesOrders = async ({
       payment_fee_value: paymentFeeValue,
       total_amount: totalAmount,
       include_insurance: (item.include_insurance ?? false) as boolean,
-      insurance_value: parseNumberSafe(item.insurance_value),
+      insurance_value: insuranceValue,
       payment_type: item.payment_type as string,
       payment_status: item.payment_status as string,
       paid_at: item.paid_at as string | null,

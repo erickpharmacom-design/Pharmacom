@@ -56,6 +56,7 @@ test('discount resolution preserves a positive explicit value', () => {
     explicitDiscount: 12.5,
     subtotal: 90,
     shippingValue: 0,
+    insuranceValue: 0,
     paymentFeeValue: 0,
     totalAmount: 75,
   }), 12.5);
@@ -66,16 +67,18 @@ test('discount resolution recovers a discount when a legacy API returns zero', (
     explicitDiscount: 0,
     subtotal: 90,
     shippingValue: 0,
+    insuranceValue: 0,
     paymentFeeValue: 0,
     totalAmount: 75,
   }), 15);
 });
 
-test('discount resolution recovers legacy discounts without treating insurance as gross amount', () => {
+test('discount resolution includes insurance in the gross amount', () => {
   assert.equal(resolveOrderDiscount({
     explicitDiscount: null,
     subtotal: 90,
     shippingValue: 0,
+    insuranceValue: 0,
     paymentFeeValue: 0,
     totalAmount: 75,
   }), 15);
@@ -83,9 +86,21 @@ test('discount resolution recovers legacy discounts without treating insurance a
     explicitDiscount: null,
     subtotal: 1610,
     shippingValue: 40,
+    insuranceValue: 0,
     paymentFeeValue: 0,
     totalAmount: 1227,
   }), 423);
+});
+
+test('discount resolution matches sale 356 without double-counting insurance', () => {
+  assert.equal(resolveOrderDiscount({
+    explicitDiscount: null,
+    subtotal: 580,
+    shippingValue: 40,
+    insuranceValue: 20,
+    paymentFeeValue: 0,
+    totalAmount: 600,
+  }), 40);
 });
 
 test('final amount includes freight and insurance after discount', () => {

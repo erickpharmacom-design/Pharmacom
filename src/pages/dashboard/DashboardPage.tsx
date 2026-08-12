@@ -8,7 +8,6 @@ import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { DatePickerButton, toIsoDate, formatDateRange } from '@/components/ui/DateRangePicker';
 import { formatCurrency, formatPhoneBR } from '@/utils/format';
-import { calculateOrderFinalAmount } from '@/utils/orderNormalization';
 import { getSalesOrders, getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
 import { getAccessToken } from '@/lib/api';
 import SalesScoreboard from './SalesScoreboard';
@@ -160,13 +159,7 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
   const hasAdditions = order.shipping_value > 0
     || order.insurance_value > 0
     || order.payment_fee_value > 0;
-  const finalAmount = calculateOrderFinalAmount({
-    subtotal: order.subtotal,
-    discount: order.discount,
-    shippingValue: order.shipping_value,
-    insuranceValue: order.insurance_value,
-    paymentFeeValue: order.payment_fee_value,
-  });
+  const finalAmount = order.total_amount;
 
   return (
     <>
