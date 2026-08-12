@@ -69,7 +69,7 @@ test('insurance uses the seller-provided base and calculates fifteen percent', (
 
 test('manual sale payload sends fifteen percent as the insurance charge', () => {
   assert.deepEqual(buildManualSaleInsuranceFields(true, 150), {
-    insurance_base_value: 22.5,
+    insurance_base_value: 150,
     insurance_rate: 15,
     insurance_value: 22.5
   });

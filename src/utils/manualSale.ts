@@ -148,8 +148,7 @@ export const buildManualSaleInsuranceFields = (
   const insuranceValue = calculateManualSaleInsurance(baseValue);
 
   return {
-    // The manual-sale API persists this legacy field as the insurance charge.
-    insurance_base_value: insuranceValue,
+    insurance_base_value: baseValue,
     insurance_rate: 15,
     insurance_value: insuranceValue,
   };

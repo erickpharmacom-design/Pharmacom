@@ -773,7 +773,7 @@ const SalesScoreboard = () => {
               Como o dinheiro entrou em {curLabel}
             </p>
             <p className="text-[10px] tabular-nums text-text-secondary/40">
-              frete {formatCompactBRL(data.current_month.shipping_total)} · seguro {formatCompactBRL(data.current_month.insurance_total)}
+              frete {formatCurrency(data.current_month.shipping_total)} · seguro {formatCurrency(data.current_month.insurance_total)}
             </p>
           </div>
 
@@ -797,16 +797,16 @@ const SalesScoreboard = () => {
               </div>
               <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] tabular-nums">
                 <span className="text-emerald-300">
-                  PIX <span className="font-semibold">{formatCompactBRL(pix)}</span>{' '}
+                  PIX <span className="font-semibold">{formatCurrency(pix)}</span>{' '}
                   <span className="text-emerald-300/60">({pixPct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%)</span>
                 </span>
                 <span className="text-violet-300">
-                  Cartão <span className="font-semibold">{formatCompactBRL(card)}</span>{' '}
+                  Cartão <span className="font-semibold">{formatCurrency(card)}</span>{' '}
                   <span className="text-violet-300/60">({cardPct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%)</span>
                 </span>
                 {cash > 0 ? (
                   <span className="text-amber-200">
-                    Dinheiro <span className="font-semibold">{formatCompactBRL(cash)}</span>{' '}
+                    Dinheiro <span className="font-semibold">{formatCurrency(cash)}</span>{' '}
                     <span className="text-amber-200/60">({cashPct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%)</span>
                   </span>
                 ) : null}

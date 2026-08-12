@@ -8,6 +8,7 @@ import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { DatePickerButton, toIsoDate, formatDateRange } from '@/components/ui/DateRangePicker';
 import { formatCurrency, formatPhoneBR } from '@/utils/format';
+import { calculateOrderFinalAmount } from '@/utils/orderNormalization';
 import { getSalesOrders, getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
 import { getAccessToken } from '@/lib/api';
 import SalesScoreboard from './SalesScoreboard';
@@ -156,12 +157,21 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
     setTimeout(() => setCopied(false), 1800);
   };
 
-  const hasBreakdown = order.discount > 0 || order.shipping_value > 0 || order.payment_fee_value > 0;
+  const hasAdditions = order.shipping_value > 0
+    || order.insurance_value > 0
+    || order.payment_fee_value > 0;
+  const finalAmount = calculateOrderFinalAmount({
+    subtotal: order.subtotal,
+    discount: order.discount,
+    shippingValue: order.shipping_value,
+    insuranceValue: order.insurance_value,
+    paymentFeeValue: order.payment_fee_value,
+  });
 
   return (
     <>
       {/* Desktop */}
-      <div className="hidden md:grid grid-cols-[minmax(148px,190px)_1fr_112px_76px_minmax(118px,150px)_60px] items-start gap-x-4 border-b border-white/[0.04] px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.015]">
+      <div className="hidden md:grid grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] items-start gap-x-3 border-b border-white/[0.04] px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.015]">
 
         {/* Cliente */}
         <div className="min-w-0 pt-px">
@@ -198,16 +208,29 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
         {/* Total */}
         <div className="pt-px text-right">
           <p className="text-[14px] font-semibold tabular-nums text-white">
-            {formatCurrency(order.total_amount)}
+            {formatCurrency(order.subtotal)}
           </p>
-          {hasBreakdown && (
-            <p className="mt-0.5 text-[10px] tabular-nums text-text-secondary/40">
-              {formatCurrency(order.subtotal)}
-              {order.discount > 0 ? ` - ${formatCurrency(order.discount)}` : ''}
-              {order.shipping_value > 0 ? ` + ${formatCurrency(order.shipping_value)}` : ''}
-              {order.payment_fee_value > 0 ? ` + ${formatCurrency(order.payment_fee_value)}` : ''}
-            </p>
+          {hasAdditions && (
+            <div className="mt-0.5 space-y-0.5 text-[10px] tabular-nums text-text-secondary/45">
+              {order.shipping_value > 0 && <p title="Frete">+ {formatCurrency(order.shipping_value)}</p>}
+              {order.insurance_value > 0 && <p title="Seguro">+ {formatCurrency(order.insurance_value)}</p>}
+              {order.payment_fee_value > 0 && <p title="Taxa de pagamento">+ {formatCurrency(order.payment_fee_value)}</p>}
+            </div>
           )}
+        </div>
+
+        {/* Desconto */}
+        <div className="pt-px text-right">
+          <p className={`text-[14px] font-semibold tabular-nums ${order.discount > 0 ? 'text-violet-300' : 'text-text-secondary/35'}`}>
+            {order.discount > 0 ? `− ${formatCurrency(order.discount)}` : formatCurrency(0)}
+          </p>
+        </div>
+
+        {/* Valor final */}
+        <div className="pt-px text-right">
+          <p className="text-[14px] font-bold tabular-nums text-primary">
+            {formatCurrency(finalAmount)}
+          </p>
         </div>
 
         {/* Data + Pagamento */}
@@ -307,9 +330,6 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
             <p className="text-[11px] text-text-secondary/55">{formatPhoneBR(order.client_phone)}</p>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-[14px] font-semibold tabular-nums text-white">
-              {formatCurrency(order.total_amount)}
-            </p>
             <p className="mt-0.5 text-[10px] text-text-secondary/40">
               {order.paid_at ? formatDateOnly(order.paid_at) : '—'}
             </p>
@@ -331,6 +351,30 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
             ))}
           </div>
         )}
+
+        <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-white/[0.05] bg-white/[0.015] p-2.5">
+          <div className="min-w-0">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">Total</p>
+            <p className="mt-1 text-[12px] font-semibold tabular-nums text-white">{formatCurrency(order.subtotal)}</p>
+            {hasAdditions && (
+              <div className="mt-0.5 text-[9px] tabular-nums text-text-secondary/45">
+                {order.shipping_value > 0 && <p>+ {formatCurrency(order.shipping_value)}</p>}
+                {order.insurance_value > 0 && <p>+ {formatCurrency(order.insurance_value)}</p>}
+                {order.payment_fee_value > 0 && <p>+ {formatCurrency(order.payment_fee_value)}</p>}
+              </div>
+            )}
+          </div>
+          <div className="min-w-0 text-right">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">Desconto</p>
+            <p className={`mt-1 text-[12px] font-semibold tabular-nums ${order.discount > 0 ? 'text-violet-300' : 'text-text-secondary/35'}`}>
+              {order.discount > 0 ? `− ${formatCurrency(order.discount)}` : formatCurrency(0)}
+            </p>
+          </div>
+          <div className="min-w-0 text-right">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">Valor final</p>
+            <p className="mt-1 text-[12px] font-bold tabular-nums text-primary">{formatCurrency(finalAmount)}</p>
+          </div>
+        </div>
 
         <div className="mt-2.5 flex items-end justify-between gap-3">
           <div className="min-w-0">
@@ -724,10 +768,12 @@ const DashboardPage = () => {
         ) : (
           <>
             {/* Table header */}
-            <div className="hidden md:grid grid-cols-[minmax(148px,190px)_1fr_112px_76px_minmax(118px,150px)_60px] gap-x-4 border-b border-white/[0.04] px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/30">
+            <div className="hidden md:grid grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] gap-x-3 border-b border-white/[0.04] px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/30">
               <span>Cliente</span>
               <span>Produtos</span>
               <span className="text-right">Total</span>
+              <span className="text-right">Desconto</span>
+              <span className="text-right">Valor final</span>
               <span className="text-right">Data</span>
               <span>Entrega / vendedor</span>
               <span />

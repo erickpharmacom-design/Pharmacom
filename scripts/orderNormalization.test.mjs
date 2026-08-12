@@ -20,7 +20,7 @@ const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'order-normalization-tes
 const tempModulePath = path.join(tempDir, 'orderNormalization.mjs');
 await fs.writeFile(tempModulePath, transpiled.outputText, 'utf8');
 
-const { findTrackingValue, getExplicitDiscountSource } = await import(
+const { calculateOrderFinalAmount, findTrackingValue, getExplicitDiscountSource, resolveOrderDiscount } = await import(
   pathToFileURL(tempModulePath).href
 );
 
@@ -49,4 +49,58 @@ test('tracking lookup does not crawl unrelated nested records', () => {
 test('discount normalization only uses explicit API fields', () => {
   assert.equal(getExplicitDiscountSource({ subtotal: 150, total_amount: 140 }), undefined);
   assert.equal(getExplicitDiscountSource({ discount_amount: 10 }), 10);
+});
+
+test('discount resolution preserves a positive explicit value', () => {
+  assert.equal(resolveOrderDiscount({
+    explicitDiscount: 12.5,
+    subtotal: 90,
+    shippingValue: 0,
+    paymentFeeValue: 0,
+    totalAmount: 75,
+  }), 12.5);
+});
+
+test('discount resolution recovers a discount when a legacy API returns zero', () => {
+  assert.equal(resolveOrderDiscount({
+    explicitDiscount: 0,
+    subtotal: 90,
+    shippingValue: 0,
+    paymentFeeValue: 0,
+    totalAmount: 75,
+  }), 15);
+});
+
+test('discount resolution recovers legacy discounts without treating insurance as gross amount', () => {
+  assert.equal(resolveOrderDiscount({
+    explicitDiscount: null,
+    subtotal: 90,
+    shippingValue: 0,
+    paymentFeeValue: 0,
+    totalAmount: 75,
+  }), 15);
+  assert.equal(resolveOrderDiscount({
+    explicitDiscount: null,
+    subtotal: 1610,
+    shippingValue: 40,
+    paymentFeeValue: 0,
+    totalAmount: 1227,
+  }), 423);
+});
+
+test('final amount includes freight and insurance after discount', () => {
+  assert.equal(calculateOrderFinalAmount({
+    subtotal: 90,
+    discount: 15,
+    shippingValue: 0,
+    insuranceValue: 13.5,
+    paymentFeeValue: 0,
+  }), 88.5);
+  assert.equal(calculateOrderFinalAmount({
+    subtotal: 90,
+    discount: 50,
+    shippingValue: 40,
+    insuranceValue: 13.5,
+    paymentFeeValue: 0,
+  }), 93.5);
 });

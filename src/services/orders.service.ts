@@ -2,7 +2,7 @@ import { purchaseOrders, saleOrders } from '@/mocks/orders';
 import { PurchaseOrder, SaleOrder } from '@/types/domain';
 import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage, fetchWithAuth, parseNumberSafe } from '@/lib/api';
 import { clampPercentage } from '@/utils/profitability';
-import { findTrackingValue, getExplicitDiscountSource } from '@/utils/orderNormalization';
+import { findTrackingValue, getExplicitDiscountSource, resolveOrderDiscount } from '@/utils/orderNormalization';
 
 const buildLabelPageUrl = (frente: string, verso: string): string => {
   const html = `<!DOCTYPE html>
@@ -231,7 +231,16 @@ export const getSalesOrders = async ({
     const shippingValue = parseNumberSafe(item.shipping_value);
     const paymentFeeValue = parseNumberSafe(item.payment_fee_value);
     const totalAmount = parseNumberSafe(item.total_amount);
-    const discount = parseNumberSafe(getExplicitDiscountSource(item));
+    const explicitDiscountSource = getExplicitDiscountSource(item);
+    const discount = resolveOrderDiscount({
+      explicitDiscount: explicitDiscountSource === null || explicitDiscountSource === undefined
+        ? null
+        : parseNumberSafe(explicitDiscountSource),
+      subtotal,
+      shippingValue,
+      paymentFeeValue,
+      totalAmount,
+    });
 
     return {
       sale_order_id: orderId,
@@ -248,7 +257,7 @@ export const getSalesOrders = async ({
       payment_fee_value: paymentFeeValue,
       total_amount: totalAmount,
       include_insurance: (item.include_insurance ?? false) as boolean,
-      insurance_value: (item.insurance_value ?? 0) as number,
+      insurance_value: parseNumberSafe(item.insurance_value),
       payment_type: item.payment_type as string,
       payment_status: item.payment_status as string,
       paid_at: item.paid_at as string | null,

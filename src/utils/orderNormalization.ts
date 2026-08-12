@@ -37,3 +37,43 @@ export const findTrackingValue = (value: unknown, keys: readonly string[]): stri
 export const getExplicitDiscountSource = (
   order: Record<string, unknown>
 ): unknown => order.discount ?? order.discount_value ?? order.discount_amount;
+
+interface OrderDiscountValues {
+  explicitDiscount: number | null;
+  subtotal: number;
+  shippingValue: number;
+  paymentFeeValue: number;
+  totalAmount: number;
+}
+
+export const resolveOrderDiscount = ({
+  explicitDiscount,
+  subtotal,
+  shippingValue,
+  paymentFeeValue,
+  totalAmount,
+}: OrderDiscountValues): number => {
+  if (explicitDiscount !== null && explicitDiscount > 0) return explicitDiscount;
+
+  const inferredDiscount = subtotal + shippingValue + paymentFeeValue - totalAmount;
+  return Math.max(0, Math.round(inferredDiscount * 100) / 100);
+};
+
+interface OrderFinalAmountValues {
+  subtotal: number;
+  discount: number;
+  shippingValue: number;
+  insuranceValue: number;
+  paymentFeeValue: number;
+}
+
+export const calculateOrderFinalAmount = ({
+  subtotal,
+  discount,
+  shippingValue,
+  insuranceValue,
+  paymentFeeValue,
+}: OrderFinalAmountValues): number => {
+  const finalAmount = subtotal - discount + shippingValue + insuranceValue + paymentFeeValue;
+  return Math.max(0, Math.round(finalAmount * 100) / 100);
+};
