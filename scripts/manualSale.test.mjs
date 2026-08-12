@@ -22,14 +22,14 @@ await fs.writeFile(tempModulePath, transpiled.outputText, 'utf8');
 
 const {
   buildManualSaleInsuranceFields,
+  calculateManualSaleDiscount,
   calculateManualSaleGrandTotal,
-  calculateManualSaleInsurance,
   calculateManualSaleTotals,
   isCompleteManualSaleAddress,
   normalizeManualPercentageInput,
   normalizeManualSaleSellerId,
   parseManualSaleDiscount,
-  parseManualSaleInsuranceBase,
+  parseManualSaleInsuranceValue,
   parseManualSaleShippingValue,
 } = await import(
   pathToFileURL(tempModulePath).href
@@ -51,7 +51,7 @@ test('manual sale total includes quantities and applies a fixed discount', () =>
   });
 });
 
-test('insurance base can use the final total after percentage discount', () => {
+test('manual sale calculates the final total after percentage discount', () => {
   const totals = calculateManualSaleTotals(
     [{ price: 600, quantity: 1 }],
     { type: 'percentage', value: 10 }
@@ -60,23 +60,23 @@ test('insurance base can use the final total after percentage discount', () => {
   assert.equal(totals.total, 540);
 });
 
-test('insurance uses the seller-provided base and calculates fifteen percent', () => {
-  const insuranceBase = parseManualSaleInsuranceBase('125050');
-
-  assert.equal(insuranceBase, 1250.5);
-  assert.equal(calculateManualSaleInsurance(insuranceBase), 187.58);
+test('insurance uses the exact value provided by the seller', () => {
+  assert.equal(parseManualSaleInsuranceValue('125050'), 1250.5);
 });
 
-test('manual sale payload sends fifteen percent as the insurance charge', () => {
+test('manual sale payload sends the exact insurance charge', () => {
   assert.deepEqual(buildManualSaleInsuranceFields(true, 150), {
-    insurance_base_value: 150,
-    insurance_rate: 15,
-    insurance_value: 22.5
+    insurance_value: 150
   });
 });
 
-test('manual sale grand total adds freight and insurance after discount', () => {
-  assert.equal(calculateManualSaleGrandTotal(200, 30, 22.5), 252.5);
+test('discount applies to products, freight and insurance', () => {
+  const grossTotal = calculateManualSaleGrandTotal(200, 30, 20);
+  const discount = calculateManualSaleDiscount(grossTotal, { type: 'percentage', value: 10 });
+
+  assert.equal(grossTotal, 250);
+  assert.equal(discount, 25);
+  assert.equal(grossTotal - discount, 225);
 });
 
 test('manual sale freight parses a positive currency input', () => {
@@ -103,10 +103,10 @@ test('manual sale requires a complete delivery address', () => {
   }), true);
 });
 
-test('insurance requires a positive manual base', () => {
+test('insurance requires a positive manual value', () => {
   assert.throws(
-    () => parseManualSaleInsuranceBase(''),
-    /valor total usado no cálculo do seguro/
+    () => parseManualSaleInsuranceValue(''),
+    /valor do seguro/
   );
 });
 

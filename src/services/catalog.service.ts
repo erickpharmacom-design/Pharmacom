@@ -1,6 +1,7 @@
 import { backendClientId, websiteBackendHost, getAccessToken, getCurrentUserId, getCurrentUserName, getErrorMessage } from '@/lib/api';
 import {
   buildManualSaleInsuranceFields,
+  calculateManualSaleDiscount,
   calculateManualSaleGrandTotal,
   calculateManualSaleTotals,
   isCompleteManualSaleAddress,
@@ -126,7 +127,6 @@ export interface ManualCatalogProduct {
 export interface ManualSaleOptions {
   clientId?: number;
   includeInsurance: boolean;
-  insuranceBaseValue?: number;
   insuranceValue?: number;
   shippingValue?: number;
   discount?: CatalogDiscount;
@@ -175,16 +175,10 @@ export const buildManualSalePayload = (
   const sellerPhone = options.sellerPhone?.replace(/\D/g, '') || '';
   const currentUserId = getCurrentUserId();
   const includeDeliveryFlag = Boolean((options as any).includeDelivery);
-  const canIncludeInsurance = options.includeInsurance && (
-    includeDeliveryFlag || options.sendProductsToClient
-  );
-  if (options.includeInsurance && !canIncludeInsurance) {
-    throw new Error('Seguro só pode ser selecionado quando o envio Melhor Envio estiver ativo.');
-  }
   const body: Record<string, unknown> = {
     user_phone: sellerPhone || phone.replace(/\D/g, ''),
     catalog_id: CATALOG_ID,
-    include_insurance: canIncludeInsurance,
+    include_insurance: options.includeInsurance,
     include_discount: !!options.discount,
     products: products.map((product) => ({
       id: String(product.id),
@@ -217,8 +211,8 @@ export const buildManualSalePayload = (
     body.discount_value = options.discount.value;
   }
 
-  if (includeDeliveryFlag && options.includeInsurance && options.insuranceBaseValue != null) {
-    Object.assign(body, buildManualSaleInsuranceFields(true, options.insuranceBaseValue));
+  if (options.includeInsurance && options.insuranceValue != null) {
+    Object.assign(body, buildManualSaleInsuranceFields(true, options.insuranceValue));
   }
   if (includeDeliveryFlag) {
     body.shipping_value = options.shippingValue ?? 0;
@@ -238,9 +232,6 @@ export const registerManualSaleWithFreight = async (
   }
   if (!options.idempotencyKey.trim()) {
     throw new Error('Não foi possível preparar a venda com frete. Tente novamente.');
-  }
-  if (options.includeInsurance && !options.includeDelivery) {
-    throw new Error('Seguro só pode ser selecionado quando o envio Melhor Envio estiver ativo.');
   }
   if (
     options.includeDelivery
@@ -264,19 +255,20 @@ export const registerManualSaleWithFreight = async (
   });
 
   const totals = calculateManualSaleTotals(
-    items.map((item) => ({ price: item.itemPrice, quantity: item.quantity })),
-    options.discount
+    items.map((item) => ({ price: item.itemPrice, quantity: item.quantity }))
   );
   const insuranceFields = buildManualSaleInsuranceFields(
     options.includeInsurance,
-    options.insuranceBaseValue
+    options.insuranceValue
   );
   const shippingValue = options.includeDelivery ? options.shippingValue ?? 0 : 0;
-  const grandTotal = calculateManualSaleGrandTotal(
-    totals.total,
+  const grossTotal = calculateManualSaleGrandTotal(
+    totals.subtotal,
     shippingValue,
     insuranceFields.insurance_value
   );
+  const discountAmount = calculateManualSaleDiscount(grossTotal, options.discount);
+  const grandTotal = calculateManualSaleGrandTotal(grossTotal - discountAmount, 0, 0);
 
   const body: Record<string, unknown> = {
     phone: cleanPhone,
@@ -352,10 +344,6 @@ export const registerManualSale = async (
   const sellerId = normalizeManualSaleSellerId(options.sellerId);
   if (sellerId === undefined || !options.sellerUserId?.trim() || !options.sellerPhone?.replace(/\D/g, '')) {
     throw new Error('Vendedor responsável inválido para registrar a venda manual.');
-  }
-
-  if (options.includeInsurance && !options.includeDelivery) {
-    throw new Error('Seguro só pode ser selecionado quando o envio Melhor Envio estiver ativo.');
   }
 
   const payload = buildManualSalePayload(products, phone, {

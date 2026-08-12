@@ -13,8 +13,6 @@ export interface ManualSaleTotals {
 
 const roundCurrency = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
-export const MANUAL_SALE_INSURANCE_RATE = 0.15;
-
 export const calculateManualSaleTotals = (
   lines: ManualSaleLine[],
   discount?: CatalogDiscount
@@ -69,12 +67,12 @@ export const normalizeManualPercentageInput = (value: string): string => {
   return decimalParts.length > 0 ? `${integerPart}.${decimalPart}` : integerPart;
 };
 
-export const parseManualSaleInsuranceBase = (value: string): number => {
+export const parseManualSaleInsuranceValue = (value: string): number => {
   const cents = Number.parseInt(value || '0', 10);
   const parsed = cents / 100;
 
   if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new Error('Informe o valor total usado no cálculo do seguro.');
+    throw new Error('Informe o valor do seguro.');
   }
 
   return roundCurrency(parsed);
@@ -130,26 +128,24 @@ export const calculateManualSaleGrandTotal = (
   Math.max(0, productTotal) + Math.max(0, shippingValue) + Math.max(0, insuranceValue)
 );
 
-export const calculateManualSaleInsurance = (baseValue: number): number =>
-  roundCurrency(Math.max(0, baseValue) * MANUAL_SALE_INSURANCE_RATE);
+export const calculateManualSaleDiscount = (
+  grossTotal: number,
+  discount?: CatalogDiscount
+): number => {
+  if (!discount) return 0;
+
+  const requestedDiscount = discount.type === 'percentage'
+    ? grossTotal * (discount.value / 100)
+    : discount.value;
+
+  return roundCurrency(Math.min(Math.max(0, grossTotal), Math.max(0, requestedDiscount)));
+};
 
 export const buildManualSaleInsuranceFields = (
   includeInsurance: boolean,
-  baseValue?: number
-): Record<'insurance_base_value' | 'insurance_rate' | 'insurance_value', number> => {
-  if (!includeInsurance || baseValue == null) {
-    return {
-      insurance_base_value: 0,
-      insurance_rate: 0,
-      insurance_value: 0,
-    };
-  }
-
-  const insuranceValue = calculateManualSaleInsurance(baseValue);
-
-  return {
-    insurance_base_value: baseValue,
-    insurance_rate: 15,
-    insurance_value: insuranceValue,
-  };
-};
+  insuranceValue?: number
+): Record<'insurance_value', number> => ({
+  insurance_value: includeInsurance && insuranceValue != null
+    ? roundCurrency(Math.max(0, insuranceValue))
+    : 0,
+});

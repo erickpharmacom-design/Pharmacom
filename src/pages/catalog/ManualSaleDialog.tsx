@@ -48,14 +48,13 @@ import {
   isValidZipCodeBR,
 } from '@/utils/format';
 import {
+  calculateManualSaleDiscount,
   calculateManualSaleGrandTotal,
   calculateManualSaleTotals,
-  calculateManualSaleInsurance,
   isCompleteManualSaleAddress,
-  MANUAL_SALE_INSURANCE_RATE,
   normalizeManualSaleSellerId,
   normalizeManualPercentageInput,
-  parseManualSaleInsuranceBase,
+  parseManualSaleInsuranceValue,
   parseManualSaleDiscount,
   parseManualSaleShippingValue,
 } from '@/utils/manualSale';
@@ -192,7 +191,7 @@ const ManualSaleDialog = ({
   const [savingClient, setSavingClient] = useState(false);
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [includeInsurance, setIncludeInsurance] = useState(false);
-  const [insuranceBaseValue, setInsuranceBaseValue] = useState('');
+  const [insuranceValueInput, setInsuranceValueInput] = useState('');
   const [discountEnabled, setDiscountEnabled] = useState(false);
   const [discountType, setDiscountType] = useState<CatalogDiscount['type']>('fixed');
   const [discountValue, setDiscountValue] = useState('');
@@ -214,7 +213,7 @@ const ManualSaleDialog = ({
     setShowAdditionalClientDetails(false);
     setAddressLookup({ mainLoading: false, deliveryLoading: false, mainError: null, deliveryError: null });
     setIncludeInsurance(false);
-    setInsuranceBaseValue('');
+    setInsuranceValueInput('');
     setDiscountEnabled(false);
     setDiscountType('fixed');
     setDiscountValue('');
@@ -332,42 +331,37 @@ const ManualSaleDialog = ({
 
   let parsedDiscount: CatalogDiscount | undefined;
   let discountValidationError: string | undefined;
-  try {
-    parsedDiscount = parseManualSaleDiscount(
-      discountEnabled,
-      discountType,
-      discountValue
-    );
-  } catch (caught) {
-    parsedDiscount = undefined;
-    discountValidationError = caught instanceof Error ? caught.message : 'Desconto inválido.';
+  const discountHasValue = discountValue.trim().length > 0;
+  if (discountEnabled && discountHasValue) {
+    try {
+      parsedDiscount = parseManualSaleDiscount(true, discountType, discountValue);
+    } catch (caught) {
+      parsedDiscount = undefined;
+      discountValidationError = caught instanceof Error ? caught.message : 'Desconto inválido.';
+    }
   }
 
-  const hasInvalidDiscount = discountEnabled && Boolean(discountValidationError);
+  const hasInvalidDiscount = discountEnabled && discountHasValue && Boolean(discountValidationError);
 
   const totals = calculateManualSaleTotals(
     products.map((product) => ({
       price: parsePrice(product.price),
       quantity: quantities[product.product_id] ?? 1,
-    })),
-    parsedDiscount
+    }))
   );
 
-  let insuranceBasePreview: number | undefined;
   let insuranceValuePreview: number | undefined;
-  if (includeInsurance && insuranceBaseValue) {
+  if (includeInsurance && insuranceValueInput) {
     try {
-      insuranceBasePreview = parseManualSaleInsuranceBase(insuranceBaseValue);
-      insuranceValuePreview = calculateManualSaleInsurance(insuranceBasePreview);
+      insuranceValuePreview = parseManualSaleInsuranceValue(insuranceValueInput);
     } catch {
-      insuranceBasePreview = undefined;
       insuranceValuePreview = undefined;
     }
   }
 
   let shippingValuePreview = 0;
   let shippingValidationError: string | undefined;
-  if (sendProductsToClient) {
+  if (sendProductsToClient && shippingValueInput) {
     try {
       shippingValuePreview = parseManualSaleShippingValue(shippingValueInput);
     } catch (caught) {
@@ -375,10 +369,16 @@ const ManualSaleDialog = ({
     }
   }
 
-  const manualSaleGrandTotal = calculateManualSaleGrandTotal(
-    totals.total,
+  const manualSaleGrossTotal = calculateManualSaleGrandTotal(
+    totals.subtotal,
     shippingValuePreview,
     insuranceValuePreview ?? 0
+  );
+  const manualSaleDiscount = calculateManualSaleDiscount(manualSaleGrossTotal, parsedDiscount);
+  const manualSaleGrandTotal = calculateManualSaleGrandTotal(
+    manualSaleGrossTotal - manualSaleDiscount,
+    0,
+    0
   );
 
   const updateClientForm = (field: keyof QuickClientForm, value: string) => {
@@ -670,24 +670,22 @@ const ManualSaleDialog = ({
       return;
     }
 
-    if (hasInvalidDiscount) {
-      setError(discountValidationError || 'Desconto inválido.');
+    if (discountEnabled && !parsedDiscount) {
+      setError(discountValidationError || 'Informe um desconto maior que zero.');
       return;
     }
     const discount = parsedDiscount;
-    if (discount?.type === 'fixed' && discount.value >= totals.subtotal) {
-      setError('O desconto fixo deve ser menor que o subtotal da venda.');
+    if (discount?.type === 'fixed' && discount.value >= manualSaleGrossTotal) {
+      setError('O desconto fixo deve ser menor que o valor total da venda.');
       return;
     }
 
-    let insuranceBase: number | undefined;
     let insuranceValue: number | undefined;
     if (includeInsurance) {
       try {
-        insuranceBase = parseManualSaleInsuranceBase(insuranceBaseValue);
-        insuranceValue = calculateManualSaleInsurance(insuranceBase);
+        insuranceValue = parseManualSaleInsuranceValue(insuranceValueInput);
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : 'Informe o valor usado no cálculo do seguro.');
+        setError(caught instanceof Error ? caught.message : 'Informe o valor do seguro.');
         return;
       }
     }
@@ -740,7 +738,6 @@ const ManualSaleDialog = ({
         clientId: selectedClient.client_id,
         clientName: selectedClient.full_name,
         includeInsurance,
-        insuranceBaseValue: insuranceBase,
         insuranceValue,
         shippingValue,
         discount,
@@ -1359,7 +1356,7 @@ const ManualSaleDialog = ({
                     <ShieldCheck className={`h-5 w-5 ${includeInsurance ? 'text-emerald-300' : 'text-text-secondary'}`} />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-[#e5eef9]">Seguro da venda</p>
-                      <p className="text-xs leading-relaxed text-text-secondary">Aplicado em 15% sobre o valor total informado pelo vendedor.</p>
+                      <p className="text-xs leading-relaxed text-text-secondary">Informe o valor exato que será cobrado pelo seguro.</p>
                     </div>
                     <span className={`h-5 w-9 rounded-full p-0.5 transition ${includeInsurance ? 'bg-emerald-500' : 'bg-white/15'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${includeInsurance ? 'translate-x-4' : ''}`} /></span>
                   </button>
@@ -1367,13 +1364,13 @@ const ManualSaleDialog = ({
                   {includeInsurance && (
                     <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.045] p-3">
                       <label>
-                        <span className={labelClassName}>Valor total para cálculo do seguro *</span>
+                        <span className={labelClassName}>Valor do seguro *</span>
                         <div className="relative">
                           <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-emerald-300">R$</span>
                           <input
                             className={`${inputClassName} border-emerald-400/20 pl-9 focus:border-emerald-400/60 focus:ring-emerald-400/15`}
-                            value={insuranceBaseValue ? (Number(insuranceBaseValue) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}
-                            onChange={(event) => setInsuranceBaseValue(event.target.value.replace(/\D/g, ''))}
+                            value={insuranceValueInput ? (Number(insuranceValueInput) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}
+                            onChange={(event) => setInsuranceValueInput(event.target.value.replace(/\D/g, ''))}
                             inputMode="decimal"
                             placeholder="0,00"
                             aria-describedby="insurance-base-help"
@@ -1381,61 +1378,8 @@ const ManualSaleDialog = ({
                         </div>
                       </label>
                       <p id="insurance-base-help" className="mt-2 text-[11px] leading-4 text-[#a9c9b6]">
-                        Informe manualmente o valor usado como base. O frete é preenchido separadamente.
+                        Este valor será enviado diretamente como o valor do seguro.
                       </p>
-                      {insuranceBasePreview != null && insuranceValuePreview != null ? (
-                        <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-emerald-400/15 bg-emerald-500/[0.06] px-2.5 py-2 text-xs">
-                          <span className="text-[#b8d8c2]">Seguro (15%)</span>
-                          <strong className="tabular-nums text-emerald-200">{formatCurrency(insuranceValuePreview)}</strong>
-                        </div>
-                      ) : null}
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => { setDiscountEnabled((current) => !current); setError(null); }}
-                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${discountEnabled ? 'border-violet-400/35 bg-violet-500/[0.07]' : 'border-white/10 bg-white/[0.02]'}`}
-                  >
-                    <Tag className={`h-5 w-5 ${discountEnabled ? 'text-violet-300' : 'text-text-secondary'}`} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-[#e5eef9]">Desconto opcional</p>
-                      <p className="text-xs text-text-secondary">Aplique um valor fixo ou percentual.</p>
-                    </div>
-                    <span className={`h-5 w-9 rounded-full p-0.5 transition ${discountEnabled ? 'bg-violet-500' : 'bg-white/15'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${discountEnabled ? 'translate-x-4' : ''}`} /></span>
-                  </button>
-
-                  {discountEnabled && (
-                    <div className="grid gap-2 rounded-xl border border-violet-400/20 bg-violet-500/[0.04] p-3 sm:grid-cols-[180px_1fr]">
-                      <div className="flex rounded-lg border border-white/10 bg-white/[0.03] p-1">
-                        <button type="button" onClick={() => { setDiscountType('fixed'); setDiscountValue(''); }} className={`flex-1 rounded-md py-2 text-xs font-semibold ${discountType === 'fixed' ? 'bg-violet-500/20 text-violet-200' : 'text-text-secondary'}`}>R$ Fixo</button>
-                        <button type="button" onClick={() => { setDiscountType('percentage'); setDiscountValue(''); }} className={`flex-1 rounded-md py-2 text-xs font-semibold ${discountType === 'percentage' ? 'bg-violet-500/20 text-violet-200' : 'text-text-secondary'}`}>% Percentual</button>
-                      </div>
-                      <div className="relative">
-                        {discountType === 'fixed' ? <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-violet-300">R$</span> : <Percent className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-violet-300" />}
-                        <input
-                          className={`${inputClassName} pl-9 ${discountValidationError ? 'border-rose-400/60 focus:border-rose-400 focus:ring-rose-400/15' : ''}`}
-                          value={discountType === 'fixed' && discountValue ? (Number(discountValue) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : discountValue}
-                          onChange={(event) => {
-                            const nextValue = discountType === 'fixed'
-                              ? event.target.value.replace(/\D/g, '')
-                              : normalizeManualPercentageInput(event.target.value);
-                            setDiscountValue(nextValue);
-                            setError(null);
-                          }}
-                          inputMode="decimal"
-                          placeholder={discountType === 'fixed' ? '0,00' : 'Ex.: 10'}
-                          aria-invalid={Boolean(discountValidationError)}
-                          aria-describedby={discountValidationError ? 'manual-sale-discount-error' : undefined}
-                        />
-                      </div>
-                      {discountValidationError ? (
-                        <p id="manual-sale-discount-error" className="sm:col-span-2 text-xs text-rose-300">
-                          {discountValidationError}
-                        </p>
-                      ) : discountType === 'percentage' ? (
-                        <p className="sm:col-span-2 text-[11px] text-[#baa8d9]">Informe um percentual maior que 0 e menor que 100%.</p>
-                      ) : null}
                     </div>
                   )}
 
@@ -1445,8 +1389,6 @@ const ManualSaleDialog = ({
                       setSendProductsToClient((current) => {
                         if (current) {
                           setShippingValueInput('');
-                          setIncludeInsurance(false);
-                          setInsuranceBaseValue('');
                         }
                         return !current;
                       });
@@ -1494,32 +1436,72 @@ const ManualSaleDialog = ({
                       )}
                     </div>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => { setDiscountEnabled((current) => !current); setError(null); }}
+                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${discountEnabled ? 'border-violet-400/35 bg-violet-500/[0.07]' : 'border-white/10 bg-white/[0.02]'}`}
+                  >
+                    <Tag className={`h-5 w-5 ${discountEnabled ? 'text-violet-300' : 'text-text-secondary'}`} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-[#e5eef9]">Desconto opcional</p>
+                      <p className="text-xs text-text-secondary">Aplicado sobre produtos, seguro e frete.</p>
+                    </div>
+                    <span className={`h-5 w-9 rounded-full p-0.5 transition ${discountEnabled ? 'bg-violet-500' : 'bg-white/15'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${discountEnabled ? 'translate-x-4' : ''}`} /></span>
+                  </button>
+
+                  {discountEnabled && (
+                    <div className="grid gap-2 rounded-xl border border-violet-400/20 bg-violet-500/[0.04] p-3 sm:grid-cols-[180px_1fr]">
+                      <div className="flex rounded-lg border border-white/10 bg-white/[0.03] p-1">
+                        <button type="button" onClick={() => { setDiscountType('fixed'); setDiscountValue(''); }} className={`flex-1 rounded-md py-2 text-xs font-semibold ${discountType === 'fixed' ? 'bg-violet-500/20 text-violet-200' : 'text-text-secondary'}`}>R$ Fixo</button>
+                        <button type="button" onClick={() => { setDiscountType('percentage'); setDiscountValue(''); }} className={`flex-1 rounded-md py-2 text-xs font-semibold ${discountType === 'percentage' ? 'bg-violet-500/20 text-violet-200' : 'text-text-secondary'}`}>% Percentual</button>
+                      </div>
+                      <div className="relative">
+                        {discountType === 'fixed' ? <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-violet-300">R$</span> : <Percent className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-violet-300" />}
+                        <input
+                          className={`${inputClassName} pl-9 ${discountValidationError ? 'border-rose-400/60 focus:border-rose-400 focus:ring-rose-400/15' : ''}`}
+                          value={discountType === 'fixed' && discountValue ? (Number(discountValue) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : discountValue}
+                          onChange={(event) => {
+                            const nextValue = discountType === 'fixed'
+                              ? event.target.value.replace(/\D/g, '')
+                              : normalizeManualPercentageInput(event.target.value);
+                            setDiscountValue(nextValue);
+                            setError(null);
+                          }}
+                          inputMode="decimal"
+                          placeholder={discountType === 'fixed' ? '0,00' : 'Ex.: 10'}
+                          aria-invalid={Boolean(discountValidationError)}
+                          aria-describedby={discountValidationError ? 'manual-sale-discount-error' : undefined}
+                        />
+                      </div>
+                      {discountValidationError ? (
+                        <p id="manual-sale-discount-error" className="sm:col-span-2 text-xs text-rose-300">
+                          {discountValidationError}
+                        </p>
+                      ) : (
+                        <p className="sm:col-span-2 text-[11px] text-[#baa8d9]">
+                          {discountType === 'percentage'
+                            ? 'Percentual entre 0 e 100%, aplicado sobre o valor total.'
+                            : 'Valor fixo descontado do valor total.'}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </section>
               </div>
 
               <aside className="rounded-xl border border-white/10 bg-[#0c1623] p-4 sm:p-5">
-                <div className="flex items-center justify-between gap-3">
-                  <h4 className="text-base font-semibold text-[#edf4ff]">Resumo</h4>
-                  <span className="text-xl font-bold tabular-nums text-primary">{hasInvalidDiscount || shippingValidationError ? '—' : formatCurrency(manualSaleGrandTotal)}</span>
-                </div>
+                <h4 className="text-base font-semibold text-[#edf4ff]">Resumo</h4>
                 <dl className="mt-4 space-y-3.5 text-base">
                   <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Subtotal</dt><dd className="font-semibold tabular-nums text-[#dce8f8]">{formatCurrency(totals.subtotal)}</dd></div>
                   <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Seguro</dt><dd className="font-semibold tabular-nums text-emerald-300">{formatCurrency(insuranceValuePreview ?? 0)}</dd></div>
                   <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Frete</dt><dd className="font-semibold tabular-nums text-primary">{shippingValidationError ? 'Valor inválido' : formatCurrency(shippingValuePreview)}</dd></div>
-                  <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Desconto</dt><dd className="font-semibold tabular-nums text-violet-300">{hasInvalidDiscount ? 'Valor inválido' : `− ${formatCurrency(totals.discount)}`}</dd></div>
-                </dl>
-                {includeInsurance && (
-                  <div className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/[0.06] p-3">
-                    <p className="flex items-center gap-2 text-xs font-semibold text-emerald-300"><ShieldCheck className="h-4 w-4" /> Seguro calculado pelo valor informado</p>
-                    {insuranceBasePreview != null && insuranceValuePreview != null ? (
-                      <p className="mt-1 text-xs leading-relaxed text-[#a9c9b6]">
-                        Base manual: <strong className="text-emerald-200">{formatCurrency(insuranceBasePreview)}</strong> · Seguro (15%): <strong className="text-emerald-200">{formatCurrency(insuranceValuePreview)}</strong>. A base pode incluir frete.
-                      </p>
-                    ) : (
-                      <p className="mt-1 text-xs leading-relaxed text-[#a9c9b6]">Informe a base manual para calcular o seguro.</p>
-                    )}
+                  <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Desconto</dt><dd className="font-semibold tabular-nums text-violet-300">{hasInvalidDiscount ? 'Valor inválido' : `− ${formatCurrency(manualSaleDiscount)}`}</dd></div>
+                  <div className="flex items-end justify-between gap-3 border-t border-white/10 pt-4">
+                    <dt className="text-base font-bold text-[#edf4ff]">Valor final</dt>
+                    <dd className="text-2xl font-bold tabular-nums text-primary">{formatCurrency(manualSaleGrandTotal)}</dd>
                   </div>
-                )}
+                </dl>
               </aside>
             </div>
 
