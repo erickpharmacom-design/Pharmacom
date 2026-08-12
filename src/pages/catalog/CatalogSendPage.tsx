@@ -6,6 +6,7 @@ import {
   Percent,
   Phone,
   Plus,
+  ReceiptText,
   Search,
   Send,
   Shield,
@@ -20,6 +21,7 @@ import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import SectionCard from '@/components/ui/SectionCard';
+import ManualSaleDialog from '@/pages/catalog/ManualSaleDialog';
 import {
   getAllClients,
   getMetaProducts,
@@ -51,8 +53,10 @@ const CatalogSendPage = () => {
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [selectedItems, setSelectedItems] = useState<Map<number, MetaProduct>>(new Map());
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [manualSaleOpen, setManualSaleOpen] = useState(false);
   const [sendMode, setSendMode] = useState<'standard' | 'manual'>('standard');
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [clientMode, setClientMode] = useState<'search' | 'phone'>('search');
@@ -105,16 +109,28 @@ const CatalogSendPage = () => {
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  const toggleSelect = useCallback((id: number) => {
+  const toggleSelect = useCallback((product: MetaProduct) => {
+    const id = product.product_id;
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
+    setSelectedItems((prev) => {
+      const next = new Map(prev);
+      if (next.has(id)) next.delete(id);
+      else next.set(id, product);
+      return next;
+    });
   }, []);
 
-  const selectedProducts = products.filter((p) => selected.has(p.product_id));
+  const clearSelection = useCallback(() => {
+    setSelected(new Set());
+    setSelectedItems(new Map());
+  }, []);
+
+  const selectedProducts = Array.from(selectedItems.values());
 
   const openModal = useCallback(async (mode: 'standard' | 'manual' = 'manual') => {
     setSendMode(mode);
@@ -204,8 +220,11 @@ const CatalogSendPage = () => {
         await sendManualCatalog(
           productIds.map((id) => ({ id, quantity: quantities[id] ?? 1 })),
           phone,
-          includeInsurance,
-          discount
+          {
+            includeInsurance,
+            discount,
+            sendProductsToClient: true,
+          }
         );
       } else {
         await sendCatalogToClient(productIds, phone, includeInsurance, discount);
@@ -214,7 +233,7 @@ const CatalogSendPage = () => {
         description: `${productIds.length} produto${productIds.length !== 1 ? 's' : ''} enviado${productIds.length !== 1 ? 's' : ''} ao cliente.`
       });
       setModalOpen(false);
-      setSelected(new Set());
+      clearSelection();
     } catch (err) {
       setSendError(err instanceof Error ? err.message : 'Falha ao enviar catálogo.');
     } finally {
@@ -287,7 +306,7 @@ const CatalogSendPage = () => {
                   <button
                     key={product.product_id}
                     type="button"
-                    onClick={() => toggleSelect(product.product_id)}
+                    onClick={() => toggleSelect(product)}
                     className={`group relative flex flex-col rounded-2xl border p-3 text-left transition-all duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
                       isSelected
                         ? 'border-primary/55 bg-primary/[0.07] shadow-[0_0_0_1px_rgba(63,169,245,0.25),0_4px_20px_rgba(63,169,245,0.1)]'
@@ -395,7 +414,7 @@ const CatalogSendPage = () => {
                       </span>
                       <button
                         type="button"
-                        onClick={() => toggleSelect(p.product_id)}
+                        onClick={() => toggleSelect(p)}
                         className="shrink-0 text-text-secondary transition-colors hover:text-rose-300"
                         aria-label={`Remover ${p.title}`}
                       >
@@ -405,23 +424,33 @@ const CatalogSendPage = () => {
                   ))}
                 </ul>
 
-                <div className="flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void openModal('manual')}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.3)] transition hover:bg-primary-dark"
-                  >
-                    <Send className="h-4 w-4" />
-                    Enviar ao cliente
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelected(new Set())}
-                    className="w-full rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-text-secondary transition hover:border-white/20 hover:text-white"
-                  >
-                    Limpar seleção
-                  </button>
-                </div>
+                {manualSaleOpen ? null : (
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void openModal('manual')}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.3)] transition hover:bg-primary-dark"
+                    >
+                      <Send className="h-4 w-4" />
+                      Enviar ao cliente
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setManualSaleOpen(true)}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-primary/35 bg-primary/[0.06] px-4 py-3 text-sm font-semibold text-[#9fd5fb] transition hover:border-primary/60 hover:bg-primary/[0.11]"
+                    >
+                      <ReceiptText className="h-4 w-4" />
+                      Registrar venda manual
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearSelection}
+                      className="w-full rounded-xl border border-white/10 px-4 py-2 text-xs font-medium text-text-secondary transition hover:border-white/20 hover:text-white"
+                    >
+                      Limpar seleção
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -429,7 +458,7 @@ const CatalogSendPage = () => {
       </div>
 
       {/* Mobile floating cart bar */}
-      {selected.size > 0 && (
+      {selected.size > 0 && !manualSaleOpen ? (
         <div className="fixed inset-x-0 bottom-0 z-50 flex items-center gap-3 border-t border-white/15 bg-[rgba(10,17,28,0.97)] px-4 py-3 backdrop-blur-xl lg:hidden">
           <div className="flex items-center gap-2 text-sm text-[#e3ebf7]">
             <ShoppingCart className="h-4 w-4 text-primary" />
@@ -440,10 +469,19 @@ const CatalogSendPage = () => {
           </div>
           <button
             type="button"
-            onClick={() => setSelected(new Set())}
+            onClick={clearSelection}
             className="ml-auto text-xs text-text-secondary transition-colors hover:text-white"
           >
             Limpar
+          </button>
+          <button
+            type="button"
+            onClick={() => setManualSaleOpen(true)}
+            className="inline-flex items-center gap-2 rounded-xl border border-primary/35 bg-primary/[0.07] px-3 py-2.5 text-sm font-semibold text-primary"
+            aria-label="Registrar venda manual"
+          >
+            <ReceiptText className="h-4 w-4" />
+            <span className="hidden sm:inline">Venda manual</span>
           </button>
           <button
             type="button"
@@ -454,7 +492,7 @@ const CatalogSendPage = () => {
             Enviar ao cliente
           </button>
         </div>
-      )}
+      ) : null}
 
       {/* Send confirmation modal */}
       <ModalShell
@@ -852,6 +890,24 @@ const CatalogSendPage = () => {
           </div>
         </div>
       </ModalShell>
+
+      <ManualSaleDialog
+        open={manualSaleOpen}
+        products={selectedProducts}
+        onClose={() => setManualSaleOpen(false)}
+        onComplete={() => {
+          setManualSaleOpen(false);
+          clearSelection();
+          (async () => {
+            try {
+              const data = await getMetaProducts();
+              setProducts(data);
+            } catch (err) {
+              setLoadError(err instanceof Error ? err.message : 'Falha ao recarregar produtos.');
+            }
+          })();
+        }}
+      />
     </div>
   );
 };

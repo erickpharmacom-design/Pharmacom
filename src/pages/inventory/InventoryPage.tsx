@@ -161,6 +161,7 @@ const InventoryPage = () => {
   const [balanceSearchError, setBalanceSearchError] = useState<string | null>(null);
   const [historyDateFrom, setHistoryDateFrom] = useState(initialHistoryPeriod.from);
   const [historyDateTo, setHistoryDateTo] = useState(initialHistoryPeriod.to);
+  const [historyFiltering, setHistoryFiltering] = useState(false);
   const [responsibleNames, setResponsibleNames] = useState<string[]>([]);
   const [loadingMoreMovements, setLoadingMoreMovements] = useState(false);
   const [hasMoreMovements, setHasMoreMovements] = useState(true);
@@ -286,6 +287,7 @@ const InventoryPage = () => {
       if (inventoryRequestIdRef.current !== requestId) return;
       loadingRef.current = false;
       setRefreshingData(false);
+      setHistoryFiltering(false);
       setPageLoading(false);
     }
   }, [historyDateFrom, historyDateTo]);
@@ -485,14 +487,14 @@ const InventoryPage = () => {
 
   const handleHistoryDateRangeChange = useCallback((from: string, to: string) => {
     if (!from || !to) return;
-    if (from <= to) {
-      setHistoryDateFrom(from);
-      setHistoryDateTo(to);
-      return;
-    }
-    setHistoryDateFrom(to);
-    setHistoryDateTo(from);
-  }, []);
+    const nextFrom = from <= to ? from : to;
+    const nextTo = from <= to ? to : from;
+    if (nextFrom === historyDateFrom && nextTo === historyDateTo) return;
+
+    setHistoryFiltering(true);
+    setHistoryDateFrom(nextFrom);
+    setHistoryDateTo(nextTo);
+  }, [historyDateFrom, historyDateTo]);
 
   const critical = balances.filter(
     (stock) => stock.minThreshold > 0 && stock.quantity <= stock.minThreshold
@@ -725,6 +727,7 @@ const InventoryPage = () => {
         dateFrom={historyDateFrom}
         dateTo={historyDateTo}
         refreshing={refreshingData}
+        filtering={historyFiltering}
         hasMoreMovements={hasMoreMovements}
         loadingMoreMovements={loadingMoreMovements}
         onDateRangeChange={handleHistoryDateRangeChange}

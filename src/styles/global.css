@@ -24,6 +24,7 @@
 
 html, body, #root {
   height: 100%;
+  max-width: 100%;
   scrollbar-width: auto;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
@@ -137,6 +138,9 @@ body {
 
 .app-shell {
   @apply bg-background text-text-primary min-h-screen flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.018), rgba(255, 255, 255, 0));
 }
@@ -312,6 +316,11 @@ body {
 
   .card-surface {
     border-radius: 1rem;
+  }
+
+  .app-shell main {
+    min-width: 0;
+    overflow-x: clip;
   }
 
   .table-grid {
@@ -1021,5 +1030,27 @@ body {
 
   .login-floating {
     animation: none !important;
+  }
+}
+
+/* The manual-sale flow keeps a larger desktop width while still adapting for smaller screens. */
+.manual-sale-dialog {
+  width: min(900px, 96vw) !important;
+  max-width: 900px;
+  border-radius: 1.5rem;
+}
+
+@media (max-width: 1024px) {
+  .manual-sale-dialog {
+    width: min(86vw, 760px) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .overlay-panel.manual-sale-dialog {
+    width: calc(100vw - 16px) !important;
+    height: auto;
+    max-height: calc(100dvh - 16px);
+    border-radius: 1.25rem;
   }
 }

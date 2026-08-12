@@ -91,6 +91,9 @@ export interface Client {
 export interface Seller {
   id: string;
   name: string;
+  userId?: string;
+  phone?: string;
+  isActive?: boolean;
 }
 
 export interface ClientDetails {

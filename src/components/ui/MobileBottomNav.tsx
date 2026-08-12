@@ -18,14 +18,14 @@ const MobileBottomNav = () => {
               key={item.path}
               to={item.path}
               className={clsx(
-                'flex min-h-[3.8rem] flex-col items-center justify-center gap-1 rounded-lg px-1.5 py-2 text-[10px] font-medium leading-tight transition',
+                'flex min-h-[3.8rem] min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[10px] font-medium leading-tight transition',
                 active
                   ? 'bg-primary/18 text-primary'
                   : 'text-text-secondary hover:bg-white/7 hover:text-white'
               )}
             >
               <item.icon className="h-4 w-4 shrink-0" />
-              <span>{item.label}</span>
+              <span className="max-w-full break-words text-center">{item.label}</span>
             </Link>
           );
         })}

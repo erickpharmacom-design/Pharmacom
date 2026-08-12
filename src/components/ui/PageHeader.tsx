@@ -16,9 +16,9 @@ const PageHeader = ({ title, description, action, breadcrumbs, compact }: PageHe
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-white sm:text-[1.65rem]">{title}</h1>
-          {description && <p className="mt-1 text-sm text-text-secondary">{description}</p>}
+          {description && <p className="mt-1 break-words text-sm text-text-secondary">{description}</p>}
         </div>
-        {action && <div className="w-full sm:w-auto sm:flex-shrink-0">{action}</div>}
+        {action && <div className="w-full min-w-0 sm:w-auto sm:flex-shrink-0">{action}</div>}
       </div>
     </div>
   );

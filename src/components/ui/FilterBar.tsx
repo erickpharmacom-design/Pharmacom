@@ -19,7 +19,7 @@ const FilterBar = ({ searchPlaceholder, searchValue, onSearchChange, actions, ch
       />
       {children}
     </div>
-    {actions && <div className="flex w-full items-center justify-end gap-2 sm:w-auto sm:justify-start">{actions}</div>}
+    {actions && <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-nowrap sm:justify-start">{actions}</div>}
   </div>
 );
 

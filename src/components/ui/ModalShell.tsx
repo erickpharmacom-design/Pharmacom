@@ -54,12 +54,12 @@ const ModalShell = ({
         aria-modal="true"
       >
         <div className="overlay-panel-scroll">
-          <div className="mb-5 flex items-center justify-between gap-4">
-            <h3 className="text-xl font-semibold text-[#e7eef8]">{title}</h3>
+          <div className="mb-5 flex items-start justify-between gap-4">
+            <h3 className="min-w-0 break-words text-xl font-semibold text-[#e7eef8]">{title}</h3>
             <button
               type="button"
               onClick={onClose}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#2d4259] text-[#b8c3d2] transition-colors hover:border-[#57779a] hover:text-white"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#2d4259] text-[#b8c3d2] transition-colors hover:border-[#57779a] hover:text-white"
               aria-label="Fechar janela"
             >
               <X className="h-4 w-4" />

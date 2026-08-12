@@ -278,7 +278,8 @@ const CrmIndicators = () => {
 
       {/* Filtro de período */}
       <div className="mt-3 flex flex-wrap items-center gap-2.5">
-        <div className="flex gap-0 overflow-hidden rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5">
+        <div className="max-w-full overflow-x-auto overscroll-x-contain">
+          <div className="flex w-max gap-0 rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5">
           {DATE_PRESETS.map((preset) => (
             <button
               key={preset.id}
@@ -293,6 +294,7 @@ const CrmIndicators = () => {
               {preset.label}
             </button>
           ))}
+          </div>
         </div>
 
         {datePreset === 'custom' && (

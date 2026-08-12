@@ -2,6 +2,7 @@ import { purchaseOrders, saleOrders } from '@/mocks/orders';
 import { PurchaseOrder, SaleOrder } from '@/types/domain';
 import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage, fetchWithAuth, parseNumberSafe } from '@/lib/api';
 import { clampPercentage } from '@/utils/profitability';
+import { findTrackingValue, getExplicitDiscountSource, resolveOrderDiscount } from '@/utils/orderNormalization';
 
 const buildLabelPageUrl = (frente: string, verso: string): string => {
   const html = `<!DOCTYPE html>
@@ -67,6 +68,7 @@ export interface SaleOrderRecord {
   seller_name: string | null;
   order_status: string;
   subtotal: number;
+  discount: number;
   shipping_value: number;
   payment_fee_value: number;
   total_amount: number;
@@ -218,6 +220,29 @@ export const getSalesOrders = async ({
   return list.map((item: Record<string, unknown>) => {
     const orderId = parseNumberSafe(item.sale_order_id ?? item.id);
     const orderSeller = sellersByOrderId.get(orderId);
+    const trackingCode = findTrackingValue(item.order_tracking_code ?? item.tracking_code ?? item.trackingCode ?? item.tracking, [
+      'order_tracking_code', 'tracking_code', 'trackingCode', 'trackingNumber', 'tracking_number'
+    ]);
+    const trackingStatus = findTrackingValue(item.order_tracking_status ?? item.tracking_status ?? item.trackingStatus ?? item.tracking, [
+      'order_tracking_status', 'tracking_status', 'trackingStatus'
+    ]);
+
+    const subtotal = parseNumberSafe(item.subtotal);
+    const shippingValue = parseNumberSafe(item.shipping_value);
+    const insuranceValue = parseNumberSafe(item.insurance_value);
+    const paymentFeeValue = parseNumberSafe(item.payment_fee_value);
+    const totalAmount = parseNumberSafe(item.total_amount);
+    const explicitDiscountSource = getExplicitDiscountSource(item);
+    const discount = resolveOrderDiscount({
+      explicitDiscount: explicitDiscountSource === null || explicitDiscountSource === undefined
+        ? null
+        : parseNumberSafe(explicitDiscountSource),
+      subtotal,
+      shippingValue,
+      insuranceValue,
+      paymentFeeValue,
+      totalAmount,
+    });
 
     return {
       sale_order_id: orderId,
@@ -228,17 +253,18 @@ export const getSalesOrders = async ({
       seller_id: orderSeller?.id ?? null,
       seller_name: orderSeller?.name ?? null,
       order_status: (item.order_status ?? item.status) as string,
-      subtotal: item.subtotal as number,
-      shipping_value: item.shipping_value as number,
-      payment_fee_value: item.payment_fee_value as number,
-      total_amount: item.total_amount as number,
+      subtotal,
+      discount,
+      shipping_value: shippingValue,
+      payment_fee_value: paymentFeeValue,
+      total_amount: totalAmount,
       include_insurance: (item.include_insurance ?? false) as boolean,
-      insurance_value: (item.insurance_value ?? 0) as number,
+      insurance_value: insuranceValue,
       payment_type: item.payment_type as string,
       payment_status: item.payment_status as string,
       paid_at: item.paid_at as string | null,
-      order_tracking_code: item.order_tracking_code as string | null,
-      order_tracking_status: (item.order_tracking_status ?? null) as string | null,
+      order_tracking_code: trackingCode as string | null,
+      order_tracking_status: trackingStatus as string | null,
       label_printed_at: item.label_printed_at as string | null,
       items_count: item.items_count as number,
       products: (item.products ?? []) as SaleOrderRecord['products'],
@@ -313,6 +339,7 @@ export interface ScoreboardMonthStats {
   insurance_total: number;
   pix_revenue: number;
   card_revenue: number;
+  cash_revenue: number;
 }
 
 export interface ScoreboardDailyPoint {
@@ -404,6 +431,7 @@ const normalizeMonthStats = (raw: Record<string, unknown> | undefined): Scoreboa
   insurance_total: parseNumberSafe(raw?.insurance_total),
   pix_revenue: parseNumberSafe(raw?.pix_revenue),
   card_revenue: parseNumberSafe(raw?.card_revenue),
+  cash_revenue: parseNumberSafe(raw?.cash_revenue),
 });
 
 const normalizeDailySeries = (raw: unknown): ScoreboardDailyPoint[] =>
@@ -772,6 +800,7 @@ export const getCrmIndicators = async ({
           insurance_total: parseNumberSafe(m.insurance_total),
           pix_revenue: parseNumberSafe(m.pix_revenue),
           card_revenue: parseNumberSafe(m.card_revenue),
+          cash_revenue: parseNumberSafe(m.cash_revenue),
           discounts_total: parseNumberSafe(m.discounts_total),
           net_revenue: parseNumberSafe(m.net_revenue),
           cmv: parseNumberSafe(m.cmv),

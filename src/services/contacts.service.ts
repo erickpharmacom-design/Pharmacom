@@ -1,4 +1,5 @@
 import { Client, ClientDetails, Seller, Supplier } from '@/types/domain';
+import { findClientRecordById } from '@/utils/clientSelection';
 import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
 import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage } from '@/lib/api';
 
@@ -82,9 +83,11 @@ interface SuppliersApiRecord {
 interface SellersApiRecord {
   id?: string | number;
   seller_id?: string | number;
+  user_id?: string | null;
   name?: string | null;
   seller_name?: string | null;
   full_name?: string | null;
+  phone?: string | null;
   is_active?: boolean | null;
   total_count?: number;
   total_pages?: number;
@@ -409,17 +412,35 @@ export const getClientDetails = async (
   page = 1,
   perPage?: number
 ): Promise<ClientDetailsResult> => {
-  const records = await requestClients({ id, page, perPage });
-  const clientRecord = records[0];
+  const firstPage = Math.max(1, page);
+  const maxLookupPage = firstPage + 49;
+  let currentPage = firstPage;
+  let totalPages = firstPage;
+  const seenPages = new Set<string>();
 
-  if (!clientRecord) {
-    throw new Error('Cliente não encontrado.');
+  while (currentPage <= totalPages && currentPage <= maxLookupPage) {
+    const records = await requestClients({ id, page: currentPage, perPage });
+    const pagination = getPagination(records, currentPage);
+    const clientRecord = findClientRecordById(records, id);
+
+    if (clientRecord) {
+      return {
+        client: mapClientDetails(clientRecord),
+        ...pagination
+      };
+    }
+
+    if (records.length === 0) break;
+
+    const pageSignature = records.map((record) => String(record.id)).join(',');
+    if (seenPages.has(pageSignature)) break;
+    seenPages.add(pageSignature);
+
+    totalPages = Math.max(currentPage, pagination.totalPages);
+    currentPage += 1;
   }
 
-  return {
-    client: mapClientDetails(clientRecord),
-    ...getPagination(records, page)
-  };
+  throw new Error('Não foi possível carregar os dados do cliente selecionado.');
 };
 
 export const getAddressByCep = async (cep: string): Promise<CepAddressResult> => {
@@ -758,6 +779,9 @@ export const inactivateSupplier = async (id: string): Promise<void> => {
 const toSeller = (record: SellersApiRecord): Seller | null => {
   const id = normalizeUnknownText(record.id ?? record.seller_id).trim();
   const name = normalizeText(record.name ?? record.seller_name ?? record.full_name).trim();
+  const userId = normalizeUnknownText(record.user_id);
+  const phone = normalizeUnknownText(record.phone);
+  const isActive = record.is_active ?? true;
 
   if (!id || !name) {
     return null;
@@ -765,7 +789,10 @@ const toSeller = (record: SellersApiRecord): Seller | null => {
 
   return {
     id,
-    name
+    name,
+    userId: userId || undefined,
+    phone: phone || undefined,
+    isActive
   };
 };
 
@@ -1082,6 +1109,5 @@ export const findSupplierByDocument = async (
     ) || null
   );
 };
-
 
 

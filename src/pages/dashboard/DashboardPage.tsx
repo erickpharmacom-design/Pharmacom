@@ -17,12 +17,14 @@ import TopSellersCard from './TopSellersCard';
 const PAYMENT_LABEL: Record<string, string> = {
   pix: 'PIX',
   credit_card: 'Cartão',
+  cash: 'Dinheiro',
   boleto: 'Boleto',
 };
 
 const TRACKING_STATUS_LABEL: Record<string, string> = {
   pending: 'Aguardando liberação',
   released: 'Frete liberado',
+  tracking_available: 'Frete liberado',
   generated: 'Etiqueta gerada',
   posted: 'Postado',
   received: 'Em trânsito',
@@ -36,7 +38,8 @@ const TRACKING_STATUS_LABEL: Record<string, string> = {
 
 const TRACKING_STATUS_STYLE: Record<string, string> = {
   pending:     'bg-amber-500/10 text-amber-300/80 ring-amber-500/20',
-  released:    'bg-blue-500/10 text-blue-300/80 ring-blue-500/20',
+  released:    'bg-blue-500/15 text-blue-200/90 ring-blue-500/30',
+  tracking_available: 'bg-blue-500/15 text-blue-200/90 ring-blue-500/30',
   generated:   'bg-violet-500/10 text-violet-300/80 ring-violet-500/20',
   posted:      'bg-orange-500/10 text-orange-300/80 ring-orange-500/20',
   received:    'bg-sky-500/10 text-sky-300/80 ring-sky-500/20',
@@ -46,6 +49,19 @@ const TRACKING_STATUS_STYLE: Record<string, string> = {
   undelivered: 'bg-rose-500/10 text-rose-300/80 ring-rose-500/20',
   suspended:   'bg-yellow-500/10 text-yellow-300/80 ring-yellow-500/20',
   paused:      'bg-slate-500/10 text-slate-300/70 ring-slate-500/20',
+};
+
+const normalizeTrackingStatus = (status: string | null | undefined) => String(status ?? '').trim().toLowerCase();
+
+const getTrackingStatusInfo = (status: string | null | undefined) => {
+  const normalized = normalizeTrackingStatus(status);
+  const isTrackingAvailable = normalized === 'tracking_available' || normalized === 'tracking available' || normalized === 'tracking-available';
+  const mappedStatus = isTrackingAvailable ? 'released' : normalized;
+
+  return {
+    label: TRACKING_STATUS_LABEL[mappedStatus] ?? String(status ?? ''),
+    style: TRACKING_STATUS_STYLE[mappedStatus] ?? 'bg-white/5 text-text-secondary/60 ring-white/10',
+  };
 };
 
 const getMonthStart = () => {
@@ -140,12 +156,15 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
     setTimeout(() => setCopied(false), 1800);
   };
 
-  const hasBreakdown = order.shipping_value > 0 || order.payment_fee_value > 0;
+  const hasAdditions = order.shipping_value > 0
+    || order.insurance_value > 0
+    || order.payment_fee_value > 0;
+  const finalAmount = order.total_amount;
 
   return (
     <>
       {/* Desktop */}
-      <div className="hidden md:grid grid-cols-[minmax(148px,190px)_1fr_112px_76px_minmax(118px,150px)_60px] items-start gap-x-4 border-b border-white/[0.04] px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.015]">
+      <div className="hidden md:grid grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] items-start gap-x-3 border-b border-white/[0.04] px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.015]">
 
         {/* Cliente */}
         <div className="min-w-0 pt-px">
@@ -182,13 +201,29 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
         {/* Total */}
         <div className="pt-px text-right">
           <p className="text-[14px] font-semibold tabular-nums text-white">
-            {formatCurrency(order.total_amount)}
+            {formatCurrency(order.subtotal)}
           </p>
-          {hasBreakdown && (
-            <p className="mt-0.5 text-[10px] tabular-nums text-text-secondary/40">
-              {formatCurrency(order.subtotal)} + {formatCurrency(order.shipping_value)}
-            </p>
+          {hasAdditions && (
+            <div className="mt-0.5 space-y-0.5 text-[10px] tabular-nums text-text-secondary/45">
+              {order.shipping_value > 0 && <p title="Frete">+ {formatCurrency(order.shipping_value)}</p>}
+              {order.insurance_value > 0 && <p title="Seguro">+ {formatCurrency(order.insurance_value)}</p>}
+              {order.payment_fee_value > 0 && <p title="Taxa de pagamento">+ {formatCurrency(order.payment_fee_value)}</p>}
+            </div>
           )}
+        </div>
+
+        {/* Desconto */}
+        <div className="pt-px text-right">
+          <p className={`text-[14px] font-semibold tabular-nums ${order.discount > 0 ? 'text-violet-300' : 'text-text-secondary/35'}`}>
+            {order.discount > 0 ? `− ${formatCurrency(order.discount)}` : formatCurrency(0)}
+          </p>
+        </div>
+
+        {/* Valor final */}
+        <div className="pt-px text-right">
+          <p className="text-[14px] font-bold tabular-nums text-primary">
+            {formatCurrency(finalAmount)}
+          </p>
         </div>
 
         {/* Data + Pagamento */}
@@ -220,13 +255,23 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
               </button>
             </div>
           ) : (
-            <span className="text-[12px] text-text-secondary/20">—</span>
+            <div className="space-y-1">
+              {(order.shipping_value ?? 0) > 0 || order.order_tracking_status ? (
+                <p className="text-[11px] font-medium text-text-secondary/45">Frete (Melhor Envio)</p>
+              ) : (
+                <p className="text-[11px] font-medium text-text-secondary/45">Entrega presencial</p>
+              )}
+              <span className="text-[12px] text-text-secondary/20">—</span>
+            </div>
           )}
-          {order.order_tracking_status && (
-            <span className={`mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${TRACKING_STATUS_STYLE[order.order_tracking_status] ?? 'bg-white/5 text-text-secondary/60 ring-white/10'}`}>
-              {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
-            </span>
-          )}
+          {order.order_tracking_status && (() => {
+            const statusInfo = getTrackingStatusInfo(order.order_tracking_status);
+            return (
+              <span className={`mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${statusInfo.style}`}>
+                {statusInfo.label}
+              </span>
+            );
+          })()}
           <div
             className="mt-1.5 flex min-w-0 items-center gap-1.5 border-t border-white/[0.05] pt-1.5"
             title={`Vendedor responsável: ${order.seller_name ?? 'Não informado'}`}
@@ -278,9 +323,6 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
             <p className="text-[11px] text-text-secondary/55">{formatPhoneBR(order.client_phone)}</p>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-[14px] font-semibold tabular-nums text-white">
-              {formatCurrency(order.total_amount)}
-            </p>
             <p className="mt-0.5 text-[10px] text-text-secondary/40">
               {order.paid_at ? formatDateOnly(order.paid_at) : '—'}
             </p>
@@ -303,6 +345,30 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
           </div>
         )}
 
+        <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-white/[0.05] bg-white/[0.015] p-2.5">
+          <div className="min-w-0">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">Total</p>
+            <p className="mt-1 text-[12px] font-semibold tabular-nums text-white">{formatCurrency(order.subtotal)}</p>
+            {hasAdditions && (
+              <div className="mt-0.5 text-[9px] tabular-nums text-text-secondary/45">
+                {order.shipping_value > 0 && <p>+ {formatCurrency(order.shipping_value)}</p>}
+                {order.insurance_value > 0 && <p>+ {formatCurrency(order.insurance_value)}</p>}
+                {order.payment_fee_value > 0 && <p>+ {formatCurrency(order.payment_fee_value)}</p>}
+              </div>
+            )}
+          </div>
+          <div className="min-w-0 text-right">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">Desconto</p>
+            <p className={`mt-1 text-[12px] font-semibold tabular-nums ${order.discount > 0 ? 'text-violet-300' : 'text-text-secondary/35'}`}>
+              {order.discount > 0 ? `− ${formatCurrency(order.discount)}` : formatCurrency(0)}
+            </p>
+          </div>
+          <div className="min-w-0 text-right">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">Valor final</p>
+            <p className="mt-1 text-[12px] font-bold tabular-nums text-primary">{formatCurrency(finalAmount)}</p>
+          </div>
+        </div>
+
         <div className="mt-2.5 flex items-end justify-between gap-3">
           <div className="min-w-0">
             {order.order_tracking_code && (
@@ -320,11 +386,14 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
                     {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
                   </button>
                 </div>
-                {order.order_tracking_status && (
-                  <p className="mt-0.5 text-[10px] text-text-secondary/45">
-                    {TRACKING_STATUS_LABEL[order.order_tracking_status] ?? order.order_tracking_status}
-                  </p>
-                )}
+                {order.order_tracking_status && (() => {
+                  const statusInfo = getTrackingStatusInfo(order.order_tracking_status);
+                  return (
+                    <span className={`mt-0.5 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${statusInfo.style}`}>
+                      {statusInfo.label}
+                    </span>
+                  );
+                })()}
               </>
             )}
             <div
@@ -601,7 +670,8 @@ const DashboardPage = () => {
 
           {/* Row 2: date segments + print filter */}
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex gap-0 overflow-hidden rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5">
+            <div className="max-w-full overflow-x-auto overscroll-x-contain">
+              <div className="flex w-max gap-0 rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5">
               {DATE_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
@@ -616,6 +686,7 @@ const DashboardPage = () => {
                   {preset.label}
                 </button>
               ))}
+              </div>
             </div>
 
             <DropdownMenu.Root>
@@ -690,10 +761,12 @@ const DashboardPage = () => {
         ) : (
           <>
             {/* Table header */}
-            <div className="hidden md:grid grid-cols-[minmax(148px,190px)_1fr_112px_76px_minmax(118px,150px)_60px] gap-x-4 border-b border-white/[0.04] px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/30">
+            <div className="hidden md:grid grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] gap-x-3 border-b border-white/[0.04] px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/30">
               <span>Cliente</span>
               <span>Produtos</span>
               <span className="text-right">Total</span>
+              <span className="text-right">Desconto</span>
+              <span className="text-right">Valor final</span>
               <span className="text-right">Data</span>
               <span>Entrega / vendedor</span>
               <span />
