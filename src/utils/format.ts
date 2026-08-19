@@ -14,32 +14,72 @@ export const formatDateTime = (iso: string) =>
 
 const getPhoneParts = (input: string) => {
   const digits = input.replace(/\D/g, '').slice(0, 13);
-  const hasCountryCode = digits.length > 11 && digits.startsWith('55');
-  const localDigits = hasCountryCode ? digits.slice(2) : digits.slice(0, 11);
+  const hasBrazilCountryCode = digits.length > 11 && digits.startsWith('55');
+  const countryCode = '55';
+  const localDigits = hasBrazilCountryCode ? digits.slice(2) : digits.slice(0, 11);
 
-  return { hasCountryCode, countryCode: hasCountryCode ? '55' : '', localDigits };
+  return { countryCode, localDigits };
 };
 
 export const formatPhoneBR = (input: string) => {
-  const { hasCountryCode, countryCode, localDigits } = getPhoneParts(input);
-  const prefix = hasCountryCode ? `+${countryCode} ` : '';
+  const { countryCode, localDigits } = getPhoneParts(input);
+  if (!localDigits) return '';
 
-  if (!localDigits) return prefix;
-  if (localDigits.length <= 2) return `${prefix}(${localDigits}`;
+  const prefix = `+${countryCode}`;
+  if (localDigits.length <= 2) return `${prefix} (${localDigits}`;
 
   const ddd = localDigits.slice(0, 2);
   const number = localDigits.slice(2);
 
-  if (!number) return `${prefix}(${ddd})`;
-  if (number.length <= 4) return `${prefix}(${ddd}) ${number}`;
-  if (number.length <= 8) return `${prefix}(${ddd}) ${number.slice(0, 4)}-${number.slice(4)}`;
+  if (!number) return `${prefix} (${ddd})`;
+  if (number.length <= 4) return `${prefix} (${ddd}) ${number}`;
+  if (number.length <= 8) return `${prefix} (${ddd}) ${number.slice(0, 4)}-${number.slice(4)}`;
 
-  return `${prefix}(${ddd}) ${number.slice(0, 5)}-${number.slice(5, 9)}`;
+  return `${prefix} (${ddd}) ${number.slice(0, 5)}-${number.slice(5, 9)}`;
+};
+
+export const formatPhoneInput = (input: string) => {
+  const digits = input.replace(/\D/g, '').slice(0, 13);
+  const countryCode = digits.slice(0, 2);
+  const localDigits = digits.slice(2);
+
+  if (!countryCode) return '';
+
+  const prefix = `+${countryCode}`;
+  if (!localDigits) return prefix;
+  if (localDigits.length <= 2) return `${prefix} (${localDigits}`;
+
+  const ddd = localDigits.slice(0, 2);
+  const number = localDigits.slice(2);
+  if (!number) return `${prefix} (${ddd})`;
+  if (number.length <= 4) return `${prefix} (${ddd}) ${number}`;
+  if (number.length <= 8) return `${prefix} (${ddd}) ${number.slice(0, 4)}-${number.slice(4)}`;
+
+  return `${prefix} (${ddd}) ${number.slice(0, 5)}-${number.slice(5, 9)}`;
 };
 
 export const isValidPhoneBR = (input: string) => {
   const { localDigits } = getPhoneParts(input);
   return localDigits.length === 10 || localDigits.length === 11;
+};
+
+export const isValidPhoneWithCountryCodeBR = (input: string) => {
+  const digits = input.replace(/\D/g, '');
+
+  return /^55\d{10,11}$/.test(digits);
+};
+
+export const getPhoneInputFeedback = (input: string) => {
+  const digits = input.replace(/\D/g, '');
+
+  if (!digits) return 'Comece pelo DDI do país. Para o Brasil, use +55.';
+  if (digits.length < 2) return 'Complete o DDI do país. Para o Brasil, use +55.';
+  if (!digits.startsWith('55')) return `DDI +${digits.slice(0, 2)} identificado. Para o Brasil, informe +55.`;
+  if (digits.length < 4) return 'Agora informe o DDD, por exemplo +55 (34).';
+  if (digits.length < 12) return 'Informe o número completo após o DDI e o DDD.';
+  if (!isValidPhoneWithCountryCodeBR(digits)) return 'Telefone incompleto. Use +55 (00) 00000-0000.';
+
+  return null;
 };
 
 export const getZipCodeDigits = (input: string) => input.replace(/\D/g, '').slice(0, 8);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -41,10 +41,13 @@ import {
   formatCpfBR,
   formatDateInputBR,
   formatPhoneBR,
+  formatPhoneInput,
+  getPhoneInputFeedback,
   formatZipCodeBR,
   isValidDateInputBR,
   isValidCpfBR,
   isValidPhoneBR,
+  isValidPhoneWithCountryCodeBR,
   isValidZipCodeBR,
 } from '@/utils/format';
 import {
@@ -143,10 +146,23 @@ const createManualSaleIdempotencyKey = () => {
   return `venda-manual-${suffix}`;
 };
 
-const isManualSaleSeller = (seller: Seller) =>
-  seller.name.trim().toLocaleLowerCase('pt-BR') !== 'thalyson' &&
-  Boolean(seller.userId) &&
-  Boolean(seller.phone);
+const isValidSellerValue = (value?: string) => {
+  const normalized = value?.trim().toLocaleLowerCase('pt-BR');
+
+  return Boolean(normalized && normalized !== 'null' && normalized !== 'undefined');
+};
+
+const isManualSaleSeller = (seller: Seller) => {
+  const name = seller.name.trim().toLocaleLowerCase('pt-BR');
+
+  return (
+    isValidSellerValue(seller.name) &&
+    !name.includes('thalyson') &&
+    name !== 'vendedor null' &&
+    isValidSellerValue(seller.userId) &&
+    isValidSellerValue(seller.phone)
+  );
+};
 
 const stateOptions: SelectDropdownOption[] = BRAZIL_STATES.map((state) => ({
   value: state.code,
@@ -197,9 +213,16 @@ const ManualSaleDialog = ({
   const [discountValue, setDiscountValue] = useState('');
   const [sendProductsToClient, setSendProductsToClient] = useState(false);
   const [shippingValueInput, setShippingValueInput] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorState] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const inPersonSaleIdempotencyKey = useRef('');
+
+  const setError = useCallback((message: string | null) => {
+    setErrorState(message);
+    if (message) {
+      toast.error('Não foi possível concluir', { description: message });
+    }
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -300,11 +323,14 @@ const ManualSaleDialog = ({
   }, [clientSearch, clients]);
 
   const sellerOptions = useMemo<SelectDropdownOption[]>(
-    () => sellers.filter(isManualSaleSeller).map((seller) => ({
-      value: seller.id,
-      label: seller.name,
-      badge: seller.name.trim().charAt(0) || 'V',
-    })),
+    () => sellers
+      .filter(isManualSaleSeller)
+      .sort((first, second) => first.name.localeCompare(second.name, 'pt-BR'))
+      .map((seller) => ({
+        value: seller.id,
+        label: seller.name.trim(),
+        badge: seller.name.trim().charAt(0) || 'V',
+      })),
     [sellers]
   );
 
@@ -474,6 +500,10 @@ const ManualSaleDialog = ({
       setError('Preencha nome, telefone, cidade, UF e vendedor para continuar.');
       return;
     }
+    if (!isValidPhoneWithCountryCodeBR(phone)) {
+      setError('Informe DDI + DDD + número, por exemplo +55 (00) 00000-0000.');
+      return;
+    }
     if (!isValidPhoneBR(phone)) {
       setError('Informe um telefone válido com DDD.');
       return;
@@ -627,7 +657,11 @@ const ManualSaleDialog = ({
     const fullName = clientForm.fullName.trim();
     const phone = formatPhoneBR(clientForm.phone);
 
-    if (!fullName || !isValidPhoneBR(phone)) {
+    if (!fullName || !isValidPhoneWithCountryCodeBR(phone)) {
+      setError('Informe o nome do cliente e DDI + DDD + número, por exemplo +55 (00) 00000-0000.');
+      return;
+    }
+    if (!isValidPhoneBR(phone)) {
       setError('Informe o nome do cliente e um telefone válido para enviar o cadastro pelo WhatsApp.');
       return;
     }
@@ -964,13 +998,16 @@ const ManualSaleDialog = ({
                     />
                   </label>
                   <label className="block">
-                    <span className={labelClassName}>Telefone com DDD *</span>
+                    <span className={labelClassName}>Telefone com DDI e DDD *</span>
+                    <span className="mt-1 block text-xs text-[#8fa5bb]" aria-live="polite">
+                      {getPhoneInputFeedback(clientForm.phone) || 'DDI e DDD informados corretamente.'}
+                    </span>
                     <input
                       className={inputClassName}
                       value={clientForm.phone}
-                      onChange={(event) => updateClientForm('phone', formatPhoneBR(event.target.value))}
+                      onChange={(event) => updateClientForm('phone', formatPhoneInput(event.target.value))}
                       inputMode="tel"
-                      placeholder="(11) 99999-9999"
+                      placeholder="+55 (00) 00000-0000"
                     />
                   </label>
                 </div>
@@ -1002,17 +1039,23 @@ const ManualSaleDialog = ({
                     />
                   </label>
                   <label>
-                    <span className={labelClassName}>Telefone com DDD *</span>
+                    <span className={labelClassName}>Telefone com DDI e DDD *</span>
+                    <span className="mt-1 block text-xs text-[#8fa5bb]" aria-live="polite">
+                      {getPhoneInputFeedback(clientForm.phone) || 'DDI e DDD informados corretamente.'}
+                    </span>
                     <input
                       className={inputClassName}
                       value={clientForm.phone}
-                      onChange={(event) => updateClientForm('phone', formatPhoneBR(event.target.value))}
+                      onChange={(event) => updateClientForm('phone', formatPhoneInput(event.target.value))}
                       inputMode="tel"
-                      placeholder="(11) 99999-9999"
+                      placeholder="+55 (00) 00000-0000"
                     />
                   </label>
                   <div>
                     <span className={labelClassName}>Vendedor responsável *</span>
+                    <span className="invisible mt-1 block text-xs text-[#8fa5bb]" aria-hidden="true">
+                      Espaço reservado para alinhamento.
+                    </span>
                     <SelectDropdown
                       value={clientForm.sellerId}
                       options={sellerOptions}

@@ -1,5 +1,6 @@
 ﻿import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
+import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import DataTable from '@/components/ui/DataTable';
@@ -8,6 +9,7 @@ import ModalShell from '@/components/ui/ModalShell';
 import SideDrawer from '@/components/ui/SideDrawer';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import SearchInput from '@/components/ui/SearchInput';
+import RefreshButton from '@/components/ui/RefreshButton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { Product, StockBalance, StockMovement } from '@/types/domain';
 import { getCurrentUserId, getCurrentUserName, getAccessToken } from '@/lib/api';
@@ -276,6 +278,7 @@ const InventoryPage = () => {
       setMovements(normalizedMovements);
       movementsNextOffsetRef.current = INVENTORY_HISTORY_PAGE_SIZE;
       setHasMoreMovements(movementsResponse.length >= INVENTORY_HISTORY_PAGE_SIZE);
+      return true;
     } catch (error) {
       if (inventoryRequestIdRef.current !== requestId) return;
       setInventoryError(
@@ -283,6 +286,7 @@ const InventoryPage = () => {
           ? error.message
           : 'Não foi possível carregar os dados de estoque.'
       );
+      return false;
     } finally {
       if (inventoryRequestIdRef.current !== requestId) return;
       loadingRef.current = false;
@@ -291,6 +295,19 @@ const InventoryPage = () => {
       setPageLoading(false);
     }
   }, [historyDateFrom, historyDateTo]);
+
+  const refreshInventoryData = useCallback(async () => {
+    const updated = await loadInventoryData({ force: true });
+    if (updated) {
+      toast.success('Estoque atualizado', {
+        description: 'Os dados desta página foram atualizados com sucesso.'
+      });
+    } else {
+      toast.error('Não foi possível atualizar', {
+        description: 'Tente novamente em alguns instantes.'
+      });
+    }
+  }, [loadInventoryData]);
 
   const loadMoreMovements = useCallback(async () => {
     if (loadingMoreMovementsRef.current || !hasMoreMovements) return;
@@ -731,6 +748,9 @@ const InventoryPage = () => {
         hasMoreMovements={hasMoreMovements}
         loadingMoreMovements={loadingMoreMovements}
         onDateRangeChange={handleHistoryDateRangeChange}
+        onRefresh={() => {
+          void refreshInventoryData();
+        }}
         onLoadMore={loadMoreMovements}
         resolveResponsibleName={resolveResponsibleName}
       />
@@ -751,11 +771,18 @@ const InventoryPage = () => {
             Críticos: <strong>{critical.length}</strong>
           </span>
         </div>
-        <div className="mb-3">
+        <div className="mb-3 flex items-center gap-2">
           <SearchInput
             placeholder="Buscar produto por nome ou código"
             value={balanceSearch}
             onChange={(event) => setBalanceSearch(event.target.value)}
+          />
+          <RefreshButton
+            loading={refreshingData}
+            onClick={() => {
+              void refreshInventoryData();
+            }}
+            label="Atualizar estoque"
           />
         </div>
         {searchingProducts ? (
@@ -768,6 +795,7 @@ const InventoryPage = () => {
         ) : null}
         <DataTable
           data={filteredBalances}
+          loading={refreshingData}
           stickyHeader
           maxBodyHeight="min(58vh, 34rem)"
           columns={[

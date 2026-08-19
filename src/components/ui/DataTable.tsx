@@ -13,6 +13,9 @@ interface DataTableProps<T> {
   data: T[];
   columns: Column<T>[];
   dense?: boolean;
+  fixedLayout?: boolean;
+  loading?: boolean;
+  loadingRows?: number;
   maxBodyHeight?: string;
   stickyHeader?: boolean;
   onReachEnd?: () => void;
@@ -25,6 +28,9 @@ function DataTable<T>({
   data,
   columns,
   dense,
+  fixedLayout = false,
+  loading = false,
+  loadingRows,
   maxBodyHeight,
   stickyHeader = false,
   onReachEnd,
@@ -39,6 +45,8 @@ function DataTable<T>({
     ? { maxHeight: maxBodyHeight, scrollbarGutter: 'stable' }
     : undefined;
   const tableStyle: CSSProperties | undefined = minTableWidth ? { minWidth: minTableWidth } : undefined;
+  const resolvedLoadingRows = loadingRows ?? Math.min(Math.max(data.length, 4), 8);
+  const skeletonWidths = ['w-4/5', 'w-3/5', 'w-2/3', 'w-1/2'];
 
   useEffect(() => {
     if (!scrollContainerRef.current) return;
@@ -79,6 +87,7 @@ function DataTable<T>({
         style={bodyWrapperStyle}
         tabIndex={0}
         role="region"
+        aria-busy={loading}
         aria-label={scrollRegionLabel || 'Tabela com rolagem'}
         onScroll={
           maxBodyHeight && onReachEnd
@@ -96,21 +105,29 @@ function DataTable<T>({
         }
       >
         <table
-          className={`table-grid ${allowHorizontalScroll ? 'min-w-[680px]' : 'min-w-full'} w-full text-sm`}
+          className={`table-grid ${fixedLayout ? 'table-grid--fixed' : ''} ${dense ? 'table-grid--dense' : ''} ${allowHorizontalScroll ? 'min-w-[680px]' : 'min-w-full'} w-full text-sm`}
           style={tableStyle}
         >
+          {fixedLayout ? (
+            <colgroup>
+              {columns.map((col) => (
+                <col key={col.key as string} style={col.width ? { width: col.width } : undefined} />
+              ))}
+            </colgroup>
+          ) : null}
           <thead className="bg-[#182334]/95">
             <tr>
               {columns.map((col) => (
                 <th
                   key={col.key as string}
+                  scope="col"
                   style={col.width ? { width: col.width } : undefined}
-                className={[
-                  stickyHeader ? 'sticky top-0 z-[2] bg-[#182334]/95 backdrop-blur-sm' : '',
-                  col.stickyRight ? 'table-sticky-right sticky right-0 z-[3] bg-[#182334]/95 backdrop-blur-sm' : '',
-                  col.align === 'right'
-                    ? 'text-right'
-                    : col.align === 'center'
+                  className={[
+                    stickyHeader ? 'sticky top-0 z-[2] bg-[#182334]/95 backdrop-blur-sm' : '',
+                    col.stickyRight ? 'table-sticky-right sticky right-0 z-[3] bg-[#182334]/95 backdrop-blur-sm' : '',
+                    col.align === 'right'
+                      ? 'text-right tabular-nums'
+                      : col.align === 'center'
                         ? 'text-center'
                         : ''
                   ]
@@ -123,7 +140,34 @@ function DataTable<T>({
             </tr>
           </thead>
           <tbody className={dense ? '' : 'divide-y divide-white/5'}>
-            {data.map((row, idx) => (
+            {loading
+              ? Array.from({ length: resolvedLoadingRows }, (_, rowIndex) => (
+                <tr key={`loading-${rowIndex}`} className="table-loading-row" aria-hidden="true">
+                  {columns.map((col, colIndex) => (
+                    <td
+                      key={col.key as string}
+                      data-label={col.header}
+                      className={[
+                        col.stickyRight ? 'table-sticky-right sticky right-0 z-[1] bg-[#101827]/95' : '',
+                        col.align === 'right'
+                          ? 'text-right'
+                          : col.align === 'center'
+                            ? 'text-center'
+                            : ''
+                      ]
+                        .join(' ')
+                        .trim()}
+                    >
+                      <span
+                        className={`inline-block h-3.5 rounded-full bg-white/[0.08] ${skeletonWidths[(rowIndex + colIndex) % skeletonWidths.length]} ${
+                          col.align === 'right' ? 'ml-auto' : col.align === 'center' ? 'mx-auto' : ''
+                        }`}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))
+              : data.map((row, idx) => (
               <tr key={idx} className="transition-colors">
                 {columns.map((col) => (
                   <td
@@ -133,7 +177,7 @@ function DataTable<T>({
                       'text-[13px] text-[#edf5ff]',
                       col.stickyRight ? 'table-sticky-right sticky right-0 z-[1] bg-[#101827]/95 backdrop-blur-sm' : '',
                       col.align === 'right'
-                        ? 'text-right'
+                        ? 'text-right tabular-nums'
                         : col.align === 'center'
                           ? 'text-center'
                           : ''
@@ -145,10 +189,10 @@ function DataTable<T>({
                   </td>
                 ))}
               </tr>
-            ))}
+              ))}
           </tbody>
         </table>
-        {onReachEnd ? <div ref={endSentinelRef} className="h-px w-full" aria-hidden="true" /> : null}
+        {onReachEnd && !loading ? <div ref={endSentinelRef} className="h-px w-full" aria-hidden="true" /> : null}
       </div>
     </div>
   );

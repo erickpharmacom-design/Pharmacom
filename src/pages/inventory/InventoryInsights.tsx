@@ -15,6 +15,7 @@ import {
 import DataTable from '@/components/ui/DataTable';
 import { DatePickerButton, toIsoDate } from '@/components/ui/DateRangePicker';
 import SectionCard from '@/components/ui/SectionCard';
+import RefreshButton from '@/components/ui/RefreshButton';
 import { getInventoryMovementType } from '@/services/inventory.service';
 import { Product, StockBalance, StockMovement } from '@/types/domain';
 import { formatCurrency, formatShortDate } from '@/utils/format';
@@ -31,6 +32,7 @@ type InventoryInsightsProps = {
   hasMoreMovements: boolean;
   loadingMoreMovements: boolean;
   onDateRangeChange: (from: string, to: string) => void;
+  onRefresh: () => void;
   onLoadMore: () => void;
   resolveResponsibleName: (movement: StockMovement) => string;
 };
@@ -211,6 +213,7 @@ const InventoryInsights = ({
   hasMoreMovements,
   loadingMoreMovements,
   onDateRangeChange,
+  onRefresh,
   onLoadMore,
   resolveResponsibleName
 }: InventoryInsightsProps) => {
@@ -446,22 +449,30 @@ const InventoryInsights = ({
         </div>
 
         <div className="grid gap-3 px-4 py-3.5 md:grid-cols-2 lg:grid-cols-[1.15fr_1.15fr_1fr_auto] sm:px-5">
-          <label className="space-y-1.5">
-            <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-text-secondary/55">Produto</span>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5a7591]" />
-              <input
-                type="search"
-                value={productQuery}
-                onChange={(event) => {
-                  setProductQuery(event.target.value);
-                  beginFilterTransition();
-                }}
-                placeholder="Nome, código ou ID"
-                className="h-9 w-full rounded-lg border border-white/[0.07] bg-white/[0.025] pl-8 pr-3 text-xs text-white outline-none transition placeholder:text-text-secondary/35 hover:border-white/[0.12] focus:border-primary/40"
-              />
-            </div>
-          </label>
+          <div className="flex items-end gap-2">
+            <label className="min-w-0 flex-1 space-y-1.5">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-text-secondary/55">Produto</span>
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5a7591]" />
+                <input
+                  type="search"
+                  value={productQuery}
+                  onChange={(event) => {
+                    setProductQuery(event.target.value);
+                    beginFilterTransition();
+                  }}
+                  placeholder="Nome, código ou ID"
+                  className="h-9 w-full rounded-lg border border-white/[0.07] bg-white/[0.025] pl-8 pr-3 text-xs text-white outline-none transition placeholder:text-text-secondary/35 hover:border-white/[0.12] focus:border-primary/40"
+                />
+              </div>
+            </label>
+            <RefreshButton
+              compact
+              loading={refreshing}
+              onClick={onRefresh}
+              label="Atualizar histórico de estoque"
+            />
+          </div>
 
           <label className="space-y-1.5">
             <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-text-secondary/55">Origem</span>
@@ -628,6 +639,7 @@ const InventoryInsights = ({
             data={filteredMovements}
             dense
             stickyHeader
+            fixedLayout
             allowHorizontalScroll={false}
             maxBodyHeight="min(58vh, 38rem)"
             scrollRegionLabel="Histórico de movimentações de estoque"

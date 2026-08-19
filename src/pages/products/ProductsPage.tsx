@@ -311,6 +311,7 @@ const ProductsPage = () => {
       hasMoreProductsRef.current = hasMore;
       nextProductsPageRef.current = pageToLoad + 1;
       setHasMoreProducts(hasMore);
+      return true;
     } catch {
       if (reset) {
         setList((current) => {
@@ -321,6 +322,7 @@ const ProductsPage = () => {
       }
       hasMoreProductsRef.current = false;
       setHasMoreProducts(false);
+      return false;
     } finally {
       loadingProductsRef.current = false;
       setLoadingMoreProducts(false);
@@ -329,9 +331,9 @@ const ProductsPage = () => {
     }
   }, []);
 
-  const refreshProducts = useCallback(() => {
+  const refreshProducts = useCallback(async () => {
     resetProductsPagination();
-    void loadProducts({ reset: true });
+    return loadProducts({ reset: true });
   }, [loadProducts, resetProductsPagination]);
 
   useEffect(() => {
@@ -412,6 +414,47 @@ const ProductsPage = () => {
       window.clearTimeout(timeoutId);
     };
   }, [search]);
+
+  const refreshVisibleProducts = useCallback(async () => {
+    const catalogUpdated = await refreshProducts();
+    const searchText = search.trim();
+
+    if (!searchText) {
+      if (catalogUpdated) {
+        toast.success('Produtos atualizados', {
+          description: 'Os dados desta página foram atualizados com sucesso.'
+        });
+      } else {
+        toast.error('Não foi possível atualizar', {
+          description: 'Tente novamente em alguns instantes.'
+        });
+      }
+      return;
+    }
+
+    const currentRequestId = searchRequestIdRef.current + 1;
+    searchRequestIdRef.current = currentRequestId;
+    setSearchingProducts(true);
+    setSearchError(null);
+    try {
+      const results = await searchProducts({
+        search: searchText,
+        limit: PRODUCTS_SEARCH_LIMIT
+      });
+      if (searchRequestIdRef.current !== currentRequestId) return;
+      setSearchResults(results.length > 0 ? results : null);
+      toast.success('Produtos atualizados', {
+        description: 'Os resultados desta busca foram atualizados com sucesso.'
+      });
+    } catch (error) {
+      if (searchRequestIdRef.current !== currentRequestId) return;
+      const message = error instanceof Error ? error.message : 'Falha ao atualizar os produtos.';
+      setSearchError(message);
+      toast.error('Não foi possível atualizar', { description: message });
+    } finally {
+      if (searchRequestIdRef.current === currentRequestId) setSearchingProducts(false);
+    }
+  }, [refreshProducts, search]);
 
   const groupOptions = useMemo(() => apiGroups.map((g) => ({ id: String(g.id).trim(), name: g.name })), [apiGroups]);
   const activeSupplierOptions = useMemo(
@@ -1001,7 +1044,17 @@ const ProductsPage = () => {
       ) : null}
       <SectionCard padded={false}>
         <div className="border-b border-white/5 p-4">
-          <FilterBar searchPlaceholder="Buscar por nome, código ou marca" searchValue={search} onSearchChange={setSearch} actions={actionBtn}>
+          <FilterBar
+            searchPlaceholder="Buscar por nome, código ou marca"
+            searchValue={search}
+            onSearchChange={setSearch}
+            refreshing={refreshingProducts}
+            onRefresh={() => {
+              void refreshVisibleProducts();
+            }}
+            refreshLabel="Atualizar produtos"
+            actions={actionBtn}
+          >
             <div className="relative">
               <select
                 className="h-10 min-w-[140px] rounded-lg border border-white/12 bg-surface/70 pl-3 pr-8 text-sm text-[#eef3f9] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25 appearance-none"
@@ -1032,7 +1085,7 @@ const ProductsPage = () => {
             </div>
           </FilterBar>
         </div>
-        <div className="products-table p-4"><DataTable data={filtered} stickyHeader maxBodyHeight="min(70dvh, 44rem)" minTableWidth="900px" scrollRegionLabel="Tabela de produtos" onReachEnd={() => { if (!search.trim() && hasMoreProducts && !loadingMoreProducts) void loadProducts(); }} columns={[
+        <div className="products-table p-4"><DataTable data={filtered} loading={refreshingProducts || searchingProducts} stickyHeader fixedLayout maxBodyHeight="min(70dvh, 44rem)" minTableWidth="960px" scrollRegionLabel="Tabela de produtos" onReachEnd={() => { if (!search.trim() && hasMoreProducts && !loadingMoreProducts) void loadProducts(); }} columns={[
           {
             key: 'brand',
             header: 'Marca',

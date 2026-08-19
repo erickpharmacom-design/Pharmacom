@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, RefreshCw, Tags, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Tags, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
@@ -92,15 +93,30 @@ const BrandsPage = () => {
     try {
       const response = await getActiveBrandsCatalog({ force });
       setBrands(response);
+      return true;
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Não foi possível carregar as marcas agora.';
       setListError(message);
+      return false;
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
+
+  const refreshBrands = useCallback(async () => {
+    const updated = await loadBrands({ force: true });
+    if (updated) {
+      toast.success('Marcas atualizadas', {
+        description: 'Os dados desta página foram atualizados com sucesso.'
+      });
+    } else {
+      toast.error('Não foi possível atualizar', {
+        description: 'Tente novamente em alguns instantes.'
+      });
+    }
+  }, [loadBrands]);
 
   useEffect(() => {
     void loadBrands({ force: true });
@@ -280,26 +296,21 @@ const BrandsPage = () => {
             searchPlaceholder="Buscar por marca, descrição ou logo"
             searchValue={searchQuery}
             onSearchChange={setSearchQuery}
-            actions={
-              <button
-                type="button"
-                onClick={() => {
-                  void loadBrands({ force: true });
-                }}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/[0.03] px-4 text-sm font-medium text-[#d5e5f7] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary/10 hover:text-[#8fc8f8]"
-              >
-                <RefreshCw className="h-4 w-4" />
-                Atualizar
-              </button>
-            }
+            refreshing={refreshing}
+            onRefresh={() => {
+              void refreshBrands();
+            }}
+            refreshLabel="Atualizar marcas"
           />
         </div>
 
         <div className="p-4">
-          {filteredBrands.length ? (
+          {refreshing || filteredBrands.length ? (
             <DataTable
               data={filteredBrands}
+              loading={refreshing}
               stickyHeader
+              fixedLayout
               maxBodyHeight="min(70dvh, 44rem)"
               minTableWidth="1080px"
               scrollRegionLabel="Tabela de marcas"
