@@ -1,11 +1,13 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Search, X } from 'lucide-react';
+import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import DataTable from '@/components/ui/DataTable';
 import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
+import RefreshButton from '@/components/ui/RefreshButton';
 import {
   CepAddressResult,
   createOrUpdateSupplier,
@@ -18,11 +20,13 @@ import { Supplier } from '@/types/domain';
 import {
   formatCnpjBR,
   formatPhoneBR,
+  formatPhoneInput,
+  getPhoneInputFeedback,
   formatZipCodeBR,
   getZipCodeDigits,
   isValidCnpjBR,
   isValidZipCodeBR,
-  isValidPhoneBR
+  isValidPhoneWithCountryCodeBR
 } from '@/utils/format';
 
 interface SupplierFormState {
@@ -174,6 +178,7 @@ const toFormState = (supplier: Supplier): SupplierFormState => ({
 const SuppliersPage = () => {
   const [supplierList, setSupplierList] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingError, setLoadingError] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(SUPPLIERS_BATCH_SIZE);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -211,6 +216,26 @@ const SuppliersPage = () => {
       active = false;
     };
   }, []);
+
+  const refreshSuppliers = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setLoadingError(null);
+
+    try {
+      const suppliersData = await getSuppliers();
+      setSupplierList(suppliersData.map((supplier) => ({ ...supplier })));
+      toast.success('Fornecedores atualizados', {
+        description: 'Os dados desta página foram atualizados com sucesso.'
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Falha ao atualizar fornecedores.';
+      setLoadingError(message);
+      toast.error('Não foi possível atualizar', { description: message });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshing]);
 
   const filteredSuppliers = useMemo(() => {
     const activeSuppliers = supplierList.filter((supplier) => supplier.isActive);
@@ -377,7 +402,7 @@ const SuppliersPage = () => {
       return;
     }
 
-    if (!isValidPhoneBR(normalized.phone)) {
+    if (!isValidPhoneWithCountryCodeBR(normalized.phone)) {
       setFormError('Telefone inválido. Use padrão com DDD, ex: (11) 99999-9999.');
       return;
     }
@@ -512,7 +537,7 @@ const SuppliersPage = () => {
           </p>
         ) : (
           <>
-            <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+            <div className="mb-4 flex items-center gap-2">
               <div className="relative w-full md:max-w-md">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
                 <input
@@ -523,11 +548,20 @@ const SuppliersPage = () => {
                   className="w-full rounded-lg border border-[#2a3a4f] bg-[#0f1824] py-2.5 pl-10 pr-3 text-sm text-[#eef3f9] placeholder:text-[#8190a5] focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/70"
                 />
               </div>
+              <RefreshButton
+                loading={refreshing}
+                onClick={() => {
+                  void refreshSuppliers();
+                }}
+                label="Atualizar fornecedores"
+              />
             </div>
 
             <DataTable
               data={visibleSuppliers}
+              loading={refreshing}
               stickyHeader
+              fixedLayout
               maxBodyHeight="min(66dvh, 40rem)"
               minTableWidth="920px"
               scrollRegionLabel="Tabela de fornecedores"
@@ -535,29 +569,34 @@ const SuppliersPage = () => {
                 {
                   key: 'companyName',
                   header: 'Razão social',
-                  render: (row) => <span className="text-[1.03rem] font-semibold text-[#f2f7ff]">{row.companyName || row.name}</span>
+                  width: '22%',
+                  render: (row) => <span className="block truncate text-[1.03rem] font-semibold text-[#f2f7ff]">{row.companyName || row.name}</span>
                 },
                 {
                   key: 'tradeName',
                   header: 'Fantasia',
-                  render: (row) => <span className="text-[0.98rem] text-[#dde8f9]">{row.tradeName || '-'}</span>
+                  width: '14%',
+                  render: (row) => <span className="block truncate text-[0.98rem] text-[#dde8f9]">{row.tradeName || '-'}</span>
                 },
                 {
                   key: 'contactName',
                   header: 'Contato',
-                  render: (row) => <span className="text-[0.98rem] text-[#dde8f9]">{row.contactName || row.contact}</span>
+                  width: '15%',
+                  render: (row) => <span className="block truncate text-[0.98rem] text-[#dde8f9]">{row.contactName || row.contact}</span>
                 },
                 {
                   key: 'phone',
                   header: 'Telefone',
-                  render: (row) => <span className="font-mono text-[0.98rem] text-[#dce8f8]">{formatPhoneBR(row.phone)}</span>
+                  width: '16%',
+                  render: (row) => <span className="whitespace-nowrap font-mono text-[0.98rem] text-[#dce8f8]">{formatPhoneBR(row.phone)}</span>
                 },
                 {
                   key: 'city',
                   header: 'Cidade',
+                  width: '17%',
                   render: (row) => (
-                    <span className="inline-flex items-center gap-2 text-[0.98rem] text-[#e7effc]">
-                      <span>{row.city || '-'}</span>
+                    <span className="flex min-w-0 items-center gap-2 text-[0.98rem] text-[#e7effc]">
+                      <span className="truncate">{row.city || '-'}</span>
                       <span className="inline-flex min-w-[44px] items-center justify-center rounded-full border border-primary/35 bg-primary/12 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-[0.05em] text-[#bfe1ff]">
                         {row.state || '-'}
                       </span>
@@ -567,6 +606,7 @@ const SuppliersPage = () => {
                 {
                   key: 'isActive',
                   header: 'Status',
+                  width: '92px',
                   render: (row) => (
                     <span
                       className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${
@@ -583,9 +623,9 @@ const SuppliersPage = () => {
                   key: 'actions',
                   header: 'Ações',
                   width: '136px',
-                  align: 'center',
+                  align: 'right',
                   render: (row) => (
-                    <div className="flex min-w-[88px] items-center justify-center gap-2">
+                    <div className="flex min-w-[88px] items-center justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => openEditModal(row)}
@@ -739,6 +779,9 @@ const SuppliersPage = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className={modalLabelClassName}>Nome do contato</label>
+                <p className="invisible min-h-5 text-xs leading-5" aria-hidden="true">
+                  Espaço reservado para orientação.
+                </p>
                 <input
                   type="text"
                   value={formState.contactName}
@@ -748,16 +791,19 @@ const SuppliersPage = () => {
                 />
               </div>
               <div className="space-y-2">
-                <label className={modalLabelClassName}>Telefone</label>
+                <label className={modalLabelClassName}>Telefone com DDI e DDD</label>
+                <p className="min-h-5 text-xs leading-5 text-[#8fa5bb]" aria-live="polite">
+                  {getPhoneInputFeedback(formState.phone) || 'DDI e DDD informados corretamente.'}
+                </p>
                 <input
                   type="text"
                   value={formState.phone}
-                  onChange={(event) => updateFormField('phone', formatPhoneBR(event.target.value))}
+                  onChange={(event) => updateFormField('phone', formatPhoneInput(event.target.value))}
                   inputMode="numeric"
                   autoComplete="tel"
                   maxLength={19}
                   className={modalInputClassName}
-                  placeholder="+99 9999999-9999"
+                  placeholder="+55 (00) 00000-0000"
                 />
               </div>
             </div>

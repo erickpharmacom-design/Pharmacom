@@ -1,10 +1,13 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
 import DataTable from '@/components/ui/DataTable';
 import ModalShell from '@/components/ui/ModalShell';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
+import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
+import RefreshButton from '@/components/ui/RefreshButton';
 import {
   CepAddressResult,
   createOrUpdateClient,
@@ -20,6 +23,8 @@ import {
   dateInputBRToIso,
   formatCpfBR,
   formatPhoneBR,
+  formatPhoneInput,
+  getPhoneInputFeedback,
   formatDateInputBR,
   formatZipCodeBR,
   getZipCodeDigits,
@@ -27,7 +32,7 @@ import {
   isValidDateInputBR,
   isValidZipCodeBR,
   isoToDateInputBR,
-  isValidPhoneBR
+  isValidPhoneWithCountryCodeBR
 } from '@/utils/format';
 
 interface ClientFormState {
@@ -343,18 +348,38 @@ const mapDetailsToFormState = (details: ClientDetails): ClientFormState => ({
   updatedAt: details.updatedAt
 });
 
+const isSelectableClientSeller = (seller: Seller) => {
+  const id = seller.id.trim().toLocaleLowerCase('pt-BR');
+  const name = seller.name.trim().toLocaleLowerCase('pt-BR');
+
+  return (
+    Boolean(id && name) &&
+    id !== 'null' &&
+    id !== 'undefined' &&
+    name !== 'null' &&
+    name !== 'undefined' &&
+    name !== 'vendedor null' &&
+    !name.includes('thalyson')
+  );
+};
+
 const ensureSellerOption = (
   currentList: Seller[],
   sellerId: string,
   sellerName: string
 ) => {
-  if (!sellerId || currentList.some((seller) => seller.id === sellerId)) {
+  const seller = { id: sellerId, name: sellerName.trim() };
+
+  if (
+    !isSelectableClientSeller(seller) ||
+    currentList.some((currentSeller) => currentSeller.id === sellerId)
+  ) {
     return currentList;
   }
 
   return [
     ...currentList,
-    { id: sellerId, name: sellerName || `Vendedor ${sellerId}` }
+    seller
   ];
 };
 
@@ -364,8 +389,9 @@ const parseSellerId = (sellerId: string) => {
 };
 
 const pickDefaultSeller = (sellerList: Seller[]) => {
-  if (!sellerList.length) return null;
-  return sellerList.find((seller) => parseSellerId(seller.id) != null) || sellerList[0];
+  const availableSellers = sellerList.filter(isSelectableClientSeller);
+  if (!availableSellers.length) return null;
+  return availableSellers.find((seller) => parseSellerId(seller.id) != null) || availableSellers[0];
 };
 
 type AddressSection = 'main' | 'delivery';
@@ -433,6 +459,7 @@ const ClientsPage = () => {
   const [clientList, setClientList] = useState<Client[]>([]);
   const [sellerList, setSellerList] = useState<Seller[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingError, setLoadingError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
@@ -445,7 +472,7 @@ const ClientsPage = () => {
   const [editorLoading, setEditorLoading] = useState(false);
   const [savingClient, setSavingClient] = useState(false);
   const [formState, setFormState] = useState<ClientFormState>(emptyFormState);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormErrorState] = useState<string | null>(null);
   const [cepLookup, setCepLookup] = useState<CepLookupState>(emptyCepLookupState);
 
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
@@ -455,6 +482,46 @@ const ClientsPage = () => {
 
   const pendingEditTokenRef = useRef<symbol | null>(null);
   const loadingMoreRef = useRef(false);
+
+  const setFormError = useCallback((message: string | null) => {
+    setFormErrorState(message);
+    if (message) {
+      toast.error('Não foi possível concluir', { description: message });
+    }
+  }, []);
+
+  const refreshClients = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setLoadingError(null);
+
+    try {
+      const [clientsResult, sellersData] = await Promise.all([
+        getClients({ page: 1, perPage: CLIENTS_PAGE_SIZE }),
+        getSellers()
+      ]);
+      setClientList(clientsResult.items.map((client) => ({ ...client })));
+      setCurrentPage(clientsResult.currentPage);
+      setTotalPages(clientsResult.totalPages);
+      setTotalCount(clientsResult.totalCount);
+      setSellerList(
+        clientsResult.items.reduce(
+          (nextList, client) =>
+            ensureSellerOption(nextList, client.sellerId, client.sellerName || ''),
+          sellersData.filter(isSelectableClientSeller).map((seller) => ({ ...seller }))
+        )
+      );
+      toast.success('Clientes atualizados', {
+        description: 'Os dados desta página foram atualizados com sucesso.'
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Falha ao atualizar clientes.';
+      setLoadingError(message);
+      toast.error('Não foi possível atualizar', { description: message });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshing]);
 
   const appendUniqueClients = (current: Client[], incoming: Client[]) => {
     if (!incoming.length) return current;
@@ -490,7 +557,7 @@ const ClientsPage = () => {
                 client.sellerId,
                 client.sellerName || ''
               ),
-            sellersData.map((seller) => ({ ...seller }))
+            sellersData.filter(isSelectableClientSeller).map((seller) => ({ ...seller }))
           )
         );
       })
@@ -557,8 +624,19 @@ const ClientsPage = () => {
         sellerList,
         formState.sellerId,
         formState.sellerName
-      ),
+      )
+        .filter(isSelectableClientSeller)
+        .sort((first, second) => first.name.localeCompare(second.name, 'pt-BR')),
     [formState.sellerId, formState.sellerName, sellerList]
+  );
+
+  const sellerDropdownOptions = useMemo<SelectDropdownOption[]>(
+    () => sellerOptions.map((seller) => ({
+      value: seller.id,
+      label: seller.name,
+      badge: seller.name.trim().charAt(0) || 'V'
+    })),
+    [sellerOptions]
   );
 
   const activeClientCount = useMemo(
@@ -862,8 +940,8 @@ const ClientsPage = () => {
       return;
     }
 
-    if (!isValidPhoneBR(normalized.phone)) {
-      setFormError('Telefone inválido. Use padrão com DDD, ex: (11) 99999-9999.');
+    if (!isValidPhoneWithCountryCodeBR(normalized.phone)) {
+      setFormError('Telefone inválido. Informe DDI + DDD + número, ex: +55 (00) 00000-0000.');
       return;
     }
 
@@ -987,6 +1065,11 @@ const ClientsPage = () => {
         )
       );
 
+      toast.success(editingClientId ? 'Cliente atualizado' : 'Cliente cadastrado', {
+        description: editingClientId
+          ? 'As informações do cliente foram atualizadas com sucesso.'
+          : 'O cliente foi cadastrado com sucesso.'
+      });
       closeEditorModal();
     } catch (error) {
       setFormError(
@@ -1080,7 +1163,7 @@ const ClientsPage = () => {
           </p>
         ) : (
           <>
-            <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+            <div className="mb-4 flex items-center gap-2">
               <div className="relative w-full md:max-w-md">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
                 <input
@@ -1091,29 +1174,41 @@ const ClientsPage = () => {
                   className="w-full rounded-lg border border-[#2a3a4f] bg-[#0f1824] py-2.5 pl-10 pr-3 text-sm text-[#eef3f9] placeholder:text-[#8190a5] focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/70"
                 />
               </div>
+              <RefreshButton
+                loading={refreshing}
+                onClick={() => {
+                  void refreshClients();
+                }}
+                label="Atualizar clientes"
+              />
             </div>
 
             <DataTable
               data={visibleClients}
+              loading={refreshing}
               stickyHeader
+              fixedLayout
               maxBodyHeight="min(66dvh, 40rem)"
-              minTableWidth="860px"
+              minTableWidth="960px"
               scrollRegionLabel="Tabela de clientes"
               columns={[
                 {
                   key: 'name',
                   header: 'Cliente',
-                  render: (row) => <span className="text-[1.03rem] font-semibold text-[#f2f7ff]">{row.name}</span>
+                  width: '34%',
+                  render: (row) => <span className="block truncate text-[1.03rem] font-semibold text-[#f2f7ff]">{row.name}</span>
                 },
                 {
                   key: 'phone',
                   header: 'Telefone',
-                  render: (row) => <span className="font-mono text-[0.98rem] text-[#dce8f8]">{formatPhoneBR(row.phone)}</span>
+                  width: '19%',
+                  render: (row) => <span className="whitespace-nowrap font-mono text-[0.98rem] text-[#dce8f8]">{formatPhoneBR(row.phone)}</span>
                 },
                 {
                   key: 'city',
                   header: 'Cidade',
-                  render: (row) => <span className="text-[0.98rem] text-[#e7effc]">{row.city.split('/')[0] || '-'}</span>
+                  width: '18%',
+                  render: (row) => <span className="block truncate text-[0.98rem] text-[#e7effc]">{row.city.split('/')[0] || '-'}</span>
                 },
                 {
                   key: 'state',
@@ -1129,15 +1224,16 @@ const ClientsPage = () => {
                 {
                   key: 'sellerId',
                   header: 'Vendedor',
-                  render: (row) => <span className="text-[0.98rem] text-[#dde8f9]">{row.sellerName || '-'}</span>
+                  width: '12%',
+                  render: (row) => <span className="block truncate text-[0.98rem] text-[#dde8f9]">{row.sellerName || '-'}</span>
                 },
                 {
                   key: 'actions',
                   header: 'Ações',
                   width: '136px',
-                  align: 'center',
+                  align: 'right',
                   render: (row) => (
-                    <div className="flex min-w-[88px] items-center justify-center gap-2">
+                    <div className="flex min-w-[88px] items-center justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -1219,17 +1315,14 @@ const ClientsPage = () => {
 
               <div className="space-y-2">
                 <label className={modalLabelClassName}>Vendedor</label>
-                <select
+                <SelectDropdown
                   value={formState.sellerId}
-                  onChange={(event) => handleSellerChange(event.target.value)}
-                  className={`${modalInputClassName} pharma-select pharma-select-native`}
-                >
-                  {sellerOptions.map((seller) => (
-                    <option key={seller.id} value={seller.id}>
-                      {seller.name}
-                    </option>
-                  ))}
-                </select>
+                  options={sellerDropdownOptions}
+                  placeholder="Selecione o vendedor"
+                  ariaLabel="Selecionar vendedor"
+                  disabled={sellerDropdownOptions.length === 0}
+                  onChange={handleSellerChange}
+                />
               </div>
 
               <div className="space-y-2">
@@ -1264,6 +1357,9 @@ const ClientsPage = () => {
 
                 <div className="space-y-2">
                   <label className={modalLabelClassName}>CPF</label>
+                  <p className="invisible min-h-5 text-xs leading-5" aria-hidden="true">
+                    Espaço reservado para orientação.
+                  </p>
                   <input
                     type="text"
                     value={formState.cpf}
@@ -1279,16 +1375,19 @@ const ClientsPage = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <label className={modalLabelClassName}>Telefone</label>
+                  <label className={modalLabelClassName}>Telefone com DDI e DDD</label>
+                  <p className="min-h-5 text-xs leading-5 text-[#8fa5bb]" aria-live="polite">
+                    {getPhoneInputFeedback(formState.phone) || 'DDI e DDD informados corretamente.'}
+                  </p>
                   <input
                     type="text"
                     value={formState.phone}
-                    onChange={(event) => updateFormField('phone', formatPhoneBR(event.target.value))}
+                    onChange={(event) => updateFormField('phone', formatPhoneInput(event.target.value))}
                     inputMode="numeric"
                     autoComplete="tel"
                     maxLength={19}
                     className={modalInputClassName}
-                    placeholder="+99 9999999-9999"
+                    placeholder="+55 (00) 00000-0000"
                   />
                 </div>
 

@@ -16,10 +16,12 @@ import {
   X
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { formatPhoneInput, getPhoneInputFeedback, isValidPhoneWithCountryCodeBR } from '@/utils/format';
 import PageHeader from '@/components/ui/PageHeader';
 import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
+import RefreshButton from '@/components/ui/RefreshButton';
 import SectionCard from '@/components/ui/SectionCard';
 import ManualSaleDialog from '@/pages/catalog/ManualSaleDialog';
 import {
@@ -52,6 +54,7 @@ const CatalogSendPage = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [selectedItems, setSelectedItems] = useState<Map<number, MetaProduct>>(new Map());
 
@@ -108,6 +111,26 @@ const CatalogSendPage = () => {
     }, term ? 500 : 0);
     return () => window.clearTimeout(timer);
   }, [search]);
+
+  const refreshCatalog = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setLoadError(null);
+
+    try {
+      const data = await getMetaProducts(search.trim() || undefined);
+      setProducts(data);
+      toast.success('Catálogo atualizado', {
+        description: 'Os produtos desta página foram atualizados com sucesso.'
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Falha ao atualizar o catálogo.';
+      setLoadError(message);
+      toast.error('Não foi possível atualizar', { description: message });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshing, search]);
 
   const toggleSelect = useCallback((product: MetaProduct) => {
     const id = product.product_id;
@@ -189,6 +212,10 @@ const CatalogSendPage = () => {
       phone = selectedClient.phone;
     } else {
       const digits = manualPhone.replace(/\D/g, '');
+      if (!isValidPhoneWithCountryCodeBR(digits)) {
+        setSendError('Informe DDI + DDD + número, ex: +55 (00) 00000-0000.');
+        return;
+      }
       if (!digits || digits.length < 8) {
         setSendError('Informe um telefone válido (mínimo 8 dígitos com DDI e DDD).');
         return;
@@ -271,8 +298,8 @@ const CatalogSendPage = () => {
       <div className="flex gap-6 items-start">
         {/* Product grid */}
         <div className="min-w-0 flex-1">
-          <div className="mb-4">
-            <div className="group flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5 transition-colors focus-within:border-primary/45 focus-within:bg-white/[0.06]">
+          <div className="mb-4 flex items-center gap-2">
+            <div className="group flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5 transition-colors focus-within:border-primary/45 focus-within:bg-white/[0.06]">
               <Search className="h-4 w-4 shrink-0 text-text-secondary/90 transition-colors group-focus-within:text-primary" />
               <input
                 className="min-w-0 flex-1 bg-transparent text-sm text-[#eef5ff] outline-none placeholder:text-text-secondary/75"
@@ -292,9 +319,34 @@ const CatalogSendPage = () => {
                 </button>
               )}
             </div>
+            <RefreshButton
+              loading={refreshing}
+              onClick={() => {
+                void refreshCatalog();
+              }}
+              label="Atualizar catálogo"
+            />
           </div>
 
-          {products.length === 0 ? (
+          {refreshing ? (
+            <div
+              className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4"
+              aria-label="Atualizando produtos do catálogo"
+              aria-busy="true"
+            >
+              {Array.from({ length: 8 }, (_, index) => (
+                <div
+                  key={`catalog-loading-${index}`}
+                  className="animate-pulse rounded-2xl border border-white/10 bg-white/[0.025] p-3"
+                  aria-hidden="true"
+                >
+                  <div className="aspect-square rounded-xl bg-white/[0.07]" />
+                  <div className="mt-3 h-3.5 w-4/5 rounded-full bg-white/[0.08]" />
+                  <div className="mt-2 h-3 w-2/5 rounded-full bg-white/[0.06]" />
+                </div>
+              ))}
+            </div>
+          ) : products.length === 0 ? (
             <div className="py-16 text-center text-sm text-text-secondary">
               Nenhum produto encontrado.
             </div>
@@ -684,12 +736,15 @@ const CatalogSendPage = () => {
 
             {clientMode === 'phone' && (
               <div className="space-y-2">
+                <p className="text-xs text-[#8fa5bb]" aria-live="polite">
+                  {getPhoneInputFeedback(manualPhone) || 'DDI e DDD informados corretamente.'}
+                </p>
                 <input
                   className={inputCls}
                   type="tel"
                   placeholder="Ex.: 5538991886083 (DDI + DDD + número)"
                   value={manualPhone}
-                  onChange={(e) => { setManualPhone(e.target.value); setSendError(null); }}
+                  onChange={(e) => { setManualPhone(formatPhoneInput(e.target.value)); setSendError(null); }}
                 />
                 <p className="text-xs text-text-secondary">
                   Informe o número completo com DDI (55) + DDD + número, sem espaços ou símbolos.

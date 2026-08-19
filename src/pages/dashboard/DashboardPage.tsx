@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckCircle2, ChevronDown, Circle, Copy, Printer, RefreshCw, Search, ShieldCheck, UserRoundCheck, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, Circle, Copy, Printer, Search, ShieldCheck, UserRoundCheck, X } from 'lucide-react';
+import { toast } from 'sonner';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import PageHeader from '@/components/ui/PageHeader';
 import StatCard from '@/components/ui/StatCard';
 import SectionCard from '@/components/ui/SectionCard';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
+import RefreshButton from '@/components/ui/RefreshButton';
 import { DatePickerButton, toIsoDate, formatDateRange } from '@/components/ui/DateRangePicker';
 import { formatCurrency, formatPhoneBR } from '@/utils/format';
 import { getSalesOrders, getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
@@ -461,7 +463,7 @@ const DashboardPage = () => {
 
   const loadOrders = useCallback(
     async ({ silent = false }: { silent?: boolean } = {}) => {
-      if (loadingRef.current && !silent) return;
+      if (loadingRef.current) return false;
       loadingRef.current = true;
       if (silent) setRefreshing(true);
       else setLoading(true);
@@ -469,8 +471,10 @@ const DashboardPage = () => {
       try {
         const data = await getSalesOrders({ startDate, endDate });
         setOrders(data);
+        return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Falha ao carregar vendas.');
+        return false;
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -479,6 +483,19 @@ const DashboardPage = () => {
     },
     [startDate, endDate]
   );
+
+  const refreshOrders = useCallback(async () => {
+    const updated = await loadOrders({ silent: true });
+    if (updated) {
+      toast.success('Pedidos atualizados', {
+        description: 'Os dados desta página foram atualizados com sucesso.'
+      });
+    } else {
+      toast.error('Não foi possível atualizar', {
+        description: 'Tente novamente em alguns instantes.'
+      });
+    }
+  }, [loadOrders]);
 
   useEffect(() => { void loadOrders(); }, [loadOrders]);
 
@@ -558,21 +575,18 @@ const DashboardPage = () => {
   }, [startDate, endDate]);
 
   const refreshAction = (
-    <button
-      type="button"
-      onClick={() => void loadOrders({ silent: true })}
-      disabled={refreshing}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-transparent px-3 py-1.5 text-[11px] font-medium text-text-secondary/60 transition hover:border-white/[0.15] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      {refreshing ? <ButtonSpinner className="text-text-secondary" /> : <RefreshCw className="h-3 w-3" />}
-      Atualizar
-    </button>
+    <RefreshButton
+      onClick={() => void refreshOrders()}
+      loading={refreshing}
+      label="Atualizar pedidos"
+      compact
+    />
   );
 
   if (loading) {
     return (
       <div className="space-y-5 lg:space-y-6">
-        <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} compact action={refreshAction} />
+        <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} compact />
         <SalesScoreboard />
         <TopSellersCard />
         <CrmIndicators />
@@ -589,7 +603,6 @@ const DashboardPage = () => {
         title="Início"
         description={`Vendas de ${dateRangeLabel}`}
         compact
-        action={refreshAction}
       />
 
       <SalesScoreboard />
@@ -652,19 +665,22 @@ const DashboardPage = () => {
                 </p>
               )}
             </div>
-            <div className="group flex items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.03] px-3 py-1.5 transition focus-within:border-primary/35 sm:w-52">
-              <Search className="h-3.5 w-3.5 shrink-0 text-text-secondary/45 transition group-focus-within:text-primary" />
-              <input
-                className="min-w-0 flex-1 bg-transparent text-[13px] text-[#eef5ff] outline-none placeholder:text-text-secondary/35"
-                placeholder="Buscar..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              {search && (
-                <button type="button" onClick={() => setSearch('')} className="shrink-0 text-text-secondary/45 transition hover:text-white">
-                  <X className="h-3 w-3" />
-                </button>
-              )}
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <div className="group flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.03] px-3 py-1.5 transition focus-within:border-primary/35 sm:w-52">
+                <Search className="h-3.5 w-3.5 shrink-0 text-text-secondary/45 transition group-focus-within:text-primary" />
+                <input
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-[#eef5ff] outline-none placeholder:text-text-secondary/35"
+                  placeholder="Buscar..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                {search && (
+                  <button type="button" onClick={() => setSearch('')} className="shrink-0 text-text-secondary/45 transition hover:text-white">
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+              {refreshAction}
             </div>
           </div>
 
@@ -754,7 +770,34 @@ const DashboardPage = () => {
           )}
         </div>
 
-        {filteredOrders.length === 0 ? (
+        {refreshing ? (
+          <div aria-label="Atualizando pedidos" aria-busy="true">
+            <div className="hidden md:grid grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] gap-x-3 border-b border-white/[0.04] px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/30">
+              <span>Cliente</span>
+              <span>Produtos</span>
+              <span className="text-right">Total</span>
+              <span className="text-right">Desconto</span>
+              <span className="text-right">Valor final</span>
+              <span className="text-right">Data</span>
+              <span>Entrega / vendedor</span>
+              <span />
+            </div>
+            {Array.from({ length: Math.min(Math.max(filteredOrders.length, 4), 7) }, (_, index) => (
+              <div
+                key={`order-loading-${index}`}
+                className="grid animate-pulse grid-cols-2 gap-3 border-b border-white/[0.04] px-5 py-4 md:grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] md:gap-x-3"
+                aria-hidden="true"
+              >
+                {Array.from({ length: 8 }, (_, cellIndex) => (
+                  <span
+                    key={cellIndex}
+                    className={`h-3 rounded-full bg-white/[0.07] ${cellIndex % 3 === 0 ? 'w-3/5' : 'w-4/5'}`}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        ) : filteredOrders.length === 0 ? (
           <p className="px-5 py-12 text-center text-[13px] text-text-secondary/45">
             {search ? 'Nenhum pedido encontrado para esta busca.' : 'Nenhum pedido encontrado no período.'}
           </p>

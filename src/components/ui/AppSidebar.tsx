@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, X } from 'lucide-react';
 import clsx from 'clsx';
 import { navItems } from '@/constants/nav';
-import pharmacomSportsLogo from '@/assets/brand/pharmacom-sports-logo.svg';
+import pharmacomLabsLogo from '@/assets/brand/pharmacom-labs-logo.svg';
 import { useAuth } from '@/hooks/useAuth';
 import { logout as apiLogout } from '@/services/auth.service';
 
@@ -43,16 +43,32 @@ const AppSidebar = ({ mobile = false, onNavigate, onRequestClose }: AppSidebarPr
   return (
     <aside
       className={clsx(
-        'flex flex-col justify-between border-r border-white/10 bg-[#0d1522]/95 backdrop-blur-xl transition-all duration-300',
-        mobile ? 'h-full w-[18.5rem] max-w-[85vw]' : 'sticky top-0 h-screen w-56'
+        'flex flex-col justify-between border-r border-white/10 bg-[#0d1522]/95 backdrop-blur-xl transition-[width] duration-300 ease-out',
+        mobile
+          ? 'h-full w-[18.5rem] max-w-[85vw]'
+          : 'group/sidebar sticky top-0 h-screen w-[4.75rem] shrink-0 overflow-hidden hover:w-56'
       )}
     >
-      <div className="space-y-4 px-3 py-4">
-        <div className="flex items-center gap-2">
+      <div className={clsx('space-y-4 py-4', mobile ? 'px-3' : 'px-3')}>
+        <div className={clsx('relative flex h-10 items-center', mobile ? 'gap-2' : 'justify-center group-hover/sidebar:justify-start')}>
+          {!mobile ? (
+            <span className="flex h-9 w-12 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-[#111f2f] p-1 transition group-hover/sidebar:scale-0 group-hover/sidebar:opacity-0">
+              <img
+                src={pharmacomLabsLogo}
+                alt="Pharmacom"
+                className="h-full w-full object-contain"
+              />
+            </span>
+          ) : null}
           <img
-            src={pharmacomSportsLogo}
-            alt="Pharmacom Sports"
-            className="h-10 w-[150px] object-contain"
+            src={pharmacomLabsLogo}
+            alt="Pharmacom Labs"
+            className={clsx(
+              'h-10 w-[150px] max-w-none object-contain',
+              mobile
+                ? ''
+                : 'absolute left-0 translate-x-2 opacity-0 transition duration-200 group-hover/sidebar:translate-x-0 group-hover/sidebar:opacity-100'
+            )}
           />
           {mobile ? (
             <button
@@ -66,7 +82,7 @@ const AppSidebar = ({ mobile = false, onNavigate, onRequestClose }: AppSidebarPr
           ) : null}
         </div>
 
-        <nav className="space-y-1">
+        <nav className="space-y-1" aria-label="Navegação principal">
           {navItems.map((item) => {
             const active = location.pathname.startsWith(item.path);
             return (
@@ -75,31 +91,43 @@ const AppSidebar = ({ mobile = false, onNavigate, onRequestClose }: AppSidebarPr
                 to={item.path}
                 onClick={onNavigate}
                 className={clsx(
-                  'group flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors',
+                  'group/item flex items-center rounded-lg px-2.5 py-2 text-sm transition-all',
+                  mobile ? 'gap-3' : 'justify-center gap-0 group-hover/sidebar:justify-start group-hover/sidebar:gap-3',
                   active
                     ? 'bg-primary/12 text-primary'
                     : 'text-text-secondary hover:bg-white/6 hover:text-white'
                 )}
               >
-                <item.icon className="h-4.5 w-4.5 shrink-0" />
-                <span className="truncate text-[13px] font-medium">{item.label}</span>
+                <item.icon className="sidebar-nav-icon h-4.5 w-4.5 shrink-0" />
+                <span className={clsx(
+                  'truncate text-[13px] font-medium',
+                  mobile ? '' : 'max-w-0 overflow-hidden opacity-0 transition-all duration-200 group-hover/sidebar:max-w-40 group-hover/sidebar:opacity-100'
+                )}>
+                  {item.label}
+                </span>
               </Link>
             );
           })}
         </nav>
       </div>
 
-      <div className="border-t border-white/[0.05] px-4 py-3">
-        <div className="flex items-center gap-2.5">
+      <div className={clsx('border-t border-white/[0.05] py-3', mobile ? 'px-4' : 'px-3')}>
+        <div className={clsx('flex items-center', mobile ? 'gap-2.5' : 'justify-center gap-0 group-hover/sidebar:justify-start group-hover/sidebar:gap-2.5')}>
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary/70">
             {userInitial}
           </div>
-          <p className="min-w-0 flex-1 truncate text-[12px] text-text-secondary/60">{userLabel}</p>
+          <p className={clsx(
+            'min-w-0 flex-1 truncate text-[12px] text-text-secondary/60',
+            mobile ? '' : 'max-w-0 overflow-hidden opacity-0 transition-all duration-200 group-hover/sidebar:max-w-40 group-hover/sidebar:opacity-100'
+          )}>{userLabel}</p>
           <button
             type="button"
             onClick={() => { void handleLogout(); onNavigate?.(); }}
             disabled={logoutLoading}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-secondary/35 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+            className={clsx(
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-secondary/35 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40',
+              !mobile && 'max-w-0 overflow-hidden opacity-0 transition-all duration-200 group-hover/sidebar:max-w-7 group-hover/sidebar:opacity-100'
+            )}
             aria-label="Sair da conta"
           >
             <LogOut className="h-3.5 w-3.5" />

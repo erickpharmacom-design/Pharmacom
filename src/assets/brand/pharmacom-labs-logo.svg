@@ -1,0 +1,10 @@
+<svg width="520" height="140" viewBox="0 0 520 140" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+  <text x="20" y="77" fill="#E6ECF2" font-family="'Arial Narrow', Arial, Helvetica, sans-serif" font-size="58" font-style="italic" font-weight="300" letter-spacing="1.5">PHAR</text>
+  <text x="306" y="77" fill="#E6ECF2" font-family="'Arial Narrow', Arial, Helvetica, sans-serif" font-size="58" font-style="italic" font-weight="300" letter-spacing="1.5">ACOM</text>
+  <path d="M202 43H226L220 84H196L202 43Z" fill="#1FA8FF"/>
+  <path d="M232 43H256L250 84H226L232 43Z" fill="#1FA8FF"/>
+  <path d="M262 43H286L280 84H256L262 43Z" fill="#1FA8FF"/>
+  <line x1="22" y1="96" x2="164" y2="96" stroke="#E6ECF2" stroke-width="3"/>
+  <line x1="324" y1="96" x2="498" y2="96" stroke="#E6ECF2" stroke-width="3"/>
+  <text x="260" y="118" text-anchor="middle" fill="#E6ECF2" font-family="'Arial Narrow', Arial, Helvetica, sans-serif" font-size="17" font-style="italic" font-weight="700" letter-spacing="1">LABS</text>
+</svg>

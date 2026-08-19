@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   FlaskConical,
+  LoaderCircle,
   Lock,
   Mail,
   Pill,
@@ -14,7 +15,7 @@ import {
 import clsx from 'clsx';
 import { useNavigate } from 'react-router-dom';
 import { login } from '@/services/auth.service';
-import pharmacomSportsLogo from '@/assets/brand/pharmacom-sports-logo.svg';
+import pharmacomLabsLogo from '@/assets/brand/pharmacom-labs-logo.svg';
 
 const deriveNameFromEmail = (value: string) => {
   const localPart = value.split('@')[0] || '';
@@ -31,35 +32,42 @@ const deriveNameFromEmail = (value: string) => {
 const LoginPage = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [transitioning, setTransitioning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
     setFeedback(null);
     setLoading(true);
 
-    login(email, password)
-      .then((result) => {
-        setFeedback(result.message || 'Login efetuado');
-        if (result.access_token) {
-          window.localStorage.setItem('pharmacom_access_token', result.access_token);
-          window.localStorage.setItem('pharmacom_refresh_token', result.refresh_token || '');
-          window.localStorage.setItem('pharmacom_session_id', result.session_id || '');
-          window.localStorage.setItem('pharmacom_user_id', result.user_id || '');
-          window.localStorage.setItem('pharmacom_user_email', email.trim());
-          window.localStorage.setItem('pharmacom_user_name', deriveNameFromEmail(email));
-          navigate('/products', { replace: true });
-        }
-      })
-      .catch((err: Error) => {
-        setError(err.message || 'Login inválido.');
-      })
-      .finally(() => setLoading(false));
+    try {
+      const result = await login(email, password);
+      setFeedback(result.message || 'Login efetuado');
+
+      if (!result.access_token) return;
+
+      window.localStorage.setItem('pharmacom_access_token', result.access_token);
+      window.localStorage.setItem('pharmacom_refresh_token', result.refresh_token || '');
+      window.localStorage.setItem('pharmacom_session_id', result.session_id || '');
+      window.localStorage.setItem('pharmacom_user_id', result.user_id || '');
+      window.localStorage.setItem('pharmacom_user_email', email.trim());
+      window.localStorage.setItem('pharmacom_user_name', deriveNameFromEmail(email));
+
+      setTransitioning(true);
+      const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      await new Promise((resolve) => window.setTimeout(resolve, prefersReducedMotion ? 180 : 950));
+      navigate('/products', { replace: true });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Login inválido.';
+      setError(message || 'Login inválido.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -93,8 +101,8 @@ const LoginPage = () => {
               <div className="mb-10 text-center">
                 <div className="flex items-center justify-center">
                   <img
-                    src={pharmacomSportsLogo}
-                    alt="Pharmacom Sports"
+                    src={pharmacomLabsLogo}
+                    alt="Pharmacom Labs"
                     className="h-auto w-[260px] object-contain sm:w-[278px]"
                   />
                 </div>
@@ -157,7 +165,11 @@ const LoginPage = () => {
                   )}
                 >
                   Entrar no hub
-                  <ArrowRight className="h-[18px] w-[18px]" />
+                  {loading ? (
+                    <LoaderCircle className="h-[18px] w-[18px] animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ArrowRight className="h-[18px] w-[18px]" aria-hidden="true" />
+                  )}
                 </button>
 
                 {error && (
@@ -177,6 +189,19 @@ const LoginPage = () => {
           </div>
         </main>
       </div>
+
+      {transitioning && (
+        <div className="login-hub-transition" role="status" aria-live="polite" aria-label="Preparando seu Hub">
+          <div className="login-hub-transition__beam" aria-hidden="true" />
+          <div className="login-hub-transition__content">
+            <img src={pharmacomLabsLogo} alt="Pharmacom Labs" className="login-hub-transition__logo" />
+            <div className="login-hub-transition__loader" aria-hidden="true">
+              <span />
+            </div>
+            <p>Preparando seu Hub</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
