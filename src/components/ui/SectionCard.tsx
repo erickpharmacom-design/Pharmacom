@@ -7,11 +7,12 @@ interface SectionCardProps {
   action?: ReactNode;
   children: ReactNode;
   padded?: boolean;
+  className?: string;
 }
 
-const SectionCard = ({ title, subtitle, action, children, padded = true }: SectionCardProps) => {
+const SectionCard = ({ title, subtitle, action, children, padded = true, className }: SectionCardProps) => {
   return (
-    <section className="card-surface">
+    <section className={clsx('card-surface', className)}>
       <div className={clsx('flex min-w-0 flex-col gap-3', padded ? 'p-3 sm:p-4 md:p-6' : '')}>
         {(title || subtitle || action) && (
           <div className="flex flex-col gap-3 border-b border-white/10 pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">

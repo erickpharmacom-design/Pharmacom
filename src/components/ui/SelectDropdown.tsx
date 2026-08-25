@@ -21,6 +21,7 @@ interface SelectDropdownProps {
   searchable?: boolean;
   searchPlaceholder?: string;
   emptyMessage?: string;
+  contentMinWidth?: string;
 }
 
 const normalizeSearchText = (value: string) =>
@@ -41,6 +42,7 @@ const SelectDropdown = ({
   searchable = false,
   searchPlaceholder = 'Buscar...',
   emptyMessage = 'Nenhuma opção encontrada.',
+  contentMinWidth,
 }: SelectDropdownProps) => {
   const [search, setSearch] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -93,6 +95,7 @@ const SelectDropdown = ({
           align="start"
           sideOffset={6}
           collisionPadding={16}
+          style={contentMinWidth ? { minWidth: contentMinWidth } : undefined}
           className="z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl border border-[#294158] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/70 outline-none"
         >
           {searchable && (

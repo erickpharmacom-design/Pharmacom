@@ -438,6 +438,12 @@ body {
   overflow: hidden;
 }
 
+.table-grid--fixed th {
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.35;
+}
+
 .table-grid:not(.table-grid--dense) tbody tr {
   height: 4.5rem;
 }
@@ -961,6 +967,40 @@ body {
   .products-table .table-grid tbody tr:nth-child(3n) {
     animation-delay: 60ms;
   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .athletes-view {
+    animation: fade-up-soft 260ms ease-out both;
+  }
+
+  .athletes-view .card-surface {
+    animation: scale-in-soft 280ms ease-out both;
+  }
+
+  .athletes-table .table-grid tbody tr {
+    animation: fade-up-soft 220ms ease-out both;
+  }
+
+  .athletes-table .table-grid tbody tr:nth-child(2n) {
+    animation-delay: 30ms;
+  }
+}
+
+.athletes-kpi-tile {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(126, 151, 180, 0.2);
+  border-radius: 0.85rem;
+  background: linear-gradient(145deg, rgba(15, 26, 41, 0.84), rgba(10, 18, 31, 0.7));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
+}
+
+.athletes-kpi-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(63, 169, 245, 0.38);
+  background: linear-gradient(145deg, rgba(18, 32, 50, 0.88), rgba(12, 20, 33, 0.74));
 }
 
 .products-refresh-chip {

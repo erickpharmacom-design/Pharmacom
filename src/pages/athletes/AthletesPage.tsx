@@ -10,7 +10,7 @@ import {
   useState
 } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Check, ChevronDown, Pencil, Plus, Search, Trophy, X } from 'lucide-react';
+import { Banknote, Check, ChevronDown, Pencil, Plus, Search, Trophy, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
@@ -21,11 +21,16 @@ import DataTable from '@/components/ui/DataTable';
 import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
+import ColorTag, { getTagColorClasses } from '@/components/ui/ColorTag';
+import Tooltip from '@/components/ui/Tooltip';
+import AthleteLeadsModal from '@/pages/athletes/AthleteLeadsModal';
 import { DateField } from '@/components/ui/DateRangePicker';
 import {
   Athlete,
+  AthleteLead,
   createAthlete,
   deleteAthlete,
+  listAthleteLeads,
   listAthletes,
   updateAthlete
 } from '@/services/athletes.service';
@@ -127,6 +132,12 @@ const getMoneyCentsDigits = (value: string) => {
 const formatDateDisplay = (value: string | null) => {
   if (!value) return '-';
   return isoToDateInputBR(value);
+};
+
+const getInitials = (name: string) => {
+  const parts = name.trim().split(/\s+/).filter(Boolean).slice(0, 2);
+  if (!parts.length) return '?';
+  return parts.map((part) => part.charAt(0).toUpperCase()).join('');
 };
 
 const toAthleteFormState = (athlete?: Athlete | null): AthleteFormState => ({
@@ -256,6 +267,10 @@ const AthletesPage = () => {
   const [brandOptions, setBrandOptions] = useState<{ value: string; label: string }[]>([]);
   const [brandsLoading, setBrandsLoading] = useState(true);
 
+  const [athleteLeads, setAthleteLeads] = useState<AthleteLead[]>([]);
+  const [leadsError, setLeadsError] = useState<string | null>(null);
+  const [selectedAthleteForLeads, setSelectedAthleteForLeads] = useState<Athlete | null>(null);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -295,9 +310,23 @@ const AthletesPage = () => {
     }
   }, []);
 
+  const loadAthleteLeads = useCallback(async () => {
+    try {
+      const response = await listAthleteLeads();
+      setAthleteLeads(response);
+      setLeadsError(null);
+      return true;
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Não foi possível carregar os leads dos atletas agora.';
+      setLeadsError(message);
+      return false;
+    }
+  }, []);
+
   const refreshAthletes = useCallback(async () => {
-    const updated = await loadAthletes();
-    if (updated) {
+    const [athletesUpdated, leadsUpdated] = await Promise.all([loadAthletes(), loadAthleteLeads()]);
+    if (athletesUpdated && leadsUpdated) {
       toast.success('Atletas atualizados', {
         description: 'Os dados desta página foram atualizados com sucesso.'
       });
@@ -306,11 +335,26 @@ const AthletesPage = () => {
         description: 'Tente novamente em alguns instantes.'
       });
     }
-  }, [loadAthletes]);
+  }, [loadAthletes, loadAthleteLeads]);
 
   useEffect(() => {
     void loadAthletes();
-  }, [loadAthletes]);
+    void loadAthleteLeads();
+  }, [loadAthletes, loadAthleteLeads]);
+
+  const leadCountByAthleteId = useMemo(() => {
+    const counts = new Map<string, number>();
+    athleteLeads.forEach((lead) => {
+      if (!lead.isActive) return;
+      counts.set(lead.athleteId, (counts.get(lead.athleteId) ?? 0) + 1);
+    });
+    return counts;
+  }, [athleteLeads]);
+
+  const totalBarterCostSum = useMemo(
+    () => athletes.reduce((sum, athlete) => sum + athlete.totalBarterCost, 0),
+    [athletes]
+  );
 
   const brandFilterOptions = useMemo<SelectDropdownOption[]>(
     () => [{ value: '', label: 'Todas as marcas' }, ...brandOptions],
@@ -476,12 +520,12 @@ const AthletesPage = () => {
     try {
       await deleteAthlete(athleteToDelete.id);
       await loadAthletes();
-      toast.success('Atleta removido', {
-        description: `Atleta ${athleteToDelete.name} removido com sucesso.`
+      toast.success('Atleta desativado', {
+        description: `Atleta ${athleteToDelete.name} desativado com sucesso.`
       });
       setAthleteToDelete(null);
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Falha ao remover atleta.');
+      setDeleteError(error instanceof Error ? error.message : 'Falha ao desativar atleta.');
     } finally {
       setDeletingAthlete(false);
     }
@@ -514,23 +558,64 @@ const AthletesPage = () => {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="athletes-view space-y-5">
       <PageHeader
         title="Atletas"
         description="Gerencie atletas patrocinados, permutas de produtos e vendas geradas."
         action={pageAction}
       />
 
-      {refreshing ? (
-        <div className="text-xs text-text-secondary">Atualizando atletas...</div>
-      ) : null}
-      {listError ? (
+      {leadsError ? (
         <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-          {listError}
+          {leadsError}
         </div>
       ) : null}
 
-      <SectionCard>
+      <Fragment>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="athletes-kpi-tile flex items-center gap-3 px-4 py-3.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                <Trophy className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Atletas ativos</p>
+                <p className="mt-0.5 text-lg font-bold text-white tabular-nums">{athletes.length}</p>
+              </div>
+            </div>
+            <div className="athletes-kpi-tile flex items-center gap-3 px-4 py-3.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                <Banknote className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Custo total em permutas</p>
+                <p className="mt-0.5 text-lg font-bold text-white tabular-nums">{formatCurrency(totalBarterCostSum)}</p>
+              </div>
+            </div>
+            <div className="athletes-kpi-tile flex items-center gap-3 px-4 py-3.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                <Users className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Leads captados</p>
+                <p className="mt-0.5 text-lg font-bold text-white tabular-nums">{athleteLeads.length}</p>
+              </div>
+            </div>
+          </div>
+
+          {refreshing ? (
+            <div className="text-xs text-text-secondary">Atualizando atletas...</div>
+          ) : null}
+          {listError ? (
+            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+              {listError}
+            </div>
+          ) : null}
+
+          <SectionCard className="metallic-border overflow-hidden">
+        <div
+          className="technical-grid pointer-events-none absolute inset-0 opacity-[0.35] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]"
+          aria-hidden="true"
+        />
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <SearchInput
@@ -570,42 +655,56 @@ const AthletesPage = () => {
         </div>
 
         {refreshing || filteredAthletes.length ? (
+          <div className="athletes-table">
             <DataTable
               data={filteredAthletes}
               loading={refreshing}
               stickyHeader
               fixedLayout
               maxBodyHeight="min(70dvh, 44rem)"
-              minTableWidth="1100px"
+              minTableWidth="1165px"
               scrollRegionLabel="Tabela de atletas"
               columns={[
                 {
                   key: 'name',
                   header: 'Atleta',
-                  width: '13rem',
+                  width: '11.5rem',
                   render: (row) => (
-                    <span className="block text-[1rem] font-semibold text-[#f2f7ff]">
-                      {row.name}
-                    </span>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${getTagColorClasses(row.name)}`}
+                      >
+                        {getInitials(row.name)}
+                      </span>
+                      <span className="min-w-0 truncate text-[1rem] font-semibold text-[#f2f7ff]">
+                        {row.name}
+                      </span>
+                    </div>
                   )
                 },
                 {
                   key: 'brands',
                   header: 'Marcas entregues',
-                  width: '16rem',
-                  render: (row) => (
-                    <span className="text-[0.95rem] text-[#cad7e8]">
-                      {row.brands.length ? row.brands.join(', ') : '-'}
-                    </span>
-                  )
+                  width: '13rem',
+                  align: 'center',
+                  render: (row) =>
+                    row.brands.length ? (
+                      <div className="flex flex-wrap items-center justify-center gap-1.5 py-1">
+                        {row.brands.map((brand) => (
+                          <ColorTag key={brand} label={brand} />
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-[0.95rem] text-[#cad7e8]">-</span>
+                    )
                 },
                 {
                   key: 'totalBarterCost',
                   header: 'Custo da permuta',
-                  width: '10rem',
-                  align: 'right',
+                  width: '9.5rem',
+                  align: 'center',
                   render: (row) => (
-                    <span className="text-[0.95rem] text-[#dbe7f7]">
+                    <span className="text-[0.95rem] font-medium text-[#dbe7f7] tabular-nums">
                       {formatCurrency(row.totalBarterCost)}
                     </span>
                   )
@@ -613,12 +712,13 @@ const AthletesPage = () => {
                 {
                   key: 'sponsorshipDueDate',
                   header: 'Vencimento',
-                  width: '9.5rem',
+                  width: '9rem',
+                  align: 'center',
                   render: (row) => {
                     const status = getSponsorshipStatus(row.sponsorshipDueDate);
                     const meta = SPONSORSHIP_STATUS_META[status];
                     return (
-                      <div className="flex flex-col gap-1">
+                      <div className="flex flex-col items-center gap-1">
                         <span className="text-[0.95rem] text-[#dbe7f7]">
                           {formatDateDisplay(row.sponsorshipDueDate)}
                         </span>
@@ -634,10 +734,10 @@ const AthletesPage = () => {
                 {
                   key: 'salesGenerated',
                   header: 'Vendas geradas',
-                  width: '10rem',
-                  align: 'right',
+                  width: '9.5rem',
+                  align: 'center',
                   render: (row) => (
-                    <span className="text-[0.95rem] font-medium text-emerald-200">
+                    <span className="text-[0.95rem] font-medium text-emerald-200 tabular-nums">
                       {formatCurrency(row.salesGenerated)}
                     </span>
                   )
@@ -645,45 +745,69 @@ const AthletesPage = () => {
                 {
                   key: 'ordersGenerated',
                   header: 'Pedidos',
-                  width: '7rem',
-                  align: 'right',
+                  width: '6rem',
+                  align: 'center',
                   render: (row) => (
-                    <span className="text-[0.95rem] text-[#dbe7f7]">{row.ordersGenerated}</span>
+                    <span className="text-[0.95rem] text-[#dbe7f7] tabular-nums">{row.ordersGenerated}</span>
+                  )
+                },
+                {
+                  key: 'leadsCount',
+                  header: 'Leads',
+                  width: '4.5rem',
+                  align: 'center',
+                  render: (row) => (
+                    <span className="text-[0.95rem] text-[#dbe7f7] tabular-nums">
+                      {leadCountByAthleteId.get(row.id) ?? 0}
+                    </span>
                   )
                 },
                 {
                   key: 'actions',
                   header: 'Ações',
-                  width: '104px',
+                  width: '132px',
                   align: 'right',
                   render: (row) => (
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openEditEditor(row)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
-                        aria-label={`Editar ${row.name}`}
-                        title="Editar atleta"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDeleteError(null);
-                          setAthleteToDelete(row);
-                        }}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-rose-400/70 hover:bg-rose-500/10 hover:text-rose-300"
-                        aria-label={`Remover ${row.name}`}
-                        title="Remover atleta"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Tooltip content="Editar atleta">
+                        <button
+                          type="button"
+                          onClick={() => openEditEditor(row)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
+                          aria-label={`Editar ${row.name}`}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
+                      <Tooltip content="Leads">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAthleteForLeads(row)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
+                          aria-label={`Ver leads de ${row.name}`}
+                        >
+                          <Users className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
+                      <Tooltip content="Desativar atleta">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setAthleteToDelete(row);
+                          }}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-rose-400/70 hover:bg-rose-500/10 hover:text-rose-300"
+                          aria-label={`Desativar ${row.name}`}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
                     </div>
                   )
                 }
               ]}
             />
+          </div>
         ) : (
           <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-6 py-12 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/12 text-primary">
@@ -707,7 +831,8 @@ const AthletesPage = () => {
             Mostrando {filteredAthletes.length} de {athletes.length} atletas.
           </p>
         ) : null}
-      </SectionCard>
+          </SectionCard>
+      </Fragment>
 
       <ModalShell
         open={isEditorOpen}
@@ -805,7 +930,7 @@ const AthletesPage = () => {
           setAthleteToDelete(null);
           setDeleteError(null);
         }}
-        title="Remover atleta"
+        title="Desativar atleta"
         panelClassName="w-[min(520px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
       >
         <div className="space-y-5">
@@ -817,11 +942,11 @@ const AthletesPage = () => {
 
           <div className="space-y-2 text-sm text-[#d8e5f4]">
             <p>
-              Tem certeza que deseja remover o atleta{' '}
+              Deseja realmente desativar o atleta{' '}
               <span className="font-semibold text-white">{athleteToDelete?.name}</span>?
             </p>
             <p className="text-[#9fb2ca]">
-              Os dados de permuta deste atleta serão removidos permanentemente.
+              Ele deixará de aparecer na listagem de atletas ativos, mas o registro não será apagado permanentemente.
             </p>
           </div>
 
@@ -848,15 +973,24 @@ const AthletesPage = () => {
               {deletingAthlete ? (
                 <Fragment>
                   <ButtonSpinner className="text-white" />
-                  Removendo...
+                  Desativando...
                 </Fragment>
               ) : (
-                'Remover atleta'
+                'Desativar atleta'
               )}
             </button>
           </div>
         </div>
       </ModalShell>
+
+      <AthleteLeadsModal
+        athlete={selectedAthleteForLeads}
+        leads={athleteLeads}
+        onClose={() => setSelectedAthleteForLeads(null)}
+        onMutated={async () => {
+          await loadAthleteLeads();
+        }}
+      />
     </div>
   );
 };

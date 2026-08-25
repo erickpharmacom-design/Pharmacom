@@ -32,6 +32,30 @@ const DELETE_ATHLETE_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/contacts/delete_athlete`
   : DEFAULT_DELETE_ATHLETE_ENDPOINT;
 
+const DEFAULT_GET_ATHLETE_LEADS_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_athlete_leads';
+const GET_ATHLETE_LEADS_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/get_athlete_leads`
+  : DEFAULT_GET_ATHLETE_LEADS_ENDPOINT;
+
+const DEFAULT_CREATE_ATHLETE_LEAD_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/create_athlete_lead';
+const CREATE_ATHLETE_LEAD_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/create_athlete_lead`
+  : DEFAULT_CREATE_ATHLETE_LEAD_ENDPOINT;
+
+const DEFAULT_UPDATE_ATHLETE_LEAD_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/update_athlete_lead';
+const UPDATE_ATHLETE_LEAD_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/update_athlete_lead`
+  : DEFAULT_UPDATE_ATHLETE_LEAD_ENDPOINT;
+
+const DEFAULT_DELETE_ATHLETE_LEAD_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/delete_athlete_lead';
+const DELETE_ATHLETE_LEAD_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/delete_athlete_lead`
+  : DEFAULT_DELETE_ATHLETE_LEAD_ENDPOINT;
+
 export interface Athlete {
   id: string;
   name: string;
@@ -51,6 +75,28 @@ export interface CreateAthleteInput {
   brands: string[];
   totalBarterCost: number;
   sponsorshipDueDate: string | null;
+}
+
+export interface AthleteLead {
+  id: string;
+  athleteId: string;
+  athleteName: string;
+  phone: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateAthleteLeadInput {
+  athleteId: string;
+  phone: string;
+}
+
+export interface UpdateAthleteLeadInput {
+  id: string;
+  athleteId: string;
+  phone: string;
+  isActive: boolean;
 }
 
 const requestWithAthletesMiddleware = async ({
@@ -88,7 +134,10 @@ const requestWithAthletesMiddleware = async ({
   return response;
 };
 
-const extractAthleteRecords = (data: unknown): Record<string, unknown>[] | null => {
+const extractRecordList = (
+  data: unknown,
+  nestedArrayKeys: string[] = []
+): Record<string, unknown>[] | null => {
   if (Array.isArray(data)) return data as Record<string, unknown>[];
   if (!data || typeof data !== 'object') return null;
 
@@ -100,12 +149,16 @@ const extractAthleteRecords = (data: unknown): Record<string, unknown>[] | null 
   if (Array.isArray(returned)) return returned as Record<string, unknown>[];
   if (returned && typeof returned === 'object') {
     const returnedValue = returned as Record<string, unknown>;
-    if (Array.isArray(returnedValue.athletes)) return returnedValue.athletes as Record<string, unknown>[];
+    for (const key of nestedArrayKeys) {
+      if (Array.isArray(returnedValue[key])) return returnedValue[key] as Record<string, unknown>[];
+    }
     if (Array.isArray(returnedValue.items)) return returnedValue.items as Record<string, unknown>[];
   }
 
   return null;
 };
+
+const stripDigits = (value: string) => value.replace(/\D/g, '');
 
 const pickString = (record: Record<string, unknown>, keys: string[]): string => {
   for (const key of keys) {
@@ -194,7 +247,7 @@ export const listAthletes = async (): Promise<Athlete[]> => {
   });
 
   const data = (await response.json().catch(() => null)) as unknown;
-  const records = extractAthleteRecords(data);
+  const records = extractRecordList(data, ['athletes']);
 
   if (!response.ok || !records) {
     throw new Error(getErrorMessage(data) || 'Falha ao listar atletas ativos.');
@@ -284,5 +337,110 @@ export const deleteAthlete = async (id: string): Promise<void> => {
 
   if (!response.ok || apiFailed) {
     throw new Error(payload?.message || data?.message || 'Falha ao remover atleta.');
+  }
+};
+
+const mapAthleteLeadRecord = (record: Record<string, unknown>): AthleteLead => ({
+  id: String(record.id ?? record.lead_id ?? ''),
+  athleteId: String(record.athlete_id ?? record.athleteId ?? ''),
+  athleteName: pickString(record, ['athlete_name', 'athleteName', 'name']),
+  phone: pickString(record, ['phone', 'telefone']),
+  isActive: record.is_active !== false,
+  createdAt: pickString(record, ['created_at']),
+  updatedAt: pickString(record, ['updated_at'])
+});
+
+export const listAthleteLeads = async (): Promise<AthleteLead[]> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: GET_ATHLETE_LEADS_ENDPOINT,
+    body: JSON.stringify({})
+  });
+
+  const data = (await response.json().catch(() => null)) as unknown;
+  const records = extractRecordList(data, ['leads', 'athlete_leads']);
+
+  if (!response.ok || !records) {
+    throw new Error(getErrorMessage(data) || 'Falha ao listar leads dos atletas.');
+  }
+
+  return records
+    .filter((record) => record.is_active !== false)
+    .map(mapAthleteLeadRecord)
+    .filter((lead) => lead.id && lead.athleteId);
+};
+
+export const createAthleteLead = async (input: CreateAthleteLeadInput): Promise<void> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: CREATE_ATHLETE_LEAD_ENDPOINT,
+    body: JSON.stringify({
+      p_athlete_id: input.athleteId,
+      p_phone: stripDigits(input.phone)
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        message?: string;
+        payload?: Array<{ success?: boolean; message?: string }>;
+      }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    throw new Error(payload?.message || data?.message || 'Falha ao cadastrar lead.');
+  }
+};
+
+export const updateAthleteLead = async (input: UpdateAthleteLeadInput): Promise<void> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: UPDATE_ATHLETE_LEAD_ENDPOINT,
+    body: JSON.stringify({
+      p_lead_id: input.id,
+      p_athlete_id: input.athleteId,
+      p_phone: stripDigits(input.phone),
+      p_is_active: input.isActive ? 'true' : 'false'
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        message?: string;
+        payload?: Array<{ success?: boolean; message?: string }>;
+      }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    throw new Error(payload?.message || data?.message || 'Falha ao atualizar lead.');
+  }
+};
+
+export const deactivateAthleteLead = async (id: string): Promise<void> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: DELETE_ATHLETE_LEAD_ENDPOINT,
+    body: JSON.stringify({
+      p_lead_id: id
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        message?: string;
+        payload?: Array<{ success?: boolean; message?: string }>;
+      }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data?.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    throw new Error(payload?.message || data?.message || 'Falha ao desativar lead.');
   }
 };
