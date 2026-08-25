@@ -90,8 +90,8 @@ const PhoneNumberField = ({ value, onChange, disabled = false }: PhoneNumberFiel
   }, []);
 
   return (
-    <div className="flex gap-2">
-      <div className="w-44 shrink-0">
+    <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="w-full shrink-0 sm:w-44">
         <SelectDropdown
           value={value.country}
           options={countryOptions}
@@ -101,7 +101,7 @@ const PhoneNumberField = ({ value, onChange, disabled = false }: PhoneNumberFiel
           disabled={disabled}
           searchable
           searchPlaceholder="Buscar país"
-          contentMinWidth="18rem"
+          contentMinWidth="min(18rem, 85vw)"
         />
       </div>
       <input

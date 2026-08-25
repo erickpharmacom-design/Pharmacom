@@ -571,8 +571,7 @@ const AthletesPage = () => {
         </div>
       ) : null}
 
-      <Fragment>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="athletes-kpi-tile flex items-center gap-3 px-4 py-3.5">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
                 <Trophy className="h-5 w-5" />
@@ -831,8 +830,7 @@ const AthletesPage = () => {
             Mostrando {filteredAthletes.length} de {athletes.length} atletas.
           </p>
         ) : null}
-          </SectionCard>
-      </Fragment>
+      </SectionCard>
 
       <ModalShell
         open={isEditorOpen}
@@ -895,18 +893,18 @@ const AthletesPage = () => {
             </label>
           </div>
 
-          <div className="flex justify-end gap-3 border-t border-white/10 pt-3">
+          <div className="flex flex-col-reverse gap-3 border-t border-white/10 pt-3 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={closeEditor}
-              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white"
+              className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white sm:w-auto"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={savingAthlete}
-              className="inline-flex min-w-[160px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[160px]"
             >
               {savingAthlete ? (
                 <Fragment>
@@ -950,7 +948,7 @@ const AthletesPage = () => {
             </p>
           </div>
 
-          <div className="flex justify-end gap-3">
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() => {
@@ -958,7 +956,7 @@ const AthletesPage = () => {
                 setDeleteError(null);
               }}
               disabled={deletingAthlete}
-              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               Cancelar
             </button>
@@ -968,7 +966,7 @@ const AthletesPage = () => {
                 void handleDeleteAthlete();
               }}
               disabled={deletingAthlete}
-              className="inline-flex min-w-[170px] items-center justify-center gap-2 rounded-lg bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(244,63,94,0.28)] transition hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(244,63,94,0.28)] transition hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[170px]"
             >
               {deletingAthlete ? (
                 <Fragment>

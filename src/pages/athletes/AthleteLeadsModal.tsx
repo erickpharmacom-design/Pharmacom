@@ -175,19 +175,19 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                 <PhoneNumberField value={phoneValue} onChange={setPhoneValue} disabled={saving} />
               </label>
 
-              <div className="flex justify-end gap-3 border-t border-white/10 pt-3">
+              <div className="flex flex-col-reverse gap-3 border-t border-white/10 pt-3 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={resetForm}
                   disabled={saving}
-                  className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex min-w-[160px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[160px]"
                 >
                   {saving ? (
                     <Fragment>
@@ -225,9 +225,9 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                   {athleteLeads.map((lead) => (
                     <div key={lead.id} className="flex items-center justify-between gap-3 px-4 py-3">
                       <div className="min-w-0">
-                        <p className="font-mono text-sm font-medium text-[#edf5ff]">{formatLeadPhoneDisplay(lead.phone)}</p>
+                        <p className="truncate font-mono text-sm font-medium text-[#edf5ff]">{formatLeadPhoneDisplay(lead.phone)}</p>
                         {lead.createdAt ? (
-                          <p className="text-xs text-[#8fa0b8]">Adicionado em {formatShortDate(lead.createdAt)}</p>
+                          <p className="truncate text-xs text-[#8fa0b8]">Adicionado em {formatShortDate(lead.createdAt)}</p>
                         ) : null}
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
@@ -312,7 +312,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
             </p>
           </div>
 
-          <div className="flex justify-end gap-3">
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={() => {
@@ -320,7 +320,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                 setDeactivateError(null);
               }}
               disabled={deactivating}
-              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               Cancelar
             </button>
@@ -330,7 +330,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                 void handleDeactivateLead();
               }}
               disabled={deactivating}
-              className="inline-flex min-w-[170px] items-center justify-center gap-2 rounded-lg bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(244,63,94,0.28)] transition hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(244,63,94,0.28)] transition hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[170px]"
             >
               {deactivating ? (
                 <Fragment>
