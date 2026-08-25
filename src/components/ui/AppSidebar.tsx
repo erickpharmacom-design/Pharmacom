@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, X } from 'lucide-react';
 import clsx from 'clsx';
@@ -83,29 +83,46 @@ const AppSidebar = ({ mobile = false, onNavigate, onRequestClose }: AppSidebarPr
         </div>
 
         <nav className="space-y-1" aria-label="Navegação principal">
-          {navItems.map((item) => {
+          {navItems.map((item, index) => {
             const active = location.pathname.startsWith(item.path);
+            const showGroupLabel = Boolean(item.group) && item.group !== navItems[index - 1]?.group;
+
             return (
-              <Link
-                key={item.path}
-                to={item.path}
-                onClick={onNavigate}
-                className={clsx(
-                  'group/item flex items-center rounded-lg px-2.5 py-2 text-sm transition-all',
-                  mobile ? 'gap-3' : 'justify-center gap-0 group-hover/sidebar:justify-start group-hover/sidebar:gap-3',
-                  active
-                    ? 'bg-primary/12 text-primary'
-                    : 'text-text-secondary hover:bg-white/6 hover:text-white'
-                )}
-              >
-                <item.icon className="sidebar-nav-icon h-4.5 w-4.5 shrink-0" />
-                <span className={clsx(
-                  'truncate text-[13px] font-medium',
-                  mobile ? '' : 'max-w-0 overflow-hidden opacity-0 transition-all duration-200 group-hover/sidebar:max-w-40 group-hover/sidebar:opacity-100'
-                )}>
-                  {item.label}
-                </span>
-              </Link>
+              <Fragment key={item.path}>
+                {showGroupLabel ? (
+                  <div className="mt-3 border-t border-white/5 pt-3 first:mt-0 first:border-t-0 first:pt-0">
+                    <span
+                      className={clsx(
+                        'block truncate px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/30',
+                        mobile
+                          ? ''
+                          : 'max-w-0 overflow-hidden opacity-0 transition-all duration-200 group-hover/sidebar:max-w-40 group-hover/sidebar:opacity-100'
+                      )}
+                    >
+                      {item.group}
+                    </span>
+                  </div>
+                ) : null}
+                <Link
+                  to={item.path}
+                  onClick={onNavigate}
+                  className={clsx(
+                    'group/item flex items-center rounded-lg px-2.5 py-2 text-sm transition-all',
+                    mobile ? 'gap-3' : 'justify-center gap-0 group-hover/sidebar:justify-start group-hover/sidebar:gap-3',
+                    active
+                      ? 'bg-primary/12 text-primary'
+                      : 'text-text-secondary hover:bg-white/6 hover:text-white'
+                  )}
+                >
+                  <item.icon className="sidebar-nav-icon h-4.5 w-4.5 shrink-0" />
+                  <span className={clsx(
+                    'truncate text-[13px] font-medium',
+                    mobile ? '' : 'max-w-0 overflow-hidden opacity-0 transition-all duration-200 group-hover/sidebar:max-w-40 group-hover/sidebar:opacity-100'
+                  )}>
+                    {item.label}
+                  </span>
+                </Link>
+              </Fragment>
             );
           })}
         </nav>

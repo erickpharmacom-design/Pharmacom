@@ -1,0 +1,996 @@
+import {
+  ClipboardEvent,
+  Fragment,
+  KeyboardEvent,
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { Banknote, Check, ChevronDown, Pencil, Plus, Search, Trophy, Users, X } from 'lucide-react';
+import { toast } from 'sonner';
+import PageHeader from '@/components/ui/PageHeader';
+import SectionCard from '@/components/ui/SectionCard';
+import SearchInput from '@/components/ui/SearchInput';
+import RefreshButton from '@/components/ui/RefreshButton';
+import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
+import DataTable from '@/components/ui/DataTable';
+import ModalShell from '@/components/ui/ModalShell';
+import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
+import ButtonSpinner from '@/components/ui/ButtonSpinner';
+import ColorTag, { getTagColorClasses } from '@/components/ui/ColorTag';
+import Tooltip from '@/components/ui/Tooltip';
+import AthleteLeadsModal from '@/pages/athletes/AthleteLeadsModal';
+import { DateField } from '@/components/ui/DateRangePicker';
+import {
+  Athlete,
+  AthleteLead,
+  createAthlete,
+  deleteAthlete,
+  listAthleteLeads,
+  listAthletes,
+  updateAthlete
+} from '@/services/athletes.service';
+import { getActiveBrandsCatalog } from '@/services/products.service';
+import { formatCurrency, isoToDateInputBR } from '@/utils/format';
+
+type SponsorshipStatus = 'expired' | 'expiring' | 'active' | 'none';
+
+const EXPIRING_SOON_DAYS = 30;
+
+const SPONSORSHIP_STATUS_META: Record<SponsorshipStatus, { label: string; className: string }> = {
+  expired: { label: 'Vencido', className: 'border-rose-400/30 bg-rose-500/10 text-rose-200' },
+  expiring: {
+    label: 'Vence em breve',
+    className: 'border-amber-400/30 bg-amber-500/10 text-amber-200'
+  },
+  active: { label: 'Em dia', className: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' },
+  none: { label: 'Sem vencimento', className: 'border-white/15 bg-white/[0.04] text-[#8fa0b8]' }
+};
+
+const STATUS_FILTER_OPTIONS: SelectDropdownOption[] = [
+  { value: '', label: 'Todos os status' },
+  { value: 'expired', label: 'Vencidos' },
+  { value: 'expiring', label: `Vencendo em ${EXPIRING_SOON_DAYS} dias` },
+  { value: 'active', label: 'Em dia' },
+  { value: 'none', label: 'Sem vencimento' }
+];
+
+const getSponsorshipStatus = (dueDate: string | null): SponsorshipStatus => {
+  if (!dueDate) return 'none';
+  const due = new Date(`${dueDate}T00:00:00`);
+  if (Number.isNaN(due.getTime())) return 'none';
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diffDays = Math.floor((due.getTime() - today.getTime()) / 86_400_000);
+
+  if (diffDays < 0) return 'expired';
+  if (diffDays <= EXPIRING_SOON_DAYS) return 'expiring';
+  return 'active';
+};
+
+type AthleteFormState = {
+  name: string;
+  brands: string[];
+  totalBarterCost: string;
+  sponsorshipDueDate: string;
+};
+
+const labelClassName =
+  'text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]';
+const inputClassName =
+  'w-full min-w-0 rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
+
+const emptyAthleteForm: AthleteFormState = {
+  name: '',
+  brands: [],
+  totalBarterCost: '',
+  sponsorshipDueDate: ''
+};
+
+const normalizeSearchText = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .trim();
+
+const parseMoney = (value: string) =>
+  value.replace(/\D/g, '') ? Number(value.replace(/\D/g, '')) / 100 : 0;
+
+const formatMoney = (value: string) => {
+  const digits = value.replace(/\D/g, '');
+  if (!digits) return '';
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(Number(digits) / 100);
+};
+
+const formatMoneyFromCents = (digits: string) => {
+  const normalized = digits.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  const cents = normalized ? Number(normalized) : 0;
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(cents / 100);
+};
+
+const getMoneyCentsDigits = (value: string) => {
+  const cents = Math.round(parseMoney(value) * 100);
+  return cents > 0 ? String(cents) : '';
+};
+
+const formatDateDisplay = (value: string | null) => {
+  if (!value) return '-';
+  return isoToDateInputBR(value);
+};
+
+const getInitials = (name: string) => {
+  const parts = name.trim().split(/\s+/).filter(Boolean).slice(0, 2);
+  if (!parts.length) return '?';
+  return parts.map((part) => part.charAt(0).toUpperCase()).join('');
+};
+
+const toAthleteFormState = (athlete?: Athlete | null): AthleteFormState => ({
+  name: athlete?.name ?? '',
+  brands: athlete?.brands ?? [],
+  totalBarterCost: athlete ? formatMoney(String(Math.round(athlete.totalBarterCost * 100))) : '',
+  sponsorshipDueDate: athlete?.sponsorshipDueDate ?? ''
+});
+
+interface BrandMultiSelectProps {
+  value: string[];
+  options: { value: string; label: string }[];
+  onChange: (value: string[]) => void;
+  loading?: boolean;
+}
+
+const BrandMultiSelect = ({ value, options, onChange, loading = false }: BrandMultiSelectProps) => {
+  const [search, setSearch] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const filteredOptions = useMemo(() => {
+    const term = normalizeSearchText(search.trim());
+    if (!term) return options;
+    return options.filter((option) => normalizeSearchText(option.label).includes(term));
+  }, [options, search]);
+
+  const toggleBrand = (brand: string) => {
+    onChange(value.includes(brand) ? value.filter((item) => item !== brand) : [...value, brand]);
+  };
+
+  const display = value.join(', ');
+
+  return (
+    <DropdownMenu.Root
+      onOpenChange={(isOpen) => {
+        if (!isOpen) {
+          setSearch('');
+          return;
+        }
+        window.setTimeout(() => searchRef.current?.focus(), 0);
+      }}
+    >
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          disabled={loading}
+          className="group relative flex min-h-11 w-full items-center rounded-xl border border-white/10 bg-[#0d1724] px-3.5 py-2.5 pr-11 text-left text-sm text-[#edf5ff] outline-none transition hover:border-white/20 disabled:cursor-not-allowed disabled:opacity-55 data-[state=open]:border-primary/60 data-[state=open]:ring-4 data-[state=open]:ring-primary/15"
+        >
+          <span className={`min-w-0 flex-1 truncate leading-5 ${display ? 'text-[#edf5ff]' : 'text-[#70839a]'}`}>
+            {loading ? 'Carregando marcas...' : display || 'Selecione uma ou mais marcas'}
+          </span>
+          <span className="pointer-events-none absolute right-3.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center">
+            <ChevronDown className="h-4 w-4 text-[#6f879f] transition-transform duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-primary" />
+          </span>
+        </button>
+      </DropdownMenu.Trigger>
+
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={6}
+          collisionPadding={16}
+          className="z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl border border-[#294158] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/70 outline-none"
+        >
+          <div className="p-1 pb-1.5">
+            <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#08121d] px-2.5 py-2 focus-within:border-primary/45">
+              <Search className="h-3.5 w-3.5 shrink-0 text-[#6f879f]" />
+              <input
+                ref={searchRef}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape') event.stopPropagation();
+                }}
+                placeholder="Buscar marca"
+                className="min-w-0 flex-1 bg-transparent text-xs text-[#edf5ff] outline-none placeholder:text-[#60758b]"
+              />
+            </div>
+          </div>
+
+          <div className="max-h-52 overflow-y-auto p-0.5">
+            {filteredOptions.map((option) => (
+              <DropdownMenu.CheckboxItem
+                key={option.value}
+                checked={value.includes(option.value)}
+                onCheckedChange={() => toggleBrand(option.value)}
+                onSelect={(event) => event.preventDefault()}
+                className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm text-[#b9c8d8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/[0.12] data-[state=checked]:text-[#9dd3fa]"
+              >
+                <span className="min-w-0 whitespace-normal break-words font-medium leading-5">{option.label}</span>
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full">
+                  <DropdownMenu.ItemIndicator>
+                    <Check className="h-4 w-4" />
+                  </DropdownMenu.ItemIndicator>
+                </span>
+              </DropdownMenu.CheckboxItem>
+            ))}
+            {filteredOptions.length === 0 && (
+              <p className="px-3 py-5 text-center text-xs text-[#7890a8]">Nenhuma marca cadastrada.</p>
+            )}
+          </div>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+};
+
+const AthletesPage = () => {
+  const [athletes, setAthletes] = useState<Athlete[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [brandFilter, setBrandFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [editingAthlete, setEditingAthlete] = useState<Athlete | null>(null);
+  const [formState, setFormState] = useState<AthleteFormState>(emptyAthleteForm);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [savingAthlete, setSavingAthlete] = useState(false);
+
+  const [athleteToDelete, setAthleteToDelete] = useState<Athlete | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingAthlete, setDeletingAthlete] = useState(false);
+
+  const [brandOptions, setBrandOptions] = useState<{ value: string; label: string }[]>([]);
+  const [brandsLoading, setBrandsLoading] = useState(true);
+
+  const [athleteLeads, setAthleteLeads] = useState<AthleteLead[]>([]);
+  const [leadsError, setLeadsError] = useState<string | null>(null);
+  const [selectedAthleteForLeads, setSelectedAthleteForLeads] = useState<Athlete | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const brands = await getActiveBrandsCatalog();
+        if (cancelled) return;
+        setBrandOptions(brands.map((brand) => ({ value: brand.name, label: brand.name })));
+      } catch {
+        if (!cancelled) setBrandOptions([]);
+      } finally {
+        if (!cancelled) setBrandsLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const loadAthletes = useCallback(async () => {
+    setListError(null);
+    setRefreshing(true);
+
+    try {
+      const response = await listAthletes();
+      setAthletes(response);
+      return true;
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Não foi possível carregar os atletas agora.';
+      setListError(message);
+      return false;
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  const loadAthleteLeads = useCallback(async () => {
+    try {
+      const response = await listAthleteLeads();
+      setAthleteLeads(response);
+      setLeadsError(null);
+      return true;
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Não foi possível carregar os leads dos atletas agora.';
+      setLeadsError(message);
+      return false;
+    }
+  }, []);
+
+  const refreshAthletes = useCallback(async () => {
+    const [athletesUpdated, leadsUpdated] = await Promise.all([loadAthletes(), loadAthleteLeads()]);
+    if (athletesUpdated && leadsUpdated) {
+      toast.success('Atletas atualizados', {
+        description: 'Os dados desta página foram atualizados com sucesso.'
+      });
+    } else {
+      toast.error('Não foi possível atualizar', {
+        description: 'Tente novamente em alguns instantes.'
+      });
+    }
+  }, [loadAthletes, loadAthleteLeads]);
+
+  useEffect(() => {
+    void loadAthletes();
+    void loadAthleteLeads();
+  }, [loadAthletes, loadAthleteLeads]);
+
+  const leadCountByAthleteId = useMemo(() => {
+    const counts = new Map<string, number>();
+    athleteLeads.forEach((lead) => {
+      if (!lead.isActive) return;
+      counts.set(lead.athleteId, (counts.get(lead.athleteId) ?? 0) + 1);
+    });
+    return counts;
+  }, [athleteLeads]);
+
+  const totalBarterCostSum = useMemo(
+    () => athletes.reduce((sum, athlete) => sum + athlete.totalBarterCost, 0),
+    [athletes]
+  );
+
+  const brandFilterOptions = useMemo<SelectDropdownOption[]>(
+    () => [{ value: '', label: 'Todas as marcas' }, ...brandOptions],
+    [brandOptions]
+  );
+
+  const filteredAthletes = useMemo(() => {
+    const term = normalizeSearchText(searchQuery);
+
+    return athletes.filter((athlete) => {
+      if (term) {
+        const haystacks = [athlete.name, ...athlete.brands].map(normalizeSearchText);
+        if (!haystacks.some((value) => value.includes(term))) return false;
+      }
+
+      if (brandFilter && !athlete.brands.includes(brandFilter)) return false;
+
+      if (statusFilter && getSponsorshipStatus(athlete.sponsorshipDueDate) !== statusFilter) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [athletes, searchQuery, brandFilter, statusFilter]);
+
+  const resetEditor = () => {
+    setEditingAthlete(null);
+    setFormState(emptyAthleteForm);
+    setFormError(null);
+  };
+
+  const openCreateEditor = () => {
+    resetEditor();
+    setIsEditorOpen(true);
+  };
+
+  const openEditEditor = (athlete: Athlete) => {
+    setEditingAthlete(athlete);
+    setFormState(toAthleteFormState(athlete));
+    setFormError(null);
+    setIsEditorOpen(true);
+  };
+
+  const closeEditor = () => {
+    if (savingAthlete) return;
+    setIsEditorOpen(false);
+    resetEditor();
+  };
+
+  const updateFormField = <K extends keyof AthleteFormState>(field: K, value: AthleteFormState[K]) => {
+    setFormState((current) => ({ ...current, [field]: value }));
+    setFormError(null);
+  };
+
+  const handleMoneyKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      const currentDigits = getMoneyCentsDigits(formState.totalBarterCost);
+      const key = event.key;
+
+      if (/^\d$/.test(key)) {
+        event.preventDefault();
+        updateFormField('totalBarterCost', formatMoneyFromCents(`${currentDigits}${key}`));
+        return;
+      }
+
+      if (key === 'Backspace' || key === 'Delete') {
+        event.preventDefault();
+        updateFormField('totalBarterCost', formatMoneyFromCents(currentDigits.slice(0, -1)));
+        return;
+      }
+
+      const navigationKeys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Tab'];
+      if (!navigationKeys.includes(key)) {
+        event.preventDefault();
+      }
+    },
+    [formState]
+  );
+
+  const handleMoneyPaste = useCallback(
+    (event: ClipboardEvent<HTMLInputElement>) => {
+      event.preventDefault();
+      const pastedDigits = event.clipboardData.getData('text').replace(/\D/g, '');
+      if (!pastedDigits) return;
+      const currentDigits = getMoneyCentsDigits(formState.totalBarterCost);
+      updateFormField('totalBarterCost', formatMoneyFromCents(`${currentDigits}${pastedDigits}`));
+    },
+    [formState]
+  );
+
+  const handleFormSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (savingAthlete) return;
+
+    const trimmedName = formState.name.trim();
+    if (!trimmedName) {
+      setFormError('Informe o nome do atleta.');
+      return;
+    }
+
+    if (!formState.brands.length) {
+      setFormError('Selecione ao menos uma marca.');
+      return;
+    }
+
+    const totalBarterCost = parseMoney(formState.totalBarterCost);
+    if (totalBarterCost <= 0) {
+      setFormError('Informe o custo total da permuta.');
+      return;
+    }
+
+    if (!formState.sponsorshipDueDate) {
+      setFormError('Informe a data de vencimento do patrocínio.');
+      return;
+    }
+
+    setSavingAthlete(true);
+    setFormError(null);
+
+    const payload = {
+      name: trimmedName,
+      brands: formState.brands,
+      totalBarterCost,
+      sponsorshipDueDate: formState.sponsorshipDueDate
+    };
+
+    try {
+      if (editingAthlete) {
+        await updateAthlete(editingAthlete.id, payload);
+      } else {
+        await createAthlete(payload);
+      }
+
+      await loadAthletes();
+      toast.success(editingAthlete ? 'Atleta atualizado' : 'Atleta cadastrado', {
+        description: editingAthlete
+          ? `Atleta ${trimmedName} atualizado com sucesso.`
+          : `Atleta ${trimmedName} adicionado com sucesso.`
+      });
+      setIsEditorOpen(false);
+      resetEditor();
+    } catch (error) {
+      setFormError(
+        error instanceof Error
+          ? error.message
+          : editingAthlete
+            ? 'Falha ao atualizar atleta.'
+            : 'Falha ao adicionar atleta.'
+      );
+    } finally {
+      setSavingAthlete(false);
+    }
+  };
+
+  const handleDeleteAthlete = async () => {
+    if (!athleteToDelete || deletingAthlete) return;
+
+    setDeletingAthlete(true);
+    setDeleteError(null);
+
+    try {
+      await deleteAthlete(athleteToDelete.id);
+      await loadAthletes();
+      toast.success('Atleta desativado', {
+        description: `Atleta ${athleteToDelete.name} desativado com sucesso.`
+      });
+      setAthleteToDelete(null);
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : 'Falha ao desativar atleta.');
+    } finally {
+      setDeletingAthlete(false);
+    }
+  };
+
+  const pageAction = (
+    <button
+      type="button"
+      onClick={openCreateEditor}
+      className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark"
+    >
+      <Plus className="h-4 w-4" />
+      Novo atleta
+    </button>
+  );
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Atletas"
+          description="Gerencie atletas patrocinados, permutas de produtos e vendas geradas."
+          action={pageAction}
+        />
+        <SectionCard>
+          <ListPageSkeleton loadingLabel="Carregando atletas..." />
+        </SectionCard>
+      </div>
+    );
+  }
+
+  return (
+    <div className="athletes-view space-y-5">
+      <PageHeader
+        title="Atletas"
+        description="Gerencie atletas patrocinados, permutas de produtos e vendas geradas."
+        action={pageAction}
+      />
+
+      {leadsError ? (
+        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+          {leadsError}
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="athletes-kpi-tile flex items-center gap-3 px-4 py-3.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                <Trophy className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Atletas ativos</p>
+                <p className="mt-0.5 text-lg font-bold text-white tabular-nums">{athletes.length}</p>
+              </div>
+            </div>
+            <div className="athletes-kpi-tile flex items-center gap-3 px-4 py-3.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                <Banknote className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Custo total em permutas</p>
+                <p className="mt-0.5 text-lg font-bold text-white tabular-nums">{formatCurrency(totalBarterCostSum)}</p>
+              </div>
+            </div>
+            <div className="athletes-kpi-tile flex items-center gap-3 px-4 py-3.5">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+                <Users className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Leads captados</p>
+                <p className="mt-0.5 text-lg font-bold text-white tabular-nums">{athleteLeads.length}</p>
+              </div>
+            </div>
+          </div>
+
+          {refreshing ? (
+            <div className="text-xs text-text-secondary">Atualizando atletas...</div>
+          ) : null}
+          {listError ? (
+            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+              {listError}
+            </div>
+          ) : null}
+
+          <SectionCard className="metallic-border overflow-hidden">
+        <div
+          className="technical-grid pointer-events-none absolute inset-0 opacity-[0.35] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]"
+          aria-hidden="true"
+        />
+        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <SearchInput
+              placeholder="Pesquisar atleta ou marca..."
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+            <div className="w-full sm:w-56">
+              <SelectDropdown
+                value={brandFilter}
+                options={brandFilterOptions}
+                onChange={setBrandFilter}
+                placeholder="Marca"
+                ariaLabel="Filtrar por marca"
+                loading={brandsLoading}
+                searchable
+                searchPlaceholder="Buscar marca"
+              />
+            </div>
+            <div className="w-full sm:w-56">
+              <SelectDropdown
+                value={statusFilter}
+                options={STATUS_FILTER_OPTIONS}
+                onChange={setStatusFilter}
+                placeholder="Status do patrocínio"
+                ariaLabel="Filtrar por status do patrocínio"
+              />
+            </div>
+          </div>
+          <RefreshButton
+            loading={refreshing}
+            onClick={() => {
+              void refreshAthletes();
+            }}
+            label="Atualizar atletas"
+          />
+        </div>
+
+        {refreshing || filteredAthletes.length ? (
+          <div className="athletes-table">
+            <DataTable
+              data={filteredAthletes}
+              loading={refreshing}
+              stickyHeader
+              fixedLayout
+              maxBodyHeight="min(70dvh, 44rem)"
+              minTableWidth="1165px"
+              scrollRegionLabel="Tabela de atletas"
+              columns={[
+                {
+                  key: 'name',
+                  header: 'Atleta',
+                  width: '11.5rem',
+                  render: (row) => (
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${getTagColorClasses(row.name)}`}
+                      >
+                        {getInitials(row.name)}
+                      </span>
+                      <span className="min-w-0 truncate text-[1rem] font-semibold text-[#f2f7ff]">
+                        {row.name}
+                      </span>
+                    </div>
+                  )
+                },
+                {
+                  key: 'brands',
+                  header: 'Marcas entregues',
+                  width: '13rem',
+                  align: 'center',
+                  render: (row) =>
+                    row.brands.length ? (
+                      <div className="flex flex-wrap items-center justify-center gap-1.5 py-1">
+                        {row.brands.map((brand) => (
+                          <ColorTag key={brand} label={brand} />
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-[0.95rem] text-[#cad7e8]">-</span>
+                    )
+                },
+                {
+                  key: 'totalBarterCost',
+                  header: 'Custo da permuta',
+                  width: '9.5rem',
+                  align: 'center',
+                  render: (row) => (
+                    <span className="text-[0.95rem] font-medium text-[#dbe7f7] tabular-nums">
+                      {formatCurrency(row.totalBarterCost)}
+                    </span>
+                  )
+                },
+                {
+                  key: 'sponsorshipDueDate',
+                  header: 'Vencimento',
+                  width: '9rem',
+                  align: 'center',
+                  render: (row) => {
+                    const status = getSponsorshipStatus(row.sponsorshipDueDate);
+                    const meta = SPONSORSHIP_STATUS_META[status];
+                    return (
+                      <div className="flex flex-col items-center gap-1">
+                        <span className="text-[0.95rem] text-[#dbe7f7]">
+                          {formatDateDisplay(row.sponsorshipDueDate)}
+                        </span>
+                        <span
+                          className={`inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.className}`}
+                        >
+                          {meta.label}
+                        </span>
+                      </div>
+                    );
+                  }
+                },
+                {
+                  key: 'salesGenerated',
+                  header: 'Vendas geradas',
+                  width: '9.5rem',
+                  align: 'center',
+                  render: (row) => (
+                    <span className="text-[0.95rem] font-medium text-emerald-200 tabular-nums">
+                      {formatCurrency(row.salesGenerated)}
+                    </span>
+                  )
+                },
+                {
+                  key: 'ordersGenerated',
+                  header: 'Pedidos',
+                  width: '6rem',
+                  align: 'center',
+                  render: (row) => (
+                    <span className="text-[0.95rem] text-[#dbe7f7] tabular-nums">{row.ordersGenerated}</span>
+                  )
+                },
+                {
+                  key: 'leadsCount',
+                  header: 'Leads',
+                  width: '4.5rem',
+                  align: 'center',
+                  render: (row) => (
+                    <span className="text-[0.95rem] text-[#dbe7f7] tabular-nums">
+                      {leadCountByAthleteId.get(row.id) ?? 0}
+                    </span>
+                  )
+                },
+                {
+                  key: 'actions',
+                  header: 'Ações',
+                  width: '132px',
+                  align: 'right',
+                  render: (row) => (
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Tooltip content="Editar atleta">
+                        <button
+                          type="button"
+                          onClick={() => openEditEditor(row)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
+                          aria-label={`Editar ${row.name}`}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
+                      <Tooltip content="Leads">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAthleteForLeads(row)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
+                          aria-label={`Ver leads de ${row.name}`}
+                        >
+                          <Users className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
+                      <Tooltip content="Desativar atleta">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setAthleteToDelete(row);
+                          }}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-rose-400/70 hover:bg-rose-500/10 hover:text-rose-300"
+                          aria-label={`Desativar ${row.name}`}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
+                    </div>
+                  )
+                }
+              ]}
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-6 py-12 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/12 text-primary">
+              <Trophy className="h-6 w-6" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-base font-semibold text-[#eef5ff]">
+                {athletes.length ? 'Nenhum atleta encontrado' : 'Nenhum atleta cadastrado'}
+              </p>
+              <p className="text-sm text-[#8fa0b8]">
+                {athletes.length
+                  ? 'Ajuste a busca ou os filtros aplicados.'
+                  : 'Cadastre um atleta patrocinado para começar.'}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {!refreshing && athletes.length ? (
+          <p className="mt-4 text-xs text-text-secondary">
+            Mostrando {filteredAthletes.length} de {athletes.length} atletas.
+          </p>
+        ) : null}
+      </SectionCard>
+
+      <ModalShell
+        open={isEditorOpen}
+        onClose={closeEditor}
+        title={editingAthlete ? 'Editar atleta' : 'Novo atleta patrocinado'}
+        panelClassName="w-[min(760px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+      >
+        <form onSubmit={handleFormSubmit} className="space-y-6">
+          <p className="text-sm text-[#9fb2ca]">
+            Cadastre um atleta patrocinado e as marcas entregues em permuta.
+          </p>
+
+          {formError ? (
+            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+              {formError}
+            </div>
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="space-y-2">
+              <span className={labelClassName}>Nome do atleta</span>
+              <input
+                className={inputClassName}
+                value={formState.name}
+                onChange={(event) => updateFormField('name', event.target.value)}
+                placeholder="Ex: João Silva"
+              />
+            </label>
+
+            <label className="space-y-2">
+              <span className={labelClassName}>Marca(s) do produto entregue</span>
+              <BrandMultiSelect
+                value={formState.brands}
+                options={brandOptions}
+                onChange={(value) => updateFormField('brands', value)}
+                loading={brandsLoading}
+              />
+            </label>
+
+            <label className="space-y-2">
+              <span className={labelClassName}>Custo total da permuta (R$)</span>
+              <input
+                className={inputClassName}
+                type="text"
+                inputMode="numeric"
+                value={formState.totalBarterCost}
+                onKeyDown={handleMoneyKeyDown}
+                onPaste={handleMoneyPaste}
+                onChange={(event) => updateFormField('totalBarterCost', formatMoney(event.target.value))}
+                placeholder="R$ 0,00"
+              />
+            </label>
+
+            <label className="space-y-2">
+              <span className={labelClassName}>Data de vencimento do patrocínio</span>
+              <DateField
+                value={formState.sponsorshipDueDate}
+                onChange={(iso) => updateFormField('sponsorshipDueDate', iso)}
+              />
+            </label>
+          </div>
+
+          <div className="flex flex-col-reverse gap-3 border-t border-white/10 pt-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={closeEditor}
+              className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white sm:w-auto"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={savingAthlete}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[160px]"
+            >
+              {savingAthlete ? (
+                <Fragment>
+                  <ButtonSpinner className="text-background" />
+                  {editingAthlete ? 'Salvando...' : 'Adicionando...'}
+                </Fragment>
+              ) : editingAthlete ? (
+                'Salvar alterações'
+              ) : (
+                'Adicionar'
+              )}
+            </button>
+          </div>
+        </form>
+      </ModalShell>
+
+      <ModalShell
+        open={Boolean(athleteToDelete)}
+        onClose={() => {
+          if (deletingAthlete) return;
+          setAthleteToDelete(null);
+          setDeleteError(null);
+        }}
+        title="Desativar atleta"
+        panelClassName="w-[min(520px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+      >
+        <div className="space-y-5">
+          {deleteError ? (
+            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+              {deleteError}
+            </div>
+          ) : null}
+
+          <div className="space-y-2 text-sm text-[#d8e5f4]">
+            <p>
+              Deseja realmente desativar o atleta{' '}
+              <span className="font-semibold text-white">{athleteToDelete?.name}</span>?
+            </p>
+            <p className="text-[#9fb2ca]">
+              Ele deixará de aparecer na listagem de atletas ativos, mas o registro não será apagado permanentemente.
+            </p>
+          </div>
+
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setAthleteToDelete(null);
+                setDeleteError(null);
+              }}
+              disabled={deletingAthlete}
+              className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void handleDeleteAthlete();
+              }}
+              disabled={deletingAthlete}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(244,63,94,0.28)] transition hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[170px]"
+            >
+              {deletingAthlete ? (
+                <Fragment>
+                  <ButtonSpinner className="text-white" />
+                  Desativando...
+                </Fragment>
+              ) : (
+                'Desativar atleta'
+              )}
+            </button>
+          </div>
+        </div>
+      </ModalShell>
+
+      <AthleteLeadsModal
+        athlete={selectedAthleteForLeads}
+        leads={athleteLeads}
+        onClose={() => setSelectedAthleteForLeads(null)}
+        onMutated={async () => {
+          await loadAthleteLeads();
+        }}
+      />
+    </div>
+  );
+};
+
+export default AthletesPage;

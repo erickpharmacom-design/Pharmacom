@@ -61,7 +61,7 @@ const LoginPage = () => {
       setTransitioning(true);
       const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       await new Promise((resolve) => window.setTimeout(resolve, prefersReducedMotion ? 180 : 950));
-      navigate('/products', { replace: true });
+      navigate('/dashboard', { replace: true });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Login inválido.';
       setError(message || 'Login inválido.');
