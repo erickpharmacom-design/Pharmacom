@@ -16,6 +16,7 @@
     "@radix-ui/react-tooltip": "^1.0.7",
     "@supabase/supabase-js": "^2.105.4",
     "clsx": "^2.1.1",
+    "country-flag-icons": "^1.6.20",
     "libphonenumber-js": "^1.13.11",
     "lucide-react": "^0.403.0",
     "pdf-lib": "^1.17.1",

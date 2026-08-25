@@ -1,12 +1,5 @@
-import { useMemo } from 'react';
-import {
-  AsYouType,
-  getCountries,
-  getCountryCallingCode,
-  parsePhoneNumberFromString,
-  type CountryCode
-} from 'libphonenumber-js';
-import SelectDropdown, { type SelectDropdownOption } from './SelectDropdown';
+import { lazy, Suspense } from 'react';
+import { AsYouType, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
 
 export interface PhoneFieldValue {
   country: CountryCode;
@@ -15,22 +8,7 @@ export interface PhoneFieldValue {
 
 export const DEFAULT_PHONE_COUNTRY: CountryCode = 'BR';
 
-const PRIORITY_COUNTRIES: CountryCode[] = ['BR', 'PY'];
-
 const MAX_NATIONAL_DIGITS = 14;
-
-const displayNames =
-  typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function'
-    ? new Intl.DisplayNames(['pt-BR'], { type: 'region' })
-    : null;
-
-const getCountryName = (iso: CountryCode) => {
-  try {
-    return displayNames?.of(iso) ?? iso;
-  } catch {
-    return iso;
-  }
-};
 
 export const phoneDigitsToFieldValue = (digits: string): PhoneFieldValue => {
   const cleaned = digits.replace(/\D/g, '');
@@ -69,6 +47,18 @@ export const getPhoneFieldFeedback = (value: PhoneFieldValue): string | null => 
 const inputClassName =
   'w-full min-w-0 rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
 
+// Carrega sob demanda: essa dependencia embute os ~250 SVGs de bandeiras
+// (country-flag-icons), entao so deve custar bundle quando o campo de
+// telefone de fato abre, nao no carregamento inicial do app.
+const CountrySelect = lazy(() => import('./CountrySelect'));
+
+const CountrySelectFallback = () => (
+  <div className="flex h-[46px] w-[92px] shrink-0 animate-pulse items-center gap-1.5 rounded-lg border border-white/12 bg-surface/70 px-3">
+    <span className="h-4 w-6 rounded-sm bg-white/10" />
+    <span className="h-3 w-8 rounded bg-white/10" />
+  </div>
+);
+
 interface PhoneNumberFieldProps {
   value: PhoneFieldValue;
   onChange: (value: PhoneFieldValue) => void;
@@ -76,34 +66,15 @@ interface PhoneNumberFieldProps {
 }
 
 const PhoneNumberField = ({ value, onChange, disabled = false }: PhoneNumberFieldProps) => {
-  const countryOptions = useMemo<SelectDropdownOption[]>(() => {
-    const allCountries = getCountries() as CountryCode[];
-    const remaining = allCountries
-      .filter((iso) => !PRIORITY_COUNTRIES.includes(iso))
-      .sort((a, b) => getCountryName(a).localeCompare(getCountryName(b), 'pt-BR'));
-
-    return [...PRIORITY_COUNTRIES, ...remaining].map((iso) => ({
-      value: iso,
-      label: getCountryName(iso),
-      badge: `+${getCountryCallingCode(iso)}`
-    }));
-  }, []);
-
   return (
-    <div className="flex flex-col gap-2 sm:flex-row">
-      <div className="w-full shrink-0 sm:w-44">
-        <SelectDropdown
+    <div className="flex gap-2">
+      <Suspense fallback={<CountrySelectFallback />}>
+        <CountrySelect
           value={value.country}
-          options={countryOptions}
-          onChange={(iso) => onChange({ country: iso as CountryCode, nationalNumber: '' })}
-          placeholder="País"
-          ariaLabel="País do telefone"
+          onChange={(iso) => onChange({ country: iso, nationalNumber: '' })}
           disabled={disabled}
-          searchable
-          searchPlaceholder="Buscar país"
-          contentMinWidth="min(18rem, 85vw)"
         />
-      </div>
+      </Suspense>
       <input
         type="text"
         inputMode="tel"
