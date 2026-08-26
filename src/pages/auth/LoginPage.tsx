@@ -1,4 +1,4 @@
-import { FormEvent, useRef, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -16,7 +16,6 @@ import clsx from 'clsx';
 import { useNavigate } from 'react-router-dom';
 import { animate } from 'animejs';
 import { login } from '@/services/auth.service';
-import pharmacomLabsLogo from '@/assets/brand/pharmacom-labs-logo.svg';
 import loginTransitionVideo from '@/assets/video/pharmacom-labs-logo-animation.mp4';
 import mobileLoginTransitionVideo from '@/assets/video/pharmacom-labs-logo-animation-mobile.mp4';
 import AnimatedLogo from './AnimatedLogo';
@@ -25,6 +24,7 @@ import LoginVectorTraces from './LoginVectorTraces';
 const VIDEO_TRANSITION_TIMEOUT_MS = 8000;
 const FALLBACK_TRANSITION_MS = 950;
 const REDUCED_MOTION_TRANSITION_MS = 180;
+const MOBILE_VIEWPORT_QUERY = '(max-width: 767px)';
 
 const waitForFrame = () =>
   new Promise<void>((resolve) => {
@@ -32,13 +32,6 @@ const waitForFrame = () =>
   });
 
 const waitForDelay = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
-
-const TransitionVideoSources = () => (
-  <>
-    <source media="(max-width: 767px)" src={mobileLoginTransitionVideo} type="video/mp4" />
-    <source src={loginTransitionVideo} type="video/mp4" />
-  </>
-);
 
 const playTransitionVideo = (video: HTMLVideoElement | null) =>
   new Promise<boolean>((resolve) => {
@@ -60,7 +53,7 @@ const playTransitionVideo = (video: HTMLVideoElement | null) =>
     const onEnded = () => finish(true);
     const onError = () => finish(false);
     // Never let a stalled video block navigation indefinitely.
-    const safetyTimer = window.setTimeout(() => finish(true), VIDEO_TRANSITION_TIMEOUT_MS);
+    const safetyTimer = window.setTimeout(() => finish(false), VIDEO_TRANSITION_TIMEOUT_MS);
 
     video.addEventListener('ended', onEnded);
     video.addEventListener('error', onError);
@@ -91,8 +84,19 @@ const LoginPage = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [videoErrored, setVideoErrored] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() => window.matchMedia(MOBILE_VIEWPORT_QUERY).matches);
   const submitButtonRef = useRef<HTMLButtonElement>(null);
   const transitionVideoRef = useRef<HTMLVideoElement>(null);
+  const transitionVideoSource = isMobileViewport ? mobileLoginTransitionVideo : loginTransitionVideo;
+
+  useEffect(() => {
+    const mobileViewport = window.matchMedia(MOBILE_VIEWPORT_QUERY);
+    const updateViewport = () => setIsMobileViewport(mobileViewport.matches);
+
+    updateViewport();
+    mobileViewport.addEventListener('change', updateViewport);
+    return () => mobileViewport.removeEventListener('change', updateViewport);
+  }, []);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -150,17 +154,6 @@ const LoginPage = () => {
 
   return (
     <div className="login-view min-h-screen overflow-hidden bg-background font-sans text-text-primary selection:bg-primary/30">
-      <video
-        aria-hidden="true"
-        muted
-        playsInline
-        preload="auto"
-        className="login-hub-transition__preload"
-        tabIndex={-1}
-      >
-        <TransitionVideoSources />
-      </video>
-
       <div className="fixed inset-0 z-0">
         <div className="login-bg-grid absolute inset-0 technical-grid" />
         <div className="login-bg-glow absolute inset-0 bg-gradient-to-tr from-background via-transparent to-primary/5" />
@@ -277,8 +270,13 @@ const LoginPage = () => {
         </main>
       </div>
 
-      {transitioning && (
-        <div className="login-hub-transition" role="status" aria-live="polite" aria-label="Preparando seu Hub">
+      <div
+        className={clsx('login-hub-transition', transitioning && 'is-visible')}
+        role={transitioning ? 'status' : undefined}
+        aria-live={transitioning ? 'polite' : undefined}
+        aria-label={transitioning ? 'Preparando seu Hub' : undefined}
+        aria-hidden={!transitioning}
+      >
           {videoErrored && <div className="login-hub-transition__beam" aria-hidden="true" />}
           <video
             ref={transitionVideoRef}
@@ -287,14 +285,11 @@ const LoginPage = () => {
             playsInline
             preload="auto"
             disablePictureInPicture
-            poster={pharmacomLabsLogo}
             aria-hidden="true"
+            src={transitionVideoSource}
             onError={() => setVideoErrored(true)}
-          >
-            <TransitionVideoSources />
-          </video>
-        </div>
-      )}
+          />
+      </div>
     </div>
   );
 };

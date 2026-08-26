@@ -141,10 +141,17 @@ body {
   inset: 0;
   z-index: 10000;
   overflow: hidden;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
   background:
     radial-gradient(circle at 50% 46%, rgba(52, 169, 245, 0.2), transparent 34%),
     #07111e;
-  animation: login-hub-transition-in 280ms ease-out both;
+}
+
+.login-hub-transition.is-visible {
+  visibility: visible;
+  opacity: 1;
 }
 
 .login-hub-transition::before {
@@ -177,14 +184,6 @@ body {
   backface-visibility: hidden;
 }
 
-.login-hub-transition__preload {
-  position: fixed;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-
 .login-hub-transition__video.hidden {
   display: none;
 }
@@ -195,11 +194,6 @@ body {
     object-fit: cover;
     object-position: center;
   }
-}
-
-@keyframes login-hub-transition-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 
 @keyframes login-hub-beam {
