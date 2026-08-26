@@ -21,7 +21,7 @@ import DataTable from '@/components/ui/DataTable';
 import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
-import ColorTag, { getTagColorClasses } from '@/components/ui/ColorTag';
+import ColorTag from '@/components/ui/ColorTag';
 import Tooltip from '@/components/ui/Tooltip';
 import Tabs from '@/components/ui/Tabs';
 import PartnerTypeBadge from '@/components/ui/PartnerTypeBadge';
@@ -43,6 +43,7 @@ import { formatCurrency, isoToDateInputBR } from '@/utils/format';
 type SponsorshipStatus = 'expired' | 'expiring' | 'active' | 'none';
 
 const EXPIRING_SOON_DAYS = 30;
+const MAX_VISIBLE_BRANDS = 2;
 
 const SPONSORSHIP_STATUS_META: Record<SponsorshipStatus, { label: string; className: string }> = {
   expired: { label: 'Vencido', className: 'border-rose-400/30 bg-rose-500/10 text-rose-200' },
@@ -137,12 +138,6 @@ const getMoneyCentsDigits = (value: string) => {
 const formatDateDisplay = (value: string | null) => {
   if (!value) return '-';
   return isoToDateInputBR(value);
-};
-
-const getInitials = (name: string) => {
-  const parts = name.trim().split(/\s+/).filter(Boolean).slice(0, 2);
-  if (!parts.length) return '?';
-  return parts.map((part) => part.charAt(0).toUpperCase()).join('');
 };
 
 const toAthleteFormState = (athlete?: Athlete | null): AthleteFormState => ({
@@ -702,16 +697,9 @@ const AthletesPage = () => {
                   header: 'Parceiro',
                   width: '11.5rem',
                   render: (row) => (
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${getTagColorClasses(row.name)}`}
-                      >
-                        {getInitials(row.name)}
-                      </span>
-                      <span className="min-w-0 truncate text-[1rem] font-semibold text-[#f2f7ff]">
-                        {row.name}
-                      </span>
-                    </div>
+                    <span className="block truncate text-[1rem] font-semibold text-[#f2f7ff]" title={row.name}>
+                      {row.name}
+                    </span>
                   )
                 },
                 {
@@ -724,18 +712,31 @@ const AthletesPage = () => {
                 {
                   key: 'brands',
                   header: 'Marcas entregues',
-                  width: '13rem',
+                  width: '14.5rem',
                   align: 'center',
-                  render: (row) =>
-                    row.brands.length ? (
-                      <div className="flex flex-wrap items-center justify-center gap-1.5 py-1">
-                        {row.brands.map((brand) => (
-                          <ColorTag key={brand} label={brand} />
+                  render: (row) => {
+                    if (!row.brands.length) {
+                      return <span className="text-[0.95rem] text-[#cad7e8]">-</span>;
+                    }
+
+                    const visibleBrands = row.brands.slice(0, MAX_VISIBLE_BRANDS);
+                    const hiddenBrands = row.brands.slice(MAX_VISIBLE_BRANDS);
+
+                    return (
+                      <div className="flex w-full items-center justify-center gap-1.5">
+                        {visibleBrands.map((brand) => (
+                          <ColorTag key={brand} label={brand} className="min-w-0 shrink truncate" />
                         ))}
+                        {hiddenBrands.length ? (
+                          <Tooltip content={hiddenBrands.join(', ')}>
+                            <span className="inline-flex shrink-0 cursor-default items-center rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium leading-none text-[#b9c8d8]">
+                              +{hiddenBrands.length}
+                            </span>
+                          </Tooltip>
+                        ) : null}
                       </div>
-                    ) : (
-                      <span className="text-[0.95rem] text-[#cad7e8]">-</span>
-                    )
+                    );
+                  }
                 },
                 {
                   key: 'totalBarterCost',
