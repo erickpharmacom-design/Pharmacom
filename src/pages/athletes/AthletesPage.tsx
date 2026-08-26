@@ -23,11 +23,14 @@ import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import ColorTag, { getTagColorClasses } from '@/components/ui/ColorTag';
 import Tooltip from '@/components/ui/Tooltip';
+import Tabs from '@/components/ui/Tabs';
+import PartnerTypeBadge from '@/components/ui/PartnerTypeBadge';
 import AthleteLeadsModal from '@/pages/athletes/AthleteLeadsModal';
 import { DateField } from '@/components/ui/DateRangePicker';
 import {
   Athlete,
   AthleteLead,
+  PartnerProfileType,
   createAthlete,
   deleteAthlete,
   listAthleteLeads,
@@ -75,6 +78,7 @@ const getSponsorshipStatus = (dueDate: string | null): SponsorshipStatus => {
 
 type AthleteFormState = {
   name: string;
+  profileType: PartnerProfileType;
   brands: string[];
   totalBarterCost: string;
   sponsorshipDueDate: string;
@@ -87,6 +91,7 @@ const inputClassName =
 
 const emptyAthleteForm: AthleteFormState = {
   name: '',
+  profileType: 'athlete',
   brands: [],
   totalBarterCost: '',
   sponsorshipDueDate: ''
@@ -142,6 +147,7 @@ const getInitials = (name: string) => {
 
 const toAthleteFormState = (athlete?: Athlete | null): AthleteFormState => ({
   name: athlete?.name ?? '',
+  profileType: athlete?.profileType ?? 'athlete',
   brands: athlete?.brands ?? [],
   totalBarterCost: athlete ? formatMoney(String(Math.round(athlete.totalBarterCost * 100))) : '',
   sponsorshipDueDate: athlete?.sponsorshipDueDate ?? ''
@@ -253,6 +259,7 @@ const AthletesPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [brandFilter, setBrandFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [profileTypeFilter, setProfileTypeFilter] = useState<'' | PartnerProfileType>('');
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingAthlete, setEditingAthlete] = useState<Athlete | null>(null);
@@ -301,7 +308,7 @@ const AthletesPage = () => {
       return true;
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Não foi possível carregar os atletas agora.';
+        error instanceof Error ? error.message : 'Não foi possível carregar os parceiros agora.';
       setListError(message);
       return false;
     } finally {
@@ -318,7 +325,7 @@ const AthletesPage = () => {
       return true;
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Não foi possível carregar os leads dos atletas agora.';
+        error instanceof Error ? error.message : 'Não foi possível carregar os leads dos parceiros agora.';
       setLeadsError(message);
       return false;
     }
@@ -327,7 +334,7 @@ const AthletesPage = () => {
   const refreshAthletes = useCallback(async () => {
     const [athletesUpdated, leadsUpdated] = await Promise.all([loadAthletes(), loadAthleteLeads()]);
     if (athletesUpdated && leadsUpdated) {
-      toast.success('Atletas atualizados', {
+      toast.success('Parceiros atualizados', {
         description: 'Os dados desta página foram atualizados com sucesso.'
       });
     } else {
@@ -356,6 +363,16 @@ const AthletesPage = () => {
     [athletes]
   );
 
+  const partnerTypeCounts = useMemo(() => {
+    let athleteCount = 0;
+    let influencerCount = 0;
+    athletes.forEach((athlete) => {
+      if (athlete.profileType === 'influencer') influencerCount += 1;
+      else athleteCount += 1;
+    });
+    return { athleteCount, influencerCount };
+  }, [athletes]);
+
   const brandFilterOptions = useMemo<SelectDropdownOption[]>(
     () => [{ value: '', label: 'Todas as marcas' }, ...brandOptions],
     [brandOptions]
@@ -376,9 +393,11 @@ const AthletesPage = () => {
         return false;
       }
 
+      if (profileTypeFilter && athlete.profileType !== profileTypeFilter) return false;
+
       return true;
     });
-  }, [athletes, searchQuery, brandFilter, statusFilter]);
+  }, [athletes, searchQuery, brandFilter, statusFilter, profileTypeFilter]);
 
   const resetEditor = () => {
     setEditingAthlete(null);
@@ -453,7 +472,7 @@ const AthletesPage = () => {
 
     const trimmedName = formState.name.trim();
     if (!trimmedName) {
-      setFormError('Informe o nome do atleta.');
+      setFormError('Informe o nome do parceiro.');
       return;
     }
 
@@ -478,6 +497,7 @@ const AthletesPage = () => {
 
     const payload = {
       name: trimmedName,
+      profileType: formState.profileType,
       brands: formState.brands,
       totalBarterCost,
       sponsorshipDueDate: formState.sponsorshipDueDate
@@ -491,10 +511,10 @@ const AthletesPage = () => {
       }
 
       await loadAthletes();
-      toast.success(editingAthlete ? 'Atleta atualizado' : 'Atleta cadastrado', {
+      toast.success(editingAthlete ? 'Parceiro atualizado' : 'Parceiro cadastrado', {
         description: editingAthlete
-          ? `Atleta ${trimmedName} atualizado com sucesso.`
-          : `Atleta ${trimmedName} adicionado com sucesso.`
+          ? `Parceiro ${trimmedName} atualizado com sucesso.`
+          : `Parceiro ${trimmedName} adicionado com sucesso.`
       });
       setIsEditorOpen(false);
       resetEditor();
@@ -503,8 +523,8 @@ const AthletesPage = () => {
         error instanceof Error
           ? error.message
           : editingAthlete
-            ? 'Falha ao atualizar atleta.'
-            : 'Falha ao adicionar atleta.'
+            ? 'Falha ao atualizar parceiro.'
+            : 'Falha ao adicionar parceiro.'
       );
     } finally {
       setSavingAthlete(false);
@@ -520,12 +540,12 @@ const AthletesPage = () => {
     try {
       await deleteAthlete(athleteToDelete.id);
       await loadAthletes();
-      toast.success('Atleta desativado', {
-        description: `Atleta ${athleteToDelete.name} desativado com sucesso.`
+      toast.success('Parceiro desativado', {
+        description: `Parceiro ${athleteToDelete.name} desativado com sucesso.`
       });
       setAthleteToDelete(null);
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Falha ao desativar atleta.');
+      setDeleteError(error instanceof Error ? error.message : 'Falha ao desativar parceiro.');
     } finally {
       setDeletingAthlete(false);
     }
@@ -538,7 +558,7 @@ const AthletesPage = () => {
       className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark"
     >
       <Plus className="h-4 w-4" />
-      Novo atleta
+      Novo parceiro
     </button>
   );
 
@@ -546,12 +566,12 @@ const AthletesPage = () => {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Atletas"
-          description="Gerencie atletas patrocinados, permutas de produtos e vendas geradas."
+          title="Parceiros"
+          description="Gerencie atletas e influenciadores patrocinados, permutas de produtos e vendas geradas."
           action={pageAction}
         />
         <SectionCard>
-          <ListPageSkeleton loadingLabel="Carregando atletas..." />
+          <ListPageSkeleton loadingLabel="Carregando parceiros..." />
         </SectionCard>
       </div>
     );
@@ -560,8 +580,8 @@ const AthletesPage = () => {
   return (
     <div className="athletes-view space-y-5">
       <PageHeader
-        title="Atletas"
-        description="Gerencie atletas patrocinados, permutas de produtos e vendas geradas."
+        title="Parceiros"
+        description="Gerencie atletas e influenciadores patrocinados, permutas de produtos e vendas geradas."
         action={pageAction}
       />
 
@@ -577,7 +597,7 @@ const AthletesPage = () => {
                 <Trophy className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Atletas ativos</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Parceiros ativos</p>
                 <p className="mt-0.5 text-lg font-bold text-white tabular-nums">{athletes.length}</p>
               </div>
             </div>
@@ -602,7 +622,7 @@ const AthletesPage = () => {
           </div>
 
           {refreshing ? (
-            <div className="text-xs text-text-secondary">Atualizando atletas...</div>
+            <div className="text-xs text-text-secondary">Atualizando parceiros...</div>
           ) : null}
           {listError ? (
             <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
@@ -615,10 +635,23 @@ const AthletesPage = () => {
           className="technical-grid pointer-events-none absolute inset-0 opacity-[0.35] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]"
           aria-hidden="true"
         />
+        <div className="mb-3 max-w-full overflow-x-auto overscroll-x-contain">
+          <Tabs
+            value={profileTypeFilter}
+            onChange={(value) => setProfileTypeFilter(value as '' | PartnerProfileType)}
+            dense
+            items={[
+              { value: '', label: 'Todos', count: athletes.length },
+              { value: 'athlete', label: 'Atletas', count: partnerTypeCounts.athleteCount },
+              { value: 'influencer', label: 'Influenciadores', count: partnerTypeCounts.influencerCount }
+            ]}
+          />
+        </div>
+
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <SearchInput
-              placeholder="Pesquisar atleta ou marca..."
+              placeholder="Pesquisar parceiro ou marca..."
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
             />
@@ -649,7 +682,7 @@ const AthletesPage = () => {
             onClick={() => {
               void refreshAthletes();
             }}
-            label="Atualizar atletas"
+            label="Atualizar parceiros"
           />
         </div>
 
@@ -662,11 +695,11 @@ const AthletesPage = () => {
               fixedLayout
               maxBodyHeight="min(70dvh, 44rem)"
               minTableWidth="1165px"
-              scrollRegionLabel="Tabela de atletas"
+              scrollRegionLabel="Tabela de parceiros"
               columns={[
                 {
                   key: 'name',
-                  header: 'Atleta',
+                  header: 'Parceiro',
                   width: '11.5rem',
                   render: (row) => (
                     <div className="flex min-w-0 items-center gap-2.5">
@@ -680,6 +713,13 @@ const AthletesPage = () => {
                       </span>
                     </div>
                   )
+                },
+                {
+                  key: 'profileType',
+                  header: 'Tipo',
+                  width: '7.5rem',
+                  align: 'center',
+                  render: (row) => <PartnerTypeBadge profileType={row.profileType} />
                 },
                 {
                   key: 'brands',
@@ -768,7 +808,7 @@ const AthletesPage = () => {
                   align: 'right',
                   render: (row) => (
                     <div className="flex items-center justify-end gap-1.5">
-                      <Tooltip content="Editar atleta">
+                      <Tooltip content="Editar parceiro">
                         <button
                           type="button"
                           onClick={() => openEditEditor(row)}
@@ -788,7 +828,7 @@ const AthletesPage = () => {
                           <Users className="h-4 w-4" />
                         </button>
                       </Tooltip>
-                      <Tooltip content="Desativar atleta">
+                      <Tooltip content="Desativar parceiro">
                         <button
                           type="button"
                           onClick={() => {
@@ -814,12 +854,12 @@ const AthletesPage = () => {
             </div>
             <div className="space-y-1">
               <p className="text-base font-semibold text-[#eef5ff]">
-                {athletes.length ? 'Nenhum atleta encontrado' : 'Nenhum atleta cadastrado'}
+                {athletes.length ? 'Nenhum parceiro encontrado' : 'Nenhum parceiro cadastrado'}
               </p>
               <p className="text-sm text-[#8fa0b8]">
                 {athletes.length
                   ? 'Ajuste a busca ou os filtros aplicados.'
-                  : 'Cadastre um atleta patrocinado para começar.'}
+                  : 'Cadastre um atleta ou influenciador patrocinado para começar.'}
               </p>
             </div>
           </div>
@@ -827,7 +867,7 @@ const AthletesPage = () => {
 
         {!refreshing && athletes.length ? (
           <p className="mt-4 text-xs text-text-secondary">
-            Mostrando {filteredAthletes.length} de {athletes.length} atletas.
+            Mostrando {filteredAthletes.length} de {athletes.length} parceiros.
           </p>
         ) : null}
       </SectionCard>
@@ -835,12 +875,12 @@ const AthletesPage = () => {
       <ModalShell
         open={isEditorOpen}
         onClose={closeEditor}
-        title={editingAthlete ? 'Editar atleta' : 'Novo atleta patrocinado'}
+        title={editingAthlete ? 'Editar parceiro' : 'Novo parceiro patrocinado'}
         panelClassName="w-[min(760px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
       >
         <form onSubmit={handleFormSubmit} className="space-y-6">
           <p className="text-sm text-[#9fb2ca]">
-            Cadastre um atleta patrocinado e as marcas entregues em permuta.
+            Cadastre um parceiro patrocinado (atleta ou influenciador) e as marcas entregues em permuta.
           </p>
 
           {formError ? (
@@ -849,9 +889,30 @@ const AthletesPage = () => {
             </div>
           ) : null}
 
+          <div className="space-y-2">
+            <span className={labelClassName}>Tipo de parceiro</span>
+            {editingAthlete ? (
+              <div className="flex items-center gap-2">
+                <PartnerTypeBadge profileType={formState.profileType} />
+              </div>
+            ) : (
+              <div className="max-w-full overflow-x-auto overscroll-x-contain">
+                <Tabs
+                  value={formState.profileType}
+                  onChange={(value) => updateFormField('profileType', value as PartnerProfileType)}
+                  dense
+                  items={[
+                    { value: 'athlete', label: 'Atleta' },
+                    { value: 'influencer', label: 'Influenciador' }
+                  ]}
+                />
+              </div>
+            )}
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="space-y-2">
-              <span className={labelClassName}>Nome do atleta</span>
+              <span className={labelClassName}>Nome do parceiro</span>
               <input
                 className={inputClassName}
                 value={formState.name}
@@ -928,7 +989,7 @@ const AthletesPage = () => {
           setAthleteToDelete(null);
           setDeleteError(null);
         }}
-        title="Desativar atleta"
+        title="Desativar parceiro"
         panelClassName="w-[min(520px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
       >
         <div className="space-y-5">
@@ -940,11 +1001,11 @@ const AthletesPage = () => {
 
           <div className="space-y-2 text-sm text-[#d8e5f4]">
             <p>
-              Deseja realmente desativar o atleta{' '}
+              Deseja realmente desativar o parceiro{' '}
               <span className="font-semibold text-white">{athleteToDelete?.name}</span>?
             </p>
             <p className="text-[#9fb2ca]">
-              Ele deixará de aparecer na listagem de atletas ativos, mas o registro não será apagado permanentemente.
+              Ele deixará de aparecer na listagem de parceiros ativos, mas o registro não será apagado permanentemente.
             </p>
           </div>
 
@@ -974,7 +1035,7 @@ const AthletesPage = () => {
                   Desativando...
                 </Fragment>
               ) : (
-                'Desativar atleta'
+                'Desativar parceiro'
               )}
             </button>
           </div>

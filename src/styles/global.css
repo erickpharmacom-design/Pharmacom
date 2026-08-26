@@ -440,7 +440,8 @@ body {
 
 .table-grid--fixed th {
   white-space: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
+  word-break: keep-all;
   line-height: 1.35;
 }
 

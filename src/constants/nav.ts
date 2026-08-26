@@ -14,6 +14,6 @@ export const navItems: NavItem[] = [
   { label: 'Marcas', path: '/brands', icon: Tags, group: 'Operação' },
   { label: 'Fornecedores', path: '/contacts/suppliers', icon: Building2, group: 'Operação' },
   { label: 'Clientes', path: '/contacts/clients', icon: Users, group: 'Pessoas' },
-  { label: 'Atletas', path: '/athletes', icon: Trophy, group: 'Pessoas' },
+  { label: 'Parceiros', path: '/athletes', icon: Trophy, group: 'Pessoas' },
   { label: 'Enviar Catálogo', path: '/catalog/send', icon: Send, group: 'Vendas' }
 ];

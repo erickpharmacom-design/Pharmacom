@@ -1,4 +1,5 @@
 import { ReactNode, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import useBodyScrollLock from '@/hooks/useBodyScrollLock';
 
@@ -26,11 +27,11 @@ const SideDrawer = ({ open, onClose, title, children }: SideDrawerProps) => {
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/50 backdrop-blur-sm"
+      className="fixed inset-0 z-40 flex justify-end bg-black/90 backdrop-blur-sm"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -53,7 +54,8 @@ const SideDrawer = ({ open, onClose, title, children }: SideDrawerProps) => {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
