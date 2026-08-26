@@ -18,6 +18,7 @@ import { animate } from 'animejs';
 import { login } from '@/services/auth.service';
 import pharmacomLabsLogo from '@/assets/brand/pharmacom-labs-logo.svg';
 import loginTransitionVideo from '@/assets/video/pharmacom-labs-logo-animation.mp4';
+import mobileLoginTransitionVideo from '@/assets/video/pharmacom-labs-logo-animation-mobile.mp4';
 import AnimatedLogo from './AnimatedLogo';
 import LoginVectorTraces from './LoginVectorTraces';
 
@@ -31,6 +32,13 @@ const waitForFrame = () =>
   });
 
 const waitForDelay = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+const TransitionVideoSources = () => (
+  <>
+    <source media="(max-width: 767px)" src={mobileLoginTransitionVideo} type="video/mp4" />
+    <source src={loginTransitionVideo} type="video/mp4" />
+  </>
+);
 
 const playTransitionVideo = (video: HTMLVideoElement | null) =>
   new Promise<boolean>((resolve) => {
@@ -147,9 +155,11 @@ const LoginPage = () => {
         muted
         playsInline
         preload="auto"
-        src={loginTransitionVideo}
-        className="hidden"
-      />
+        className="login-hub-transition__preload"
+        tabIndex={-1}
+      >
+        <TransitionVideoSources />
+      </video>
 
       <div className="fixed inset-0 z-0">
         <div className="login-bg-grid absolute inset-0 technical-grid" />
@@ -279,9 +289,10 @@ const LoginPage = () => {
             disablePictureInPicture
             poster={pharmacomLabsLogo}
             aria-hidden="true"
-            src={loginTransitionVideo}
             onError={() => setVideoErrored(true)}
-          />
+          >
+            <TransitionVideoSources />
+          </video>
         </div>
       )}
     </div>

@@ -177,8 +177,24 @@ body {
   backface-visibility: hidden;
 }
 
+.login-hub-transition__preload {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .login-hub-transition__video.hidden {
   display: none;
+}
+
+@media (max-width: 767px) {
+  .login-hub-transition__video {
+    /* Fill the whole portrait viewport without letterboxing during the handoff. */
+    object-fit: cover;
+    object-position: center;
+  }
 }
 
 @keyframes login-hub-transition-in {
