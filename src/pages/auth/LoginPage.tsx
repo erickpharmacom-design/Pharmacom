@@ -82,6 +82,7 @@ const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [videoErrored, setVideoErrored] = useState(false);
   const submitButtonRef = useRef<HTMLButtonElement>(null);
   const transitionVideoRef = useRef<HTMLVideoElement>(null);
 
@@ -116,6 +117,7 @@ const LoginPage = () => {
       window.localStorage.setItem('pharmacom_user_email', email.trim());
       window.localStorage.setItem('pharmacom_user_name', deriveNameFromEmail(email));
 
+      setVideoErrored(false);
       setTransitioning(true);
       const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -267,20 +269,19 @@ const LoginPage = () => {
 
       {transitioning && (
         <div className="login-hub-transition" role="status" aria-live="polite" aria-label="Preparando seu Hub">
-          <div className="login-hub-transition__beam" aria-hidden="true" />
-          <div className="login-hub-transition__content">
-            <video
-              ref={transitionVideoRef}
-              className="login-hub-transition__video"
-              muted
-              playsInline
-              preload="auto"
-              poster={pharmacomLabsLogo}
-              aria-hidden="true"
-              src={loginTransitionVideo}
-            />
-            <p>Preparando seu Hub</p>
-          </div>
+          {videoErrored && <div className="login-hub-transition__beam" aria-hidden="true" />}
+          <video
+            ref={transitionVideoRef}
+            className={clsx('login-hub-transition__video', videoErrored && 'hidden')}
+            muted
+            playsInline
+            preload="auto"
+            disablePictureInPicture
+            poster={pharmacomLabsLogo}
+            aria-hidden="true"
+            src={loginTransitionVideo}
+            onError={() => setVideoErrored(true)}
+          />
         </div>
       )}
     </div>
