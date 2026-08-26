@@ -17,8 +17,49 @@ import { useNavigate } from 'react-router-dom';
 import { animate } from 'animejs';
 import { login } from '@/services/auth.service';
 import pharmacomLabsLogo from '@/assets/brand/pharmacom-labs-logo.svg';
+import loginTransitionVideo from '@/assets/video/pharmacom-labs-logo-animation.mp4';
 import AnimatedLogo from './AnimatedLogo';
 import LoginVectorTraces from './LoginVectorTraces';
+
+const VIDEO_TRANSITION_TIMEOUT_MS = 8000;
+const FALLBACK_TRANSITION_MS = 950;
+const REDUCED_MOTION_TRANSITION_MS = 180;
+
+const waitForFrame = () =>
+  new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  });
+
+const waitForDelay = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+const playTransitionVideo = (video: HTMLVideoElement | null) =>
+  new Promise<boolean>((resolve) => {
+    if (!video) {
+      resolve(false);
+      return;
+    }
+
+    let settled = false;
+    const finish = (success: boolean) => {
+      if (settled) return;
+      settled = true;
+      video.removeEventListener('ended', onEnded);
+      video.removeEventListener('error', onError);
+      window.clearTimeout(safetyTimer);
+      resolve(success);
+    };
+
+    const onEnded = () => finish(true);
+    const onError = () => finish(false);
+    // Never let a stalled video block navigation indefinitely.
+    const safetyTimer = window.setTimeout(() => finish(true), VIDEO_TRANSITION_TIMEOUT_MS);
+
+    video.addEventListener('ended', onEnded);
+    video.addEventListener('error', onError);
+
+    video.currentTime = 0;
+    video.play().catch(() => finish(false));
+  });
 
 const deriveNameFromEmail = (value: string) => {
   const localPart = value.split('@')[0] || '';
@@ -42,6 +83,7 @@ const LoginPage = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const submitButtonRef = useRef<HTMLButtonElement>(null);
+  const transitionVideoRef = useRef<HTMLVideoElement>(null);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -76,7 +118,17 @@ const LoginPage = () => {
 
       setTransitioning(true);
       const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      await new Promise((resolve) => window.setTimeout(resolve, prefersReducedMotion ? 180 : 950));
+
+      if (prefersReducedMotion) {
+        await waitForDelay(REDUCED_MOTION_TRANSITION_MS);
+      } else {
+        await waitForFrame();
+        const played = await playTransitionVideo(transitionVideoRef.current);
+        if (!played) {
+          await waitForDelay(FALLBACK_TRANSITION_MS);
+        }
+      }
+
       navigate('/dashboard', { replace: true });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Login inválido.';
@@ -88,6 +140,15 @@ const LoginPage = () => {
 
   return (
     <div className="login-view min-h-screen overflow-hidden bg-background font-sans text-text-primary selection:bg-primary/30">
+      <video
+        aria-hidden="true"
+        muted
+        playsInline
+        preload="auto"
+        src={loginTransitionVideo}
+        className="hidden"
+      />
+
       <div className="fixed inset-0 z-0">
         <div className="login-bg-grid absolute inset-0 technical-grid" />
         <div className="login-bg-glow absolute inset-0 bg-gradient-to-tr from-background via-transparent to-primary/5" />
@@ -208,10 +269,16 @@ const LoginPage = () => {
         <div className="login-hub-transition" role="status" aria-live="polite" aria-label="Preparando seu Hub">
           <div className="login-hub-transition__beam" aria-hidden="true" />
           <div className="login-hub-transition__content">
-            <img src={pharmacomLabsLogo} alt="Pharmacom Labs" className="login-hub-transition__logo" />
-            <div className="login-hub-transition__loader" aria-hidden="true">
-              <span />
-            </div>
+            <video
+              ref={transitionVideoRef}
+              className="login-hub-transition__video"
+              muted
+              playsInline
+              preload="auto"
+              poster={pharmacomLabsLogo}
+              aria-hidden="true"
+              src={loginTransitionVideo}
+            />
             <p>Preparando seu Hub</p>
           </div>
         </div>
