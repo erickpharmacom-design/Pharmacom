@@ -12,6 +12,13 @@ export const formatDateTime = (iso: string) =>
     minute: '2-digit'
   }).format(new Date(iso));
 
+export const formatDateBR = (iso: string | null | undefined) => {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+};
+
 const getPhoneParts = (input: string) => {
   const digits = input.replace(/\D/g, '').slice(0, 13);
   const hasBrazilCountryCode = digits.length > 11 && digits.startsWith('55');

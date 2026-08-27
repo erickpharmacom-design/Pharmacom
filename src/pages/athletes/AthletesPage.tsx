@@ -10,7 +10,7 @@ import {
   useState
 } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Banknote, Check, ChevronDown, Pencil, Plus, Search, Trophy, Users, X } from 'lucide-react';
+import { Banknote, Check, ChevronDown, Pencil, Plus, Search, Trophy, Users, Wallet, X } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
@@ -26,6 +26,7 @@ import Tooltip from '@/components/ui/Tooltip';
 import Tabs from '@/components/ui/Tabs';
 import PartnerTypeBadge from '@/components/ui/PartnerTypeBadge';
 import AthleteLeadsModal from '@/pages/athletes/AthleteLeadsModal';
+import PartnerFinancialDrawer from '@/pages/athletes/PartnerFinancialDrawer';
 import { DateField } from '@/components/ui/DateRangePicker';
 import {
   Athlete,
@@ -272,6 +273,8 @@ const AthletesPage = () => {
   const [athleteLeads, setAthleteLeads] = useState<AthleteLead[]>([]);
   const [leadsError, setLeadsError] = useState<string | null>(null);
   const [selectedAthleteForLeads, setSelectedAthleteForLeads] = useState<Athlete | null>(null);
+
+  const [selectedAthleteForPayments, setSelectedAthleteForPayments] = useState<Athlete | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -829,6 +832,16 @@ const AthletesPage = () => {
                           <Users className="h-4 w-4" />
                         </button>
                       </Tooltip>
+                      <Tooltip content="Financeiro">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAthleteForPayments(row)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
+                          aria-label={`Ver financeiro de ${row.name}`}
+                        >
+                          <Wallet className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
                       <Tooltip content="Desativar parceiro">
                         <button
                           type="button"
@@ -1050,6 +1063,11 @@ const AthletesPage = () => {
         onMutated={async () => {
           await loadAthleteLeads();
         }}
+      />
+
+      <PartnerFinancialDrawer
+        partner={selectedAthleteForPayments}
+        onClose={() => setSelectedAthleteForPayments(null)}
       />
     </div>
   );
