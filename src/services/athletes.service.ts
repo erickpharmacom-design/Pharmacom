@@ -20,11 +20,23 @@ const CREATE_ATHLETE_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/contacts/create_athlete`
   : DEFAULT_CREATE_ATHLETE_ENDPOINT;
 
+const DEFAULT_CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/create_partner_with_products';
+const CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/create_partner_with_products`
+  : DEFAULT_CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT;
+
 const DEFAULT_UPDATE_ATHLETE_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/update_athlete';
 const UPDATE_ATHLETE_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/contacts/update_athlete`
   : DEFAULT_UPDATE_ATHLETE_ENDPOINT;
+
+const DEFAULT_UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/update_partner_with_products';
+const UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/update_partner_with_products`
+  : DEFAULT_UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT;
 
 const DEFAULT_DELETE_ATHLETE_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/delete_athlete';
@@ -112,6 +124,17 @@ export interface CreateAthleteInput {
   brands: string[];
   totalBarterCost: number;
   sponsorshipDueDate: string | null;
+}
+
+export interface CreatePartnerWithProductsInput extends CreateAthleteInput {
+  items: Array<{ productId: string; quantity: number }>;
+  userId?: string;
+}
+
+export interface UpdatePartnerWithProductsInput extends CreateAthleteInput {
+  partnerId: string;
+  newItems: Array<{ productId: string; quantity: number }>;
+  userId?: string;
 }
 
 export interface AthleteLead {
@@ -415,6 +438,90 @@ export const createAthlete = async (input: CreateAthleteInput): Promise<void> =>
 
   if (!response.ok || apiFailed) {
     throw new Error(payload?.message || data?.message || 'Falha ao criar parceiro.');
+  }
+
+};
+
+/**
+ * Cria parceiro, acordo e entrega de produtos em uma única transação no backend.
+ * Se o estoque ou qualquer outra etapa falhar, nada é persistido.
+ */
+export const createPartnerWithProducts = async (input: CreatePartnerWithProductsInput): Promise<void> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT,
+    body: JSON.stringify({
+      p_name: input.name,
+      p_profile_type: input.profileType,
+      p_product_brands: input.brands,
+      p_barter_total_cost: input.totalBarterCost,
+      p_sponsorship_expiration_date: normalizeOptionalDate(input.sponsorshipDueDate),
+      p_items: input.items.map((item) => ({ product_id: Number(item.productId), quantity: item.quantity })),
+      p_user_id: input.userId ?? ''
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        reason?: string;
+        message?: string;
+        payload?: Array<{ success?: boolean; reason?: string; message?: string }>;
+      }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    const reason = payload?.reason || data?.reason;
+    const message = payload?.message || data?.message || getErrorMessage(data);
+    if (reason === 'insufficient_stock') {
+      throw new Error('O estoque de um dos produtos foi alterado. Atualize os produtos e tente novamente.');
+    }
+    if (reason === 'items_total_exceeds_agreement') {
+      throw new Error('O custo dos produtos selecionados não pode ser maior que o custo total da permuta.');
+    }
+    throw new Error(message || 'Não foi possível criar o parceiro com os produtos selecionados.');
+  }
+};
+
+/** Atualiza o parceiro e registra somente os novos produtos em uma única transação. */
+export const updatePartnerWithProducts = async (input: UpdatePartnerWithProductsInput): Promise<void> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT,
+    body: JSON.stringify({
+      p_partner_id: input.partnerId,
+      p_name: input.name,
+      p_product_brands: input.brands,
+      p_barter_total_cost: input.totalBarterCost,
+      p_sponsorship_expiration_date: normalizeOptionalDate(input.sponsorshipDueDate),
+      p_new_items: input.newItems.map((item) => ({ product_id: Number(item.productId), quantity: item.quantity })),
+      p_user_id: input.userId ?? ''
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        reason?: string;
+        message?: string;
+        payload?: Array<{ success?: boolean; reason?: string; message?: string }>;
+      }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    const reason = payload?.reason || data?.reason;
+    const message = payload?.message || data?.message || getErrorMessage(data);
+    if (reason === 'insufficient_stock') {
+      throw new Error('O estoque de um dos produtos foi alterado. Atualize os produtos e tente novamente.');
+    }
+    if (reason === 'items_total_exceeds_agreement') {
+      throw new Error('O custo dos produtos selecionados não pode ser maior que o saldo disponível da permuta.');
+    }
+    throw new Error(message || 'Não foi possível atualizar o parceiro com os produtos selecionados.');
   }
 };
 

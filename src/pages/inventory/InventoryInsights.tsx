@@ -121,10 +121,8 @@ const INVENTORY_DATE_PRESETS: {
 const normalizeText = (value: string) =>
   value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
-const VISIBLE_RESPONSIBLE_FIRST_NAMES = new Set(['arthur', 'erik', 'erick', 'miguel']);
-
 const isVisibleResponsibleName = (value: string) =>
-  VISIBLE_RESPONSIBLE_FIRST_NAMES.has(normalizeText(value).split(/\s+/)[0] || '');
+  normalizeText(value).split(/\s+/)[0] !== 'andre';
 
 const formatQuantity = (value: number) =>
   Math.abs(value).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -144,6 +142,10 @@ const getReferenceLabel = (movement: StockMovement) => {
 
   if (isManualAdjustment && movement.movementTypeId === 4) return 'Entrada manual';
   if (isManualAdjustment && movement.movementTypeId === 5) return 'Saída manual';
+
+  if (referenceType === 'partner_product_payment' || referenceType === 'partner_delivery') {
+    return 'Entrega a parceiro';
+  }
 
   const referenceLabels: Record<string, string> = {
     sale_order: 'Pedido de venda',
@@ -186,6 +188,10 @@ const getMovementOriginOption = (movement: StockMovement) => {
 };
 
 const getCompactMovementTypeLabel = (movement: StockMovement) => {
+  const referenceType = normalizeText(movement.referenceType || '').replace(/[-\s]+/g, '_');
+  if (referenceType === 'partner_product_payment' || referenceType === 'partner_delivery') {
+    return 'Entrega a parceiro';
+  }
   if (movement.type === 'adjustment_in') return 'Ajuste de entrada';
   if (movement.type === 'adjustment_out') return 'Ajuste de saída';
   return movement.movementTypeName || getInventoryMovementType(movement.movementTypeId).name;
