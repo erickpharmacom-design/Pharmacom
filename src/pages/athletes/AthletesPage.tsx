@@ -374,6 +374,46 @@ interface ProductQuantityListProps {
   onQuantityChange: (product: PartnerPaymentProduct, quantity: number) => void;
 }
 
+interface ProductQuantityInputProps {
+  product: PartnerPaymentProduct;
+  quantity: number;
+  onQuantityChange: (product: PartnerPaymentProduct, quantity: number) => void;
+}
+
+const ProductQuantityInput = ({ product, quantity, onQuantityChange }: ProductQuantityInputProps) => {
+  const [draftQuantity, setDraftQuantity] = useState(String(quantity));
+  const maxQuantity = Math.max(1, Math.floor(product.stockQuantity));
+
+  useEffect(() => {
+    setDraftQuantity(String(quantity));
+  }, [quantity]);
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      value={draftQuantity}
+      onChange={(event) => {
+        const digits = event.target.value.replace(/\D/g, '');
+        if (!digits) {
+          setDraftQuantity('');
+          return;
+        }
+
+        const nextQuantity = Math.max(1, Math.min(Number(digits), maxQuantity));
+        setDraftQuantity(String(nextQuantity));
+        onQuantityChange(product, nextQuantity);
+      }}
+      onBlur={() => {
+        if (!draftQuantity) setDraftQuantity(String(quantity));
+      }}
+      className="h-8 w-16 rounded-lg border border-white/15 bg-[#0d1724] px-2 text-center text-sm text-white outline-none transition focus:border-primary/70 focus:ring-2 focus:ring-primary/20"
+      aria-label={`Quantidade de ${product.productName || product.shortName}`}
+    />
+  );
+};
+
 const ProductQuantityList = ({ entries, onQuantityChange }: ProductQuantityListProps) => {
   if (!entries.length) return null;
 
@@ -387,15 +427,7 @@ const ProductQuantityList = ({ entries, onQuantityChange }: ProductQuantityListP
           </div>
           <label className="flex shrink-0 items-center gap-2 text-xs text-[#9fb2ca]">
             Qtd.
-            <input
-              type="number"
-              min="1"
-              max={Math.floor(product.stockQuantity)}
-              value={quantity}
-              onChange={(event) => onQuantityChange(product, Number(event.target.value))}
-              className="h-8 w-16 rounded-lg border border-white/15 bg-[#0d1724] px-2 text-center text-sm text-white outline-none transition focus:border-primary/70 focus:ring-2 focus:ring-primary/20"
-              aria-label={`Quantidade de ${product.productName || product.shortName}`}
-            />
+            <ProductQuantityInput product={product} quantity={quantity} onQuantityChange={onQuantityChange} />
           </label>
         </div>
       ))}
@@ -645,6 +677,18 @@ const AthletesPage = () => {
     () => selectedProductEntries.reduce((sum, entry) => sum + entry.product.costPrice * entry.quantity, 0),
     [selectedProductEntries]
   );
+
+  useEffect(() => {
+    if (editingAthlete) return;
+
+    setFormState((current) => {
+      const totalBarterCost = selectedProductsCost > 0
+        ? formatMoneyFromCents(String(Math.round(selectedProductsCost * 100)))
+        : '';
+      if (current.totalBarterCost === totalBarterCost) return current;
+      return { ...current, totalBarterCost };
+    });
+  }, [editingAthlete, selectedProductsCost]);
 
   const filteredAthletes = useMemo(() => {
     const term = normalizeSearchText(searchQuery);
