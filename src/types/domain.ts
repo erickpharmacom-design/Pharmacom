@@ -7,13 +7,14 @@ export type OrderStatus =
   | 'finalizado'
   | 'cancelado';
 
-export type InventoryMovementTypeId = 1 | 2 | 3 | 4 | 5;
+export type InventoryMovementTypeId = 1 | 2 | 3 | 4 | 5 | 6;
 export type InventoryMovementType =
   | 'purchase'
   | 'sale'
   | 'purchase_new'
   | 'adjustment_in'
-  | 'adjustment_out';
+  | 'adjustment_out'
+  | 'partner_payment';
 export type InventoryMovementOperation = 'in' | 'out';
 
 export interface Product {

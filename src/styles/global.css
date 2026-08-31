@@ -140,13 +140,18 @@ body {
   position: fixed;
   inset: 0;
   z-index: 10000;
-  display: grid;
-  place-items: center;
   overflow: hidden;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
   background:
     radial-gradient(circle at 50% 46%, rgba(52, 169, 245, 0.2), transparent 34%),
     #07111e;
-  animation: login-hub-transition-in 280ms ease-out both;
+}
+
+.login-hub-transition.is-visible {
+  visibility: visible;
+  opacity: 1;
 }
 
 .login-hub-transition::before {
@@ -168,56 +173,27 @@ body {
   animation: login-hub-beam 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.login-hub-transition__content {
-  position: relative;
-  display: flex;
-  width: min(320px, 72vw);
-  flex-direction: column;
-  align-items: center;
-  gap: 1.25rem;
-  animation: login-hub-content-in 420ms ease-out both;
-}
-
-.login-hub-transition__logo {
-  width: min(280px, 68vw);
-  height: auto;
-  filter: drop-shadow(0 0 24px rgba(71, 185, 255, 0.2));
-}
-
-.login-hub-transition__loader {
+.login-hub-transition__video {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: 2px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgba(148, 181, 211, 0.16);
-}
-
-.login-hub-transition__loader span {
-  display: block;
-  width: 46%;
   height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, transparent, #47b9ff 32%, #91d8ff 72%, transparent);
-  box-shadow: 0 0 14px rgba(71, 185, 255, 0.75);
-  animation: login-hub-loader 780ms ease-in-out infinite;
+  object-fit: cover;
+  object-position: center;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
-.login-hub-transition__content p {
-  color: #a9bdd3;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+.login-hub-transition__video.hidden {
+  display: none;
 }
 
-@keyframes login-hub-transition-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes login-hub-content-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+@media (max-width: 767px) {
+  .login-hub-transition__video {
+    /* Fill the whole portrait viewport without letterboxing during the handoff. */
+    object-fit: cover;
+    object-position: center;
+  }
 }
 
 @keyframes login-hub-beam {
@@ -225,16 +201,9 @@ body {
   to { transform: translateX(55%); }
 }
 
-@keyframes login-hub-loader {
-  from { transform: translateX(-110%); }
-  to { transform: translateX(240%); }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .login-hub-transition,
-  .login-hub-transition__beam,
-  .login-hub-transition__content,
-  .login-hub-transition__loader span {
+  .login-hub-transition__beam {
     animation: none;
   }
 }
@@ -440,7 +409,8 @@ body {
 
 .table-grid--fixed th {
   white-space: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
+  word-break: keep-all;
   line-height: 1.35;
 }
 

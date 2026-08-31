@@ -69,7 +69,8 @@ export const INVENTORY_MOVEMENT_TYPES: Record<InventoryMovementTypeId, Inventory
   2: { id: 2, code: 'sale', name: 'Venda', operation: 'out' },
   3: { id: 3, code: 'purchase_new', name: 'Compra Nova', operation: 'in' },
   4: { id: 4, code: 'adjustment_in', name: 'Ajuste de Estoque (Entrada)', operation: 'in' },
-  5: { id: 5, code: 'adjustment_out', name: 'Ajuste de Estoque (Saída)', operation: 'out' }
+  5: { id: 5, code: 'adjustment_out', name: 'Ajuste de Estoque (Saída)', operation: 'out' },
+  6: { id: 6, code: 'partner_payment', name: 'Pagamento de Parceiro', operation: 'out' }
 };
 
 export const MANUAL_STOCK_ADJUSTMENT_REFERENCES = {
@@ -177,7 +178,7 @@ const readUserName = (record: Record<string, unknown>): string => {
   return '';
 };
 
-const extractStockMovements = (data: unknown, depth = 0): StockMovement[] | null => {
+export const extractStockMovements = (data: unknown, depth = 0): StockMovement[] | null => {
   if (depth > 8) return null;
 
   if (typeof data === 'string') {

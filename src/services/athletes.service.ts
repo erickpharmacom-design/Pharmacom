@@ -20,11 +20,23 @@ const CREATE_ATHLETE_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/contacts/create_athlete`
   : DEFAULT_CREATE_ATHLETE_ENDPOINT;
 
+const DEFAULT_CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/create_partner_with_products';
+const CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/create_partner_with_products`
+  : DEFAULT_CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT;
+
 const DEFAULT_UPDATE_ATHLETE_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/update_athlete';
 const UPDATE_ATHLETE_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/contacts/update_athlete`
   : DEFAULT_UPDATE_ATHLETE_ENDPOINT;
+
+const DEFAULT_UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/update_partner_with_products';
+const UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/update_partner_with_products`
+  : DEFAULT_UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT;
 
 const DEFAULT_DELETE_ATHLETE_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/delete_athlete';
@@ -56,9 +68,45 @@ const DELETE_ATHLETE_LEAD_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/contacts/delete_athlete_lead`
   : DEFAULT_DELETE_ATHLETE_LEAD_ENDPOINT;
 
+const DEFAULT_GET_ATHLETES_PERFORMANCE_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_athletes_performance';
+const GET_ATHLETES_PERFORMANCE_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/get_athletes_performance`
+  : DEFAULT_GET_ATHLETES_PERFORMANCE_ENDPOINT;
+
+const DEFAULT_GET_ATHLETE_ACQUISITION_SALES_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_athlete_acquisition_sales';
+const GET_ATHLETE_ACQUISITION_SALES_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/get_athlete_acquisition_sales`
+  : DEFAULT_GET_ATHLETE_ACQUISITION_SALES_ENDPOINT;
+
+const DEFAULT_GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_sale_partner_link_context';
+const GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/get_sale_partner_link_context`
+  : DEFAULT_GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT;
+
+const DEFAULT_LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/link_sale_to_partner_manual';
+const LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/link_sale_to_partner_manual`
+  : DEFAULT_LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT;
+
+const DEFAULT_GET_CLIENT_SALE_ORDERS_ENDPOINT =
+  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_client_sale_orders';
+const GET_CLIENT_SALE_ORDERS_ENDPOINT = websiteBackendHost
+  ? `${websiteBackendHost}/contacts/get_client_sale_orders`
+  : DEFAULT_GET_CLIENT_SALE_ORDERS_ENDPOINT;
+
+export type PartnerProfileType = 'athlete' | 'influencer';
+
+const normalizeProfileType = (value: unknown): PartnerProfileType =>
+  value === 'influencer' ? 'influencer' : 'athlete';
+
 export interface Athlete {
   id: string;
   name: string;
+  profileType: PartnerProfileType;
   brands: string[];
   totalBarterCost: number;
   sponsorshipDueDate: string | null;
@@ -72,9 +120,21 @@ export interface Athlete {
 
 export interface CreateAthleteInput {
   name: string;
+  profileType: PartnerProfileType;
   brands: string[];
   totalBarterCost: number;
   sponsorshipDueDate: string | null;
+}
+
+export interface CreatePartnerWithProductsInput extends CreateAthleteInput {
+  items: Array<{ productId: string; quantity: number }>;
+  userId?: string;
+}
+
+export interface UpdatePartnerWithProductsInput extends CreateAthleteInput {
+  partnerId: string;
+  newItems: Array<{ productId: string; quantity: number }>;
+  userId?: string;
 }
 
 export interface AthleteLead {
@@ -97,6 +157,95 @@ export interface UpdateAthleteLeadInput {
   athleteId: string;
   phone: string;
   isActive: boolean;
+}
+
+export interface AthletePerformanceRecord {
+  athleteId: string;
+  athleteName: string;
+  profileType: PartnerProfileType;
+  productBrands: string[];
+  leadsCount: number;
+  acquisitionSalesCount: number;
+  conversionRate: number;
+  acquisitionSalesAmount: number;
+}
+
+export interface AthleteAcquisitionSaleProduct {
+  saleOrderItemId: string;
+  productId: string;
+  productName: string;
+  brandId: string;
+  brandName: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface AthleteAcquisitionSale {
+  attributionId: string;
+  athleteId: string;
+  saleOrderId: string;
+  clientId: string;
+  clientName: string;
+  clientPhone: string;
+  soldAt: string;
+  saleDate: string | null;
+  saleAmount: number;
+  productsCount: number;
+  totalItems: number;
+  products: AthleteAcquisitionSaleProduct[];
+}
+
+export interface EligiblePartner {
+  partnerId: string;
+  name: string;
+  profileType: PartnerProfileType;
+  productBrands: string[];
+}
+
+export interface SalePartnerLinkContext {
+  success: boolean;
+  saleOrderId: string;
+  canLink: boolean;
+  alreadyLinked: boolean;
+  reason: string | null;
+  sale: { amount: number; isPaid: boolean; soldAt: string } | null;
+  client: { id: string; name: string; phone: string } | null;
+  partner: { id: string; name: string; profileType: PartnerProfileType } | null;
+  attribution: { id: string; source: string } | null;
+  eligiblePartners: EligiblePartner[];
+  previousAcquisitionSaleOrderId: string | null;
+}
+
+export interface LinkSaleToPartnerResult {
+  success: boolean;
+  linked: boolean;
+  alreadyLinked: boolean;
+  reason: string | null;
+  partnerId: string | null;
+  partnerName: string | null;
+  profileType: PartnerProfileType | null;
+  saleOrderId: string;
+  attributionId: string | null;
+  saleAmount: number | null;
+  soldAt: string | null;
+  firstSaleOrderId: string | null;
+  attributionType: string | null;
+}
+
+export interface ClientSaleOrderSummary {
+  saleOrderId: string;
+  clientId: string;
+  clientName: string;
+  clientPhone: string;
+  soldAt: string | null;
+  createdAt: string | null;
+  amount: number;
+  isPaid: boolean;
+  alreadyLinked: boolean;
+  productsCount: number;
+  orderStatus: string;
+  products: AthleteAcquisitionSaleProduct[];
 }
 
 const requestWithAthletesMiddleware = async ({
@@ -199,6 +348,9 @@ const pickDate = (record: Record<string, unknown>, keys: string[]): string | nul
   return null;
 };
 
+const readRecordOrNull = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+
 /**
  * Nomes de campo defensivos: get_active_athletes ainda não tinha nenhum
  * registro real para conferir o formato exato de resposta quando isso foi
@@ -209,6 +361,7 @@ const pickDate = (record: Record<string, unknown>, keys: string[]): string | nul
 const mapAthleteRecord = (record: Record<string, unknown>): Athlete => ({
   id: String(record.id ?? record.athlete_id ?? ''),
   name: pickString(record, ['name', 'athlete_name', 'full_name', 'nome']),
+  profileType: normalizeProfileType(record.profile_type),
   brands: pickStringArray(record, ['product_brands', 'brands', 'brand', 'marcas', 'marca']),
   totalBarterCost: pickNumber(record, [
     'barter_total_cost',
@@ -250,7 +403,7 @@ export const listAthletes = async (): Promise<Athlete[]> => {
   const records = extractRecordList(data, ['athletes']);
 
   if (!response.ok || !records) {
-    throw new Error(getErrorMessage(data) || 'Falha ao listar atletas ativos.');
+    throw new Error(getErrorMessage(data) || 'Falha ao listar parceiros ativos.');
   }
 
   return records
@@ -267,7 +420,8 @@ export const createAthlete = async (input: CreateAthleteInput): Promise<void> =>
       p_product_brands: input.brands,
       p_barter_total_cost: input.totalBarterCost,
       p_sponsorship_expiration_date: normalizeOptionalDate(input.sponsorshipDueDate),
-      p_is_active: true
+      p_is_active: true,
+      p_profile_type: input.profileType
     })
   });
 
@@ -283,7 +437,91 @@ export const createAthlete = async (input: CreateAthleteInput): Promise<void> =>
   const apiFailed = data?.success === false || payload?.success === false;
 
   if (!response.ok || apiFailed) {
-    throw new Error(payload?.message || data?.message || 'Falha ao criar atleta.');
+    throw new Error(payload?.message || data?.message || 'Falha ao criar parceiro.');
+  }
+
+};
+
+/**
+ * Cria parceiro, acordo e entrega de produtos em uma única transação no backend.
+ * Se o estoque ou qualquer outra etapa falhar, nada é persistido.
+ */
+export const createPartnerWithProducts = async (input: CreatePartnerWithProductsInput): Promise<void> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT,
+    body: JSON.stringify({
+      p_name: input.name,
+      p_profile_type: input.profileType,
+      p_product_brands: input.brands,
+      p_barter_total_cost: input.totalBarterCost,
+      p_sponsorship_expiration_date: normalizeOptionalDate(input.sponsorshipDueDate),
+      p_items: input.items.map((item) => ({ product_id: Number(item.productId), quantity: item.quantity })),
+      p_user_id: input.userId ?? ''
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        reason?: string;
+        message?: string;
+        payload?: Array<{ success?: boolean; reason?: string; message?: string }>;
+      }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    const reason = payload?.reason || data?.reason;
+    const message = payload?.message || data?.message || getErrorMessage(data);
+    if (reason === 'insufficient_stock') {
+      throw new Error('O estoque de um dos produtos foi alterado. Atualize os produtos e tente novamente.');
+    }
+    if (reason === 'items_total_exceeds_agreement') {
+      throw new Error('O custo dos produtos selecionados não pode ser maior que o custo total da permuta.');
+    }
+    throw new Error(message || 'Não foi possível criar o parceiro com os produtos selecionados.');
+  }
+};
+
+/** Atualiza o parceiro e registra somente os novos produtos em uma única transação. */
+export const updatePartnerWithProducts = async (input: UpdatePartnerWithProductsInput): Promise<void> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT,
+    body: JSON.stringify({
+      p_partner_id: input.partnerId,
+      p_name: input.name,
+      p_product_brands: input.brands,
+      p_barter_total_cost: input.totalBarterCost,
+      p_sponsorship_expiration_date: normalizeOptionalDate(input.sponsorshipDueDate),
+      p_new_items: input.newItems.map((item) => ({ product_id: Number(item.productId), quantity: item.quantity })),
+      p_user_id: input.userId ?? ''
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        success?: boolean;
+        reason?: string;
+        message?: string;
+        payload?: Array<{ success?: boolean; reason?: string; message?: string }>;
+      }
+    | null;
+
+  const payload = Array.isArray(data?.payload) ? data.payload[0] : null;
+  const apiFailed = data?.success === false || payload?.success === false;
+
+  if (!response.ok || apiFailed) {
+    const reason = payload?.reason || data?.reason;
+    const message = payload?.message || data?.message || getErrorMessage(data);
+    if (reason === 'insufficient_stock') {
+      throw new Error('O estoque de um dos produtos foi alterado. Atualize os produtos e tente novamente.');
+    }
+    if (reason === 'items_total_exceeds_agreement') {
+      throw new Error('O custo dos produtos selecionados não pode ser maior que o saldo disponível da permuta.');
+    }
+    throw new Error(message || 'Não foi possível atualizar o parceiro com os produtos selecionados.');
   }
 };
 
@@ -297,6 +535,10 @@ export const updateAthlete = async (id: string, input: CreateAthleteInput): Prom
       p_barter_total_cost: input.totalBarterCost.toFixed(2),
       p_sponsorship_expiration_date: normalizeOptionalDate(input.sponsorshipDueDate),
       p_is_active: 'true'
+      // p_profile_type: input.profileType — update_athlete ainda não tem suporte
+      // confirmado para alterar o tipo do parceiro. Quando o backend passar a
+      // aceitar esse parâmetro, inclua a linha acima (o valor já está disponível
+      // em input.profileType) e libere a edição no formulário.
     })
   });
 
@@ -312,7 +554,7 @@ export const updateAthlete = async (id: string, input: CreateAthleteInput): Prom
   const apiFailed = data?.success === false || payload?.success === false;
 
   if (!response.ok || apiFailed) {
-    throw new Error(payload?.message || data?.message || 'Falha ao atualizar atleta.');
+    throw new Error(payload?.message || data?.message || 'Falha ao atualizar parceiro.');
   }
 };
 
@@ -336,7 +578,7 @@ export const deleteAthlete = async (id: string): Promise<void> => {
   const apiFailed = data?.success === false || payload?.success === false;
 
   if (!response.ok || apiFailed) {
-    throw new Error(payload?.message || data?.message || 'Falha ao remover atleta.');
+    throw new Error(payload?.message || data?.message || 'Falha ao remover parceiro.');
   }
 };
 
@@ -360,7 +602,7 @@ export const listAthleteLeads = async (): Promise<AthleteLead[]> => {
   const records = extractRecordList(data, ['leads', 'athlete_leads']);
 
   if (!response.ok || !records) {
-    throw new Error(getErrorMessage(data) || 'Falha ao listar leads dos atletas.');
+    throw new Error(getErrorMessage(data) || 'Falha ao listar leads dos parceiros.');
   }
 
   return records
@@ -443,4 +685,267 @@ export const deactivateAthleteLead = async (id: string): Promise<void> => {
   if (!response.ok || apiFailed) {
     throw new Error(payload?.message || data?.message || 'Falha ao desativar lead.');
   }
+};
+
+const mapAthletePerformanceRecord = (record: Record<string, unknown>): AthletePerformanceRecord | null => {
+  const athleteName = pickString(record, ['athlete_name', 'name', 'nome']);
+  if (!athleteName) return null;
+
+  return {
+    athleteId: String(record.athlete_id ?? record.id ?? athleteName),
+    athleteName,
+    profileType: normalizeProfileType(record.profile_type),
+    productBrands: pickStringArray(record, ['product_brands', 'brands', 'marcas']),
+    leadsCount: pickNumber(record, ['leads_count', 'leads']),
+    acquisitionSalesCount: pickNumber(record, ['acquisition_sales_count', 'sales_count']),
+    conversionRate: pickNumber(record, ['conversion_rate', 'conversao']),
+    acquisitionSalesAmount: pickNumber(record, ['acquisition_sales_amount', 'sales_amount']),
+  };
+};
+
+const mapAthleteAcquisitionSaleProduct = (record: Record<string, unknown>): AthleteAcquisitionSaleProduct => ({
+  saleOrderItemId: String(record.sale_order_item_id ?? ''),
+  productId: String(record.product_id ?? ''),
+  productName: pickString(record, ['product_name', 'name']),
+  brandId: String(record.brand_id ?? ''),
+  brandName: pickString(record, ['brand_name', 'brand']),
+  quantity: pickNumber(record, ['quantity']),
+  unitPrice: pickNumber(record, ['unit_price']),
+  lineTotal: pickNumber(record, ['line_total']),
+});
+
+const mapAthleteAcquisitionSale = (record: Record<string, unknown>): AthleteAcquisitionSale | null => {
+  const athleteId = String(record.athlete_id ?? '');
+  if (!athleteId) return null;
+
+  const products = Array.isArray(record.products)
+    ? (record.products as unknown[])
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+        .map(mapAthleteAcquisitionSaleProduct)
+    : [];
+
+  return {
+    attributionId: String(record.attribution_id ?? ''),
+    athleteId,
+    saleOrderId: String(record.sale_order_id ?? ''),
+    clientId: String(record.client_id ?? ''),
+    clientName: pickString(record, ['client_name']),
+    clientPhone: pickString(record, ['client_phone', 'attributed_phone']),
+    soldAt: pickString(record, ['sold_at']),
+    saleDate: pickDate(record, ['sale_date']),
+    saleAmount: pickNumber(record, ['sale_amount']),
+    productsCount: pickNumber(record, ['products_count']) || products.length,
+    totalItems: pickNumber(record, ['total_items']),
+    products,
+  };
+};
+
+export const getAthleteAcquisitionSales = async (): Promise<AthleteAcquisitionSale[]> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: GET_ATHLETE_ACQUISITION_SALES_ENDPOINT,
+    body: JSON.stringify({})
+  });
+
+  const data = (await response.json().catch(() => null)) as unknown;
+  const records = extractRecordList(data, ['sales', 'attributions']);
+
+  if (!response.ok || !records) {
+    throw new Error(getErrorMessage(data) || 'Falha ao carregar as vendas atribuídas aos parceiros.');
+  }
+
+  return records
+    .map(mapAthleteAcquisitionSale)
+    .filter((sale): sale is AthleteAcquisitionSale => sale !== null)
+    .sort((left, right) => (left.soldAt < right.soldAt ? 1 : left.soldAt > right.soldAt ? -1 : 0));
+};
+
+export const getAthletesPerformance = async (): Promise<AthletePerformanceRecord[]> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: GET_ATHLETES_PERFORMANCE_ENDPOINT,
+    body: JSON.stringify({})
+  });
+
+  const data = (await response.json().catch(() => null)) as unknown;
+  const records = extractRecordList(data, ['athletes', 'performance']);
+
+  if (!response.ok || !records) {
+    throw new Error(getErrorMessage(data) || 'Falha ao carregar o desempenho dos parceiros.');
+  }
+
+  return records
+    .map(mapAthletePerformanceRecord)
+    .filter((record): record is AthletePerformanceRecord => record !== null)
+    .sort((left, right) => right.acquisitionSalesAmount - left.acquisitionSalesAmount);
+};
+
+const mapEligiblePartner = (record: Record<string, unknown>): EligiblePartner => ({
+  partnerId: String(record.id ?? record.partner_id ?? ''),
+  name: pickString(record, ['name', 'partner_name']),
+  profileType: normalizeProfileType(record.profile_type),
+  productBrands: pickStringArray(record, ['product_brands', 'brands']),
+});
+
+const mapSalePartnerLinkContext = (record: Record<string, unknown>): SalePartnerLinkContext => {
+  const saleRecord = readRecordOrNull(record.sale);
+  const clientRecord = readRecordOrNull(record.client);
+  const partnerRecord = readRecordOrNull(record.partner);
+  const attributionRecord = readRecordOrNull(record.attribution);
+  const eligiblePartnersRaw = Array.isArray(record.eligible_partners) ? record.eligible_partners : [];
+
+  return {
+    success: record.success !== false,
+    saleOrderId: String(record.sale_order_id ?? ''),
+    canLink: record.can_link === true,
+    alreadyLinked: record.already_linked === true,
+    reason: typeof record.reason === 'string' ? record.reason : null,
+    sale: saleRecord
+      ? {
+          amount: pickNumber(saleRecord, ['amount']),
+          isPaid: saleRecord.is_paid === true,
+          soldAt: pickString(saleRecord, ['sold_at']),
+        }
+      : null,
+    client: clientRecord
+      ? {
+          id: String(clientRecord.id ?? ''),
+          name: pickString(clientRecord, ['name']),
+          phone: pickString(clientRecord, ['phone']),
+        }
+      : null,
+    partner: partnerRecord
+      ? {
+          id: String(partnerRecord.id ?? ''),
+          name: pickString(partnerRecord, ['name']),
+          profileType: normalizeProfileType(partnerRecord.profile_type),
+        }
+      : null,
+    attribution: attributionRecord
+      ? {
+          id: String(attributionRecord.id ?? ''),
+          source: pickString(attributionRecord, ['source']),
+        }
+      : null,
+    eligiblePartners: eligiblePartnersRaw
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+      .map(mapEligiblePartner)
+      .filter((partner) => partner.partnerId),
+    previousAcquisitionSaleOrderId:
+      record.previous_acquisition_sale_order_id != null
+        ? String(record.previous_acquisition_sale_order_id)
+        : null,
+  };
+};
+
+export const getSalePartnerLinkContext = async (
+  saleOrderId: string | number
+): Promise<SalePartnerLinkContext> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT,
+    body: JSON.stringify({ p_sale_order_id: String(saleOrderId) })
+  });
+
+  const data = (await response.json().catch(() => null)) as unknown;
+  const record = readRecordOrNull(data);
+
+  if (!response.ok || !record) {
+    throw new Error(getErrorMessage(data) || 'Falha ao consultar o parceiro vinculado a esta venda.');
+  }
+
+  return mapSalePartnerLinkContext(record);
+};
+
+export interface LinkSaleToPartnerOverride {
+  reason: string;
+}
+
+export const linkSaleToPartnerManual = async (
+  saleOrderId: string | number,
+  partnerId: string,
+  override?: LinkSaleToPartnerOverride
+): Promise<LinkSaleToPartnerResult> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT,
+    body: JSON.stringify({
+      p_sale_order_id: String(saleOrderId),
+      p_partner_id: String(partnerId),
+      p_notes: '',
+      ...(override
+        ? {
+            p_override: true,
+            p_override_reason: override.reason
+          }
+        : {})
+    })
+  });
+
+  const data = (await response.json().catch(() => null)) as unknown;
+  const record = readRecordOrNull(data);
+
+  if (!response.ok || !record) {
+    throw new Error(getErrorMessage(data) || 'Falha ao vincular o parceiro a esta venda.');
+  }
+
+  return {
+    success: record.success !== false,
+    linked: record.linked === true,
+    alreadyLinked: record.already_linked === true,
+    reason: typeof record.reason === 'string' ? record.reason : null,
+    partnerId: record.partner_id != null ? String(record.partner_id) : null,
+    partnerName: pickString(record, ['partner_name']) || null,
+    profileType: record.profile_type ? normalizeProfileType(record.profile_type) : null,
+    saleOrderId: String(record.sale_order_id ?? saleOrderId),
+    attributionId: record.attribution_id != null ? String(record.attribution_id) : null,
+    saleAmount: record.sale_amount != null ? pickNumber(record, ['sale_amount']) : null,
+    soldAt: typeof record.sold_at === 'string' ? record.sold_at : null,
+    firstSaleOrderId: record.first_sale_order_id != null ? String(record.first_sale_order_id) : null,
+    attributionType: typeof record.attribution_type === 'string' ? record.attribution_type : null,
+  };
+};
+
+const mapClientSaleOrderSummary = (record: Record<string, unknown>): ClientSaleOrderSummary | null => {
+  if (record.sale_order_id == null) return null;
+
+  const products = Array.isArray(record.products)
+    ? (record.products as unknown[])
+        .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+        .map(mapAthleteAcquisitionSaleProduct)
+    : [];
+
+  return {
+    saleOrderId: String(record.sale_order_id),
+    clientId: String(record.client_id ?? ''),
+    clientName: pickString(record, ['client_name']),
+    clientPhone: pickString(record, ['client_phone']),
+    soldAt: typeof record.sold_at === 'string' ? record.sold_at : null,
+    createdAt: typeof record.created_at === 'string' ? record.created_at : null,
+    amount: pickNumber(record, ['amount']),
+    isPaid: record.is_paid === true,
+    alreadyLinked: record.already_linked === true,
+    productsCount: pickNumber(record, ['products_count']) || products.length,
+    orderStatus: pickString(record, ['order_status']),
+    products,
+  };
+};
+
+export const getClientSaleOrders = async (clientPhone: string): Promise<ClientSaleOrderSummary[]> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: GET_CLIENT_SALE_ORDERS_ENDPOINT,
+    body: JSON.stringify({ p_client_phone: clientPhone })
+  });
+
+  const data = (await response.json().catch(() => null)) as unknown;
+  const records = extractRecordList(data, ['orders', 'sale_orders']);
+
+  if (!response.ok || !records) {
+    throw new Error(getErrorMessage(data) || 'Falha ao buscar os pedidos deste cliente.');
+  }
+
+  return records
+    .map(mapClientSaleOrderSummary)
+    .filter((order): order is ClientSaleOrderSummary => order !== null)
+    .sort((left, right) => {
+      const leftDate = left.soldAt ?? left.createdAt ?? '';
+      const rightDate = right.soldAt ?? right.createdAt ?? '';
+      return rightDate.localeCompare(leftDate);
+    });
 };

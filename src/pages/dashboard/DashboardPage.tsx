@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Check, CheckCircle2, ChevronDown, Circle, Copy, Printer, Search, ShieldCheck, UserRoundCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
@@ -15,66 +15,14 @@ import { getAccessToken } from '@/lib/api';
 import SalesScoreboard from './SalesScoreboard';
 import CrmIndicators from './CrmIndicators';
 import TopSellersCard from './TopSellersCard';
-
-const PAYMENT_LABEL: Record<string, string> = {
-  pix: 'PIX',
-  credit_card: 'Cartão',
-  cash: 'Dinheiro',
-  boleto: 'Boleto',
-};
-
-const TRACKING_STATUS_LABEL: Record<string, string> = {
-  pending: 'Aguardando liberação',
-  released: 'Frete liberado',
-  tracking_available: 'Frete liberado',
-  generated: 'Etiqueta gerada',
-  posted: 'Postado',
-  received: 'Em trânsito',
-  delivered: 'Entregue',
-  cancelled: 'Cancelado',
-  canceled: 'Cancelado',
-  undelivered: 'Não entregue',
-  suspended: 'Suspenso',
-  paused: 'Pausado',
-};
-
-const TRACKING_STATUS_STYLE: Record<string, string> = {
-  pending:     'bg-amber-500/10 text-amber-300/80 ring-amber-500/20',
-  released:    'bg-blue-500/15 text-blue-200/90 ring-blue-500/30',
-  tracking_available: 'bg-blue-500/15 text-blue-200/90 ring-blue-500/30',
-  generated:   'bg-violet-500/10 text-violet-300/80 ring-violet-500/20',
-  posted:      'bg-orange-500/10 text-orange-300/80 ring-orange-500/20',
-  received:    'bg-sky-500/10 text-sky-300/80 ring-sky-500/20',
-  delivered:   'bg-emerald-500/10 text-emerald-300/80 ring-emerald-500/20',
-  cancelled:   'bg-rose-500/10 text-rose-300/80 ring-rose-500/20',
-  canceled:    'bg-rose-500/10 text-rose-300/80 ring-rose-500/20',
-  undelivered: 'bg-rose-500/10 text-rose-300/80 ring-rose-500/20',
-  suspended:   'bg-yellow-500/10 text-yellow-300/80 ring-yellow-500/20',
-  paused:      'bg-slate-500/10 text-slate-300/70 ring-slate-500/20',
-};
-
-const normalizeTrackingStatus = (status: string | null | undefined) => String(status ?? '').trim().toLowerCase();
-
-const getTrackingStatusInfo = (status: string | null | undefined) => {
-  const normalized = normalizeTrackingStatus(status);
-  const isTrackingAvailable = normalized === 'tracking_available' || normalized === 'tracking available' || normalized === 'tracking-available';
-  const mappedStatus = isTrackingAvailable ? 'released' : normalized;
-
-  return {
-    label: TRACKING_STATUS_LABEL[mappedStatus] ?? String(status ?? ''),
-    style: TRACKING_STATUS_STYLE[mappedStatus] ?? 'bg-white/5 text-text-secondary/60 ring-white/10',
-  };
-};
+import AthletePerformanceSection from './AthletePerformanceSection';
+import OrderDetailDrawer from './OrderDetailDrawer';
+import { PAYMENT_LABEL, getTrackingStatusInfo, formatDateOnly } from './orderFormatting';
 
 const getMonthStart = () => {
   const n = new Date();
   return new Date(n.getFullYear(), n.getMonth(), 1);
 };
-
-const formatDateOnly = (iso: string) =>
-  new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short' }).format(
-    new Date(iso.slice(0, 10) + 'T00:00:00')
-  );
 
 // ─── Date presets ─────────────────────────────────────────────────────────────
 
@@ -143,19 +91,31 @@ interface OrderRowProps {
   isToggling: boolean;
   onPrint: () => void;
   onTogglePrinted: () => void;
+  onOpenDetail: () => void;
 }
 
-const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: OrderRowProps) => {
+const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted, onOpenDetail }: OrderRowProps) => {
   const firstProduct = order.products[0];
   const extraCount = Math.max(0, order.products.length - 1);
   const [copied, setCopied] = useState(false);
   const printed = !!order.label_printed_at;
 
-  const copyTracking = () => {
+  const copyTracking = (event: ReactMouseEvent) => {
+    event.stopPropagation();
     if (!order.order_tracking_code) return;
     navigator.clipboard.writeText(order.order_tracking_code);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handlePrintClick = (event: ReactMouseEvent) => {
+    event.stopPropagation();
+    onPrint();
+  };
+
+  const handleTogglePrintedClick = (event: ReactMouseEvent) => {
+    event.stopPropagation();
+    onTogglePrinted();
   };
 
   const hasAdditions = order.shipping_value > 0
@@ -166,7 +126,18 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
   return (
     <>
       {/* Desktop */}
-      <div className="hidden md:grid grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] items-start gap-x-3 border-b border-white/[0.04] px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.015]">
+      <div
+        onClick={onOpenDetail}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onOpenDetail();
+          }
+        }}
+        className="hidden cursor-pointer md:grid grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] items-start gap-x-3 border-b border-white/[0.04] px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.015]"
+      >
 
         {/* Cliente */}
         <div className="min-w-0 pt-px">
@@ -289,7 +260,7 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
         <div className="flex items-center justify-end gap-0.5 pt-px">
           <button
             type="button"
-            onClick={onPrint}
+            onClick={handlePrintClick}
             disabled={isPrinting}
             title="Imprimir etiqueta"
             className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary/50 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-30 active:scale-95"
@@ -298,7 +269,7 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
           </button>
           <button
             type="button"
-            onClick={onTogglePrinted}
+            onClick={handleTogglePrintedClick}
             disabled={isToggling}
             title={printed ? 'Marcar como não impresso' : 'Marcar como impresso'}
             className={`flex h-7 w-7 items-center justify-center rounded-md transition disabled:opacity-30 active:scale-95 ${
@@ -313,7 +284,18 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
       </div>
 
       {/* Mobile card */}
-      <div className="border-b border-white/[0.04] px-4 py-3.5 last:border-b-0 md:hidden">
+      <div
+        onClick={onOpenDetail}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onOpenDetail();
+          }
+        }}
+        className="cursor-pointer border-b border-white/[0.04] px-4 py-3.5 last:border-b-0 md:hidden"
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
@@ -413,7 +395,7 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
           <div className="flex items-center gap-0.5">
             <button
               type="button"
-              onClick={onPrint}
+              onClick={handlePrintClick}
               disabled={isPrinting}
               title="Imprimir etiqueta"
               className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary/50 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-30"
@@ -422,7 +404,7 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
             </button>
             <button
               type="button"
-              onClick={onTogglePrinted}
+              onClick={handleTogglePrintedClick}
               disabled={isToggling}
               title={printed ? 'Marcar como não impresso' : 'Marcar como impresso'}
               className={`flex h-7 w-7 items-center justify-center rounded-md transition disabled:opacity-30 ${
@@ -459,6 +441,7 @@ const DashboardPage = () => {
   const [printFilter, setPrintFilter] = useState<PrintFilter>('all');
   const [printingIds, setPrintingIds] = useState<Set<number>>(new Set());
   const [togglingIds, setTogglingIds] = useState<Set<number>>(new Set());
+  const [selectedOrder, setSelectedOrder] = useState<SaleOrderRecord | null>(null);
   const loadingRef = useRef(false);
 
   const loadOrders = useCallback(
@@ -589,6 +572,7 @@ const DashboardPage = () => {
         <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} compact />
         <SalesScoreboard />
         <TopSellersCard />
+        <AthletePerformanceSection />
         <CrmIndicators />
         <SectionCard>
           <ListPageSkeleton loadingLabel="Carregando dashboard..." />
@@ -608,6 +592,8 @@ const DashboardPage = () => {
       <SalesScoreboard />
 
       <TopSellersCard />
+
+      <AthletePerformanceSection />
 
       <CrmIndicators />
 
@@ -822,11 +808,14 @@ const DashboardPage = () => {
                 isToggling={togglingIds.has(order.sale_order_id)}
                 onPrint={() => handlePrint(order.sale_order_id)}
                 onTogglePrinted={() => handleTogglePrinted(order.sale_order_id, order.label_printed_at)}
+                onOpenDetail={() => setSelectedOrder(order)}
               />
             ))}
           </>
         )}
       </section>
+
+      <OrderDetailDrawer order={selectedOrder} onClose={() => setSelectedOrder(null)} />
     </div>
   );
 };

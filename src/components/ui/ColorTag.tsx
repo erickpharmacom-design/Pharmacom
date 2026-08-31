@@ -21,11 +21,13 @@ export const getTagColorClasses = (label: string) => {
 
 interface ColorTagProps {
   label: string;
+  className?: string;
 }
 
-const ColorTag = ({ label }: ColorTagProps) => (
+const ColorTag = ({ label, className = '' }: ColorTagProps) => (
   <span
-    className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium leading-none ${getTagColorClasses(label)}`}
+    className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium leading-none ${getTagColorClasses(label)} ${className}`}
+    title={label}
   >
     {label}
   </span>

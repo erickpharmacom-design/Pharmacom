@@ -1,5 +1,5 @@
 import { FormEvent, Fragment, useEffect, useMemo, useState } from 'react';
-import { Pencil, Phone, Plus, X } from 'lucide-react';
+import { Phone, Plus, ShoppingBag, X } from 'lucide-react';
 import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { toast } from 'sonner';
 import ModalShell from '@/components/ui/ModalShell';
@@ -8,18 +8,13 @@ import Tooltip from '@/components/ui/Tooltip';
 import PhoneNumberField, {
   DEFAULT_PHONE_COUNTRY,
   getPhoneFieldFeedback,
-  phoneDigitsToFieldValue,
   phoneFieldValueToDigits,
   type PhoneFieldValue
 } from '@/components/ui/PhoneNumberField';
-import {
-  Athlete,
-  AthleteLead,
-  createAthleteLead,
-  deactivateAthleteLead,
-  updateAthleteLead
-} from '@/services/athletes.service';
+import { Athlete, AthleteLead, createAthleteLead, deactivateAthleteLead } from '@/services/athletes.service';
+import { getPartnerTypeLabel } from '@/components/ui/PartnerTypeBadge';
 import { formatShortDate } from '@/utils/format';
+import ClientOrdersSearchModal from '@/pages/dashboard/ClientOrdersSearchModal';
 
 interface AthleteLeadsModalProps {
   athlete: Athlete | null;
@@ -43,14 +38,13 @@ const formatLeadPhoneDisplay = (digits: string) => {
 const getFriendlyLeadError = (message: string): string => {
   const normalized = message.toLowerCase();
   if (normalized.includes('duplic') || normalized.includes('já está cadastrado') || normalized.includes('já cadastrado') || normalized.includes('já existe')) {
-    return 'Este telefone já está vinculado a este atleta.';
+    return 'Este telefone já está vinculado a este parceiro.';
   }
   return message;
 };
 
 const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsModalProps) => {
   const [formOpen, setFormOpen] = useState(false);
-  const [editingLead, setEditingLead] = useState<AthleteLead | null>(null);
   const [phoneValue, setPhoneValue] = useState<PhoneFieldValue>(EMPTY_PHONE_VALUE);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -59,9 +53,10 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
   const [deactivating, setDeactivating] = useState(false);
   const [deactivateError, setDeactivateError] = useState<string | null>(null);
 
+  const [salesSearchLead, setSalesSearchLead] = useState<AthleteLead | null>(null);
+
   const resetForm = () => {
     setFormOpen(false);
-    setEditingLead(null);
     setPhoneValue(EMPTY_PHONE_VALUE);
     setFormError(null);
   };
@@ -70,6 +65,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
     resetForm();
     setLeadToDeactivate(null);
     setDeactivateError(null);
+    setSalesSearchLead(null);
   }, [athlete?.id]);
 
   const athleteLeads = useMemo(() => {
@@ -78,15 +74,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
   }, [leads, athlete]);
 
   const openCreateForm = () => {
-    setEditingLead(null);
     setPhoneValue(EMPTY_PHONE_VALUE);
-    setFormError(null);
-    setFormOpen(true);
-  };
-
-  const openEditForm = (lead: AthleteLead) => {
-    setEditingLead(lead);
-    setPhoneValue(phoneDigitsToFieldValue(lead.phone));
     setFormError(null);
     setFormOpen(true);
   };
@@ -105,14 +93,8 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
     setFormError(null);
 
     try {
-      if (editingLead) {
-        await updateAthleteLead({ id: editingLead.id, athleteId: athlete.id, phone: digits, isActive: true });
-        toast.success('Lead atualizado', { description: 'O telefone do lead foi atualizado com sucesso.' });
-      } else {
-        await createAthleteLead({ athleteId: athlete.id, phone: digits });
-        toast.success('Lead cadastrado', { description: 'Lead vinculado ao atleta com sucesso.' });
-      }
-
+      await createAthleteLead({ athleteId: athlete.id, phone: digits });
+      toast.success('Lead cadastrado', { description: 'Lead vinculado ao parceiro com sucesso.' });
       await onMutated();
       resetForm();
     } catch (error) {
@@ -131,7 +113,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
 
     try {
       await deactivateAthleteLead(leadToDeactivate.id);
-      toast.success('Lead removido', { description: 'O vínculo do lead com o atleta foi desativado.' });
+      toast.success('Lead removido', { description: 'O vínculo do lead com o parceiro foi desativado.' });
       await onMutated();
       setLeadToDeactivate(null);
     } catch (error) {
@@ -149,16 +131,15 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
           if (saving) return;
           onClose();
         }}
-        title={athlete ? `Leads de ${athlete.name}` : 'Leads'}
+        title={athlete ? `Leads de ${athlete.name} · ${getPartnerTypeLabel(athlete.profileType)}` : 'Leads'}
         panelClassName="w-[min(640px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
       >
         {athlete ? (
           formOpen ? (
             <form onSubmit={handleSubmit} className="space-y-6">
               <p className="text-sm text-[#9fb2ca]">
-                {editingLead
-                  ? 'Atualize o telefone deste lead vinculado ao atleta.'
-                  : 'Cadastre o telefone de um novo lead vinculado a este atleta. Selecione o país para aplicar o DDI correto automaticamente.'}
+                Cadastre o telefone de um novo lead vinculado a este parceiro. Selecione o país para aplicar o DDI
+                correto automaticamente.
               </p>
 
               {formError ? (
@@ -192,10 +173,8 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                   {saving ? (
                     <Fragment>
                       <ButtonSpinner className="text-background" />
-                      {editingLead ? 'Salvando...' : 'Adicionando...'}
+                      Adicionando...
                     </Fragment>
-                  ) : editingLead ? (
-                    'Salvar alterações'
                   ) : (
                     'Adicionar lead'
                   )}
@@ -231,14 +210,14 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                         ) : null}
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        <Tooltip content="Editar lead">
+                        <Tooltip content="Vincular venda deste telefone a este parceiro">
                           <button
                             type="button"
-                            onClick={() => openEditForm(lead)}
-                            className={`${iconButtonClassName} hover:border-primary/60 hover:bg-primary/12 hover:text-primary`}
-                            aria-label={`Editar lead ${formatLeadPhoneDisplay(lead.phone)}`}
+                            onClick={() => setSalesSearchLead(lead)}
+                            className={`${iconButtonClassName} hover:border-emerald-400/60 hover:bg-emerald-500/10 hover:text-emerald-300`}
+                            aria-label={`Vincular venda do telefone ${formatLeadPhoneDisplay(lead.phone)} a este parceiro`}
                           >
-                            <Pencil className="h-4 w-4" />
+                            <ShoppingBag className="h-4 w-4" />
                           </button>
                         </Tooltip>
                         <Tooltip content="Remover lead">
@@ -264,7 +243,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                     <Phone className="h-6 w-6" />
                   </div>
                   <div className="space-y-1">
-                    <p className="text-base font-semibold text-[#eef5ff]">Nenhum lead vinculado a este atleta.</p>
+                    <p className="text-base font-semibold text-[#eef5ff]">Nenhum lead vinculado a este parceiro.</p>
                     <p className="text-sm text-[#8fa0b8]">Adicione o telefone do primeiro contato interessado.</p>
                   </div>
                   <button
@@ -344,6 +323,13 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
           </div>
         </div>
       </ModalShell>
+
+      {salesSearchLead && (
+        <ClientOrdersSearchModal
+          initialPhone={salesSearchLead.phone}
+          onClose={() => setSalesSearchLead(null)}
+        />
+      )}
     </Fragment>
   );
 };

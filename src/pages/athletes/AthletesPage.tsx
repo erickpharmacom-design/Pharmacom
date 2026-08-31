@@ -10,7 +10,7 @@ import {
   useState
 } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Banknote, Check, ChevronDown, Pencil, Plus, Search, Trophy, Users, X } from 'lucide-react';
+import { Banknote, Check, ChevronDown, Pencil, Plus, Search, Trophy, Users, Wallet, X } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import SectionCard from '@/components/ui/SectionCard';
@@ -21,25 +21,38 @@ import DataTable from '@/components/ui/DataTable';
 import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
-import ColorTag, { getTagColorClasses } from '@/components/ui/ColorTag';
+import ColorTag from '@/components/ui/ColorTag';
 import Tooltip from '@/components/ui/Tooltip';
+import Tabs from '@/components/ui/Tabs';
+import PartnerTypeBadge from '@/components/ui/PartnerTypeBadge';
 import AthleteLeadsModal from '@/pages/athletes/AthleteLeadsModal';
+import PartnerFinancialDrawer from '@/pages/athletes/PartnerFinancialDrawer';
 import { DateField } from '@/components/ui/DateRangePicker';
+import { getCurrentUserId } from '@/lib/api';
 import {
   Athlete,
   AthleteLead,
-  createAthlete,
+  PartnerProfileType,
+  createPartnerWithProducts,
   deleteAthlete,
   listAthleteLeads,
   listAthletes,
-  updateAthlete
+  updatePartnerWithProducts
 } from '@/services/athletes.service';
 import { getActiveBrandsCatalog } from '@/services/products.service';
+import {
+  getPartnerFinancialSummary,
+  getPartnerPaymentHistory,
+  getPartnerPaymentProducts,
+  type PartnerPaymentHistoryProductItem,
+  type PartnerPaymentProduct
+} from '@/services/partnerPayments.service';
 import { formatCurrency, isoToDateInputBR } from '@/utils/format';
 
 type SponsorshipStatus = 'expired' | 'expiring' | 'active' | 'none';
 
 const EXPIRING_SOON_DAYS = 30;
+const MAX_VISIBLE_BRANDS = 2;
 
 const SPONSORSHIP_STATUS_META: Record<SponsorshipStatus, { label: string; className: string }> = {
   expired: { label: 'Vencido', className: 'border-rose-400/30 bg-rose-500/10 text-rose-200' },
@@ -75,7 +88,10 @@ const getSponsorshipStatus = (dueDate: string | null): SponsorshipStatus => {
 
 type AthleteFormState = {
   name: string;
+  profileType: PartnerProfileType;
   brands: string[];
+  productIds: string[];
+  productQuantities: Record<string, number>;
   totalBarterCost: string;
   sponsorshipDueDate: string;
 };
@@ -87,7 +103,10 @@ const inputClassName =
 
 const emptyAthleteForm: AthleteFormState = {
   name: '',
+  profileType: 'athlete',
   brands: [],
+  productIds: [],
+  productQuantities: {},
   totalBarterCost: '',
   sponsorshipDueDate: ''
 };
@@ -134,15 +153,12 @@ const formatDateDisplay = (value: string | null) => {
   return isoToDateInputBR(value);
 };
 
-const getInitials = (name: string) => {
-  const parts = name.trim().split(/\s+/).filter(Boolean).slice(0, 2);
-  if (!parts.length) return '?';
-  return parts.map((part) => part.charAt(0).toUpperCase()).join('');
-};
-
 const toAthleteFormState = (athlete?: Athlete | null): AthleteFormState => ({
   name: athlete?.name ?? '',
+  profileType: athlete?.profileType ?? 'athlete',
   brands: athlete?.brands ?? [],
+  productIds: [],
+  productQuantities: {},
   totalBarterCost: athlete ? formatMoney(String(Math.round(athlete.totalBarterCost * 100))) : '',
   sponsorshipDueDate: athlete?.sponsorshipDueDate ?? ''
 });
@@ -245,6 +261,180 @@ const BrandMultiSelect = ({ value, options, onChange, loading = false }: BrandMu
   );
 };
 
+type DeliveredPartnerProduct = PartnerPaymentHistoryProductItem & { paymentId: string };
+
+interface ProductMultiSelectProps {
+  value: string[];
+  products: PartnerPaymentProduct[];
+  onChange: (value: string[]) => void;
+  loading?: boolean;
+}
+
+const ProductMultiSelect = ({ value, products, onChange, loading = false }: ProductMultiSelectProps) => {
+  const [search, setSearch] = useState('');
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const filteredProducts = useMemo(() => {
+    const term = normalizeSearchText(search.trim());
+    if (!term) return products;
+    return products.filter((product) =>
+      normalizeSearchText(`${product.productName} ${product.shortName}`).includes(term)
+    );
+  }, [products, search]);
+
+  const selectedProducts = products.filter((product) => value.includes(product.productId));
+  const display = selectedProducts
+    .map((product) => `${product.productName || product.shortName} · ${product.brandName}`)
+    .join(', ');
+
+  const toggleProduct = (productId: string) => {
+    onChange(value.includes(productId) ? value.filter((item) => item !== productId) : [...value, productId]);
+  };
+
+  return (
+    <DropdownMenu.Root
+      onOpenChange={(isOpen) => {
+        if (!isOpen) {
+          setSearch('');
+          return;
+        }
+        window.setTimeout(() => searchRef.current?.focus(), 0);
+      }}
+    >
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          disabled={loading}
+          className="group relative flex min-h-11 w-full items-center rounded-xl border border-white/10 bg-[#0d1724] px-3.5 py-2.5 pr-11 text-left text-sm text-[#edf5ff] outline-none transition hover:border-white/20 disabled:cursor-not-allowed disabled:opacity-55 data-[state=open]:border-primary/60 data-[state=open]:ring-4 data-[state=open]:ring-primary/15"
+        >
+          <span className={`min-w-0 flex-1 truncate leading-5 ${display ? 'text-[#edf5ff]' : 'text-[#70839a]'}`}>
+            {loading ? 'Carregando produtos...' : display || 'Selecione um ou mais produtos'}
+          </span>
+          <span className="pointer-events-none absolute right-3.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center">
+            <ChevronDown className="h-4 w-4 text-[#6f879f] transition-transform duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-primary" />
+          </span>
+        </button>
+      </DropdownMenu.Trigger>
+
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={6}
+          collisionPadding={16}
+          className="z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl border border-[#294158] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/70 outline-none"
+        >
+          <div className="p-1 pb-1.5">
+            <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#08121d] px-2.5 py-2 focus-within:border-primary/45">
+              <Search className="h-3.5 w-3.5 shrink-0 text-[#6f879f]" />
+              <input
+                ref={searchRef}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape') event.stopPropagation();
+                }}
+                placeholder="Buscar produto"
+                className="min-w-0 flex-1 bg-transparent text-xs text-[#edf5ff] outline-none placeholder:text-[#60758b]"
+              />
+            </div>
+          </div>
+
+          <div className="max-h-52 overflow-y-auto p-0.5">
+            {filteredProducts.map((product) => (
+              <DropdownMenu.CheckboxItem
+                key={product.productId}
+                checked={value.includes(product.productId)}
+                onCheckedChange={() => toggleProduct(product.productId)}
+                onSelect={(event) => event.preventDefault()}
+                className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm text-[#b9c8d8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/[0.12] data-[state=checked]:text-[#9dd3fa]"
+              >
+                <span className="min-w-0 whitespace-normal break-words leading-5">
+                  <span className="block font-medium">{product.productName || product.shortName}</span>
+                  <span className="block text-xs text-[#7890a8]">{product.brandName}</span>
+                </span>
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full">
+                  <DropdownMenu.ItemIndicator>
+                    <Check className="h-4 w-4" />
+                  </DropdownMenu.ItemIndicator>
+                </span>
+              </DropdownMenu.CheckboxItem>
+            ))}
+            {filteredProducts.length === 0 && (
+              <p className="px-3 py-5 text-center text-xs text-[#7890a8]">Nenhum produto disponível para as marcas selecionadas.</p>
+            )}
+          </div>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
+};
+
+interface ProductQuantityListProps {
+  entries: Array<{ product: PartnerPaymentProduct; quantity: number }>;
+  onQuantityChange: (product: PartnerPaymentProduct, quantity: number) => void;
+}
+
+interface ProductQuantityInputProps {
+  product: PartnerPaymentProduct;
+  quantity: number;
+  onQuantityChange: (product: PartnerPaymentProduct, quantity: number) => void;
+}
+
+const ProductQuantityInput = ({ product, quantity, onQuantityChange }: ProductQuantityInputProps) => {
+  const [draftQuantity, setDraftQuantity] = useState(String(quantity));
+  const maxQuantity = Math.max(1, Math.floor(product.stockQuantity));
+
+  useEffect(() => {
+    setDraftQuantity(String(quantity));
+  }, [quantity]);
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      value={draftQuantity}
+      onChange={(event) => {
+        const digits = event.target.value.replace(/\D/g, '');
+        if (!digits) {
+          setDraftQuantity('');
+          return;
+        }
+
+        const nextQuantity = Math.max(1, Math.min(Number(digits), maxQuantity));
+        setDraftQuantity(String(nextQuantity));
+        onQuantityChange(product, nextQuantity);
+      }}
+      onBlur={() => {
+        if (!draftQuantity) setDraftQuantity(String(quantity));
+      }}
+      className="h-8 w-16 rounded-lg border border-white/15 bg-[#0d1724] px-2 text-center text-sm text-white outline-none transition focus:border-primary/70 focus:ring-2 focus:ring-primary/20"
+      aria-label={`Quantidade de ${product.productName || product.shortName}`}
+    />
+  );
+};
+
+const ProductQuantityList = ({ entries, onQuantityChange }: ProductQuantityListProps) => {
+  if (!entries.length) return null;
+
+  return (
+    <div className="space-y-2 rounded-xl border border-white/[0.08] bg-black/[0.12] p-2.5">
+      {entries.map(({ product, quantity }) => (
+        <div key={product.productId} className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-medium text-[#dce9f7]">{product.productName || product.shortName}</p>
+            <p className="text-[11px] text-[#7890a8]">{product.brandName} · Estoque: {product.stockQuantity}</p>
+          </div>
+          <label className="flex shrink-0 items-center gap-2 text-xs text-[#9fb2ca]">
+            Qtd.
+            <ProductQuantityInput product={product} quantity={quantity} onQuantityChange={onQuantityChange} />
+          </label>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 const AthletesPage = () => {
   const [athletes, setAthletes] = useState<Athlete[]>([]);
   const [loading, setLoading] = useState(true);
@@ -253,6 +443,7 @@ const AthletesPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [brandFilter, setBrandFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [profileTypeFilter, setProfileTypeFilter] = useState<'' | PartnerProfileType>('');
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [editingAthlete, setEditingAthlete] = useState<Athlete | null>(null);
@@ -266,10 +457,18 @@ const AthletesPage = () => {
 
   const [brandOptions, setBrandOptions] = useState<{ value: string; label: string }[]>([]);
   const [brandsLoading, setBrandsLoading] = useState(true);
+  const [paymentProducts, setPaymentProducts] = useState<PartnerPaymentProduct[]>([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productsError, setProductsError] = useState<string | null>(null);
+  const [deliveredProducts, setDeliveredProducts] = useState<DeliveredPartnerProduct[]>([]);
+  const [deliveredProductsLoading, setDeliveredProductsLoading] = useState(false);
+  const [deliveredProductsError, setDeliveredProductsError] = useState<string | null>(null);
 
   const [athleteLeads, setAthleteLeads] = useState<AthleteLead[]>([]);
   const [leadsError, setLeadsError] = useState<string | null>(null);
   const [selectedAthleteForLeads, setSelectedAthleteForLeads] = useState<Athlete | null>(null);
+
+  const [selectedAthleteForPayments, setSelectedAthleteForPayments] = useState<Athlete | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -291,6 +490,83 @@ const AthletesPage = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isEditorOpen || formState.brands.length === 0) {
+      setPaymentProducts([]);
+      setProductsError(null);
+      setProductsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setProductsLoading(true);
+    setProductsError(null);
+
+    void getPartnerPaymentProducts()
+      .then((products) => {
+        if (!cancelled) setPaymentProducts(products);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setPaymentProducts([]);
+          setProductsError(error instanceof Error ? error.message : 'Não foi possível carregar os produtos.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setProductsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isEditorOpen, editingAthlete, formState.brands.length]);
+
+  useEffect(() => {
+    if (!isEditorOpen || !editingAthlete) {
+      setDeliveredProducts([]);
+      setDeliveredProductsError(null);
+      setDeliveredProductsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setDeliveredProductsLoading(true);
+    setDeliveredProductsError(null);
+
+    void getPartnerFinancialSummary(editingAthlete.id)
+      .then(async ({ agreements }) => {
+        const histories = await Promise.all(
+          agreements.map(async (agreement) => ({
+            agreementId: agreement.agreementId,
+            payments: await getPartnerPaymentHistory(editingAthlete.id, agreement.agreementId)
+          }))
+        );
+        if (cancelled) return;
+
+        const items = histories.flatMap(({ payments }) =>
+          payments.flatMap((payment) =>
+            (payment.product?.items ?? []).map((item) => ({ ...item, paymentId: payment.paymentId }))
+          )
+        );
+        setDeliveredProducts(items);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setDeliveredProducts([]);
+          setDeliveredProductsError(
+            error instanceof Error ? error.message : 'Não foi possível carregar os produtos entregues.'
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDeliveredProductsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isEditorOpen, editingAthlete]);
+
   const loadAthletes = useCallback(async () => {
     setListError(null);
     setRefreshing(true);
@@ -301,7 +577,7 @@ const AthletesPage = () => {
       return true;
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Não foi possível carregar os atletas agora.';
+        error instanceof Error ? error.message : 'Não foi possível carregar os parceiros agora.';
       setListError(message);
       return false;
     } finally {
@@ -318,7 +594,7 @@ const AthletesPage = () => {
       return true;
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Não foi possível carregar os leads dos atletas agora.';
+        error instanceof Error ? error.message : 'Não foi possível carregar os leads dos parceiros agora.';
       setLeadsError(message);
       return false;
     }
@@ -327,7 +603,7 @@ const AthletesPage = () => {
   const refreshAthletes = useCallback(async () => {
     const [athletesUpdated, leadsUpdated] = await Promise.all([loadAthletes(), loadAthleteLeads()]);
     if (athletesUpdated && leadsUpdated) {
-      toast.success('Atletas atualizados', {
+      toast.success('Parceiros atualizados', {
         description: 'Os dados desta página foram atualizados com sucesso.'
       });
     } else {
@@ -356,10 +632,63 @@ const AthletesPage = () => {
     [athletes]
   );
 
+  const partnerTypeCounts = useMemo(() => {
+    let athleteCount = 0;
+    let influencerCount = 0;
+    athletes.forEach((athlete) => {
+      if (athlete.profileType === 'influencer') influencerCount += 1;
+      else athleteCount += 1;
+    });
+    return { athleteCount, influencerCount };
+  }, [athletes]);
+
   const brandFilterOptions = useMemo<SelectDropdownOption[]>(
     () => [{ value: '', label: 'Todas as marcas' }, ...brandOptions],
     [brandOptions]
   );
+
+  const productsForSelectedBrands = useMemo(() => {
+    const selectedBrands = new Set(formState.brands.map(normalizeSearchText));
+    return paymentProducts.filter(
+      (product) =>
+        product.isAvailable &&
+        product.stockQuantity > 0 &&
+        selectedBrands.has(normalizeSearchText(product.brandName))
+    );
+  }, [formState.brands, paymentProducts]);
+
+  const selectedProducts = useMemo(() => {
+    const productById = new Map(paymentProducts.map((product) => [product.productId, product]));
+    return formState.productIds
+      .map((productId) => productById.get(productId))
+      .filter((product): product is PartnerPaymentProduct => Boolean(product));
+  }, [formState.productIds, paymentProducts]);
+
+  const selectedProductEntries = useMemo(
+    () =>
+      selectedProducts.map((product) => ({
+        product,
+        quantity: Math.max(1, Math.min(formState.productQuantities[product.productId] ?? 1, product.stockQuantity))
+      })),
+    [formState.productQuantities, selectedProducts]
+  );
+
+  const selectedProductsCost = useMemo(
+    () => selectedProductEntries.reduce((sum, entry) => sum + entry.product.costPrice * entry.quantity, 0),
+    [selectedProductEntries]
+  );
+
+  useEffect(() => {
+    if (editingAthlete) return;
+
+    setFormState((current) => {
+      const totalBarterCost = selectedProductsCost > 0
+        ? formatMoneyFromCents(String(Math.round(selectedProductsCost * 100)))
+        : '';
+      if (current.totalBarterCost === totalBarterCost) return current;
+      return { ...current, totalBarterCost };
+    });
+  }, [editingAthlete, selectedProductsCost]);
 
   const filteredAthletes = useMemo(() => {
     const term = normalizeSearchText(searchQuery);
@@ -376,9 +705,11 @@ const AthletesPage = () => {
         return false;
       }
 
+      if (profileTypeFilter && athlete.profileType !== profileTypeFilter) return false;
+
       return true;
     });
-  }, [athletes, searchQuery, brandFilter, statusFilter]);
+  }, [athletes, searchQuery, brandFilter, statusFilter, profileTypeFilter]);
 
   const resetEditor = () => {
     setEditingAthlete(null);
@@ -405,7 +736,45 @@ const AthletesPage = () => {
   };
 
   const updateFormField = <K extends keyof AthleteFormState>(field: K, value: AthleteFormState[K]) => {
-    setFormState((current) => ({ ...current, [field]: value }));
+    setFormState((current) => {
+      if (field !== 'brands') return { ...current, [field]: value };
+
+      const selectedBrands = new Set((value as string[]).map(normalizeSearchText));
+      const allowedProductIds = new Set(
+        paymentProducts
+          .filter((product) => selectedBrands.has(normalizeSearchText(product.brandName)))
+          .map((product) => product.productId)
+      );
+      return {
+        ...current,
+        brands: value as string[],
+        productIds: current.productIds.filter((productId) => allowedProductIds.has(productId)),
+        productQuantities: Object.fromEntries(
+          Object.entries(current.productQuantities).filter(([productId]) => allowedProductIds.has(productId))
+        )
+      };
+    });
+    setFormError(null);
+  };
+
+  const updateSelectedProductIds = (productIds: string[]) => {
+    setFormState((current) => ({
+      ...current,
+      productIds,
+      productQuantities: Object.fromEntries(
+        productIds.map((productId) => [productId, current.productQuantities[productId] ?? 1])
+      )
+    }));
+    setFormError(null);
+  };
+
+  const updateProductQuantity = (product: PartnerPaymentProduct, quantity: number) => {
+    const maxQuantity = Math.max(1, Math.floor(product.stockQuantity));
+    const nextQuantity = Math.max(1, Math.min(Math.floor(quantity) || 1, maxQuantity));
+    setFormState((current) => ({
+      ...current,
+      productQuantities: { ...current.productQuantities, [product.productId]: nextQuantity }
+    }));
     setFormError(null);
   };
 
@@ -453,7 +822,7 @@ const AthletesPage = () => {
 
     const trimmedName = formState.name.trim();
     if (!trimmedName) {
-      setFormError('Informe o nome do atleta.');
+      setFormError('Informe o nome do parceiro.');
       return;
     }
 
@@ -462,9 +831,24 @@ const AthletesPage = () => {
       return;
     }
 
+    if (productsError && formState.productIds.length) {
+      setFormError('Não foi possível carregar os produtos das marcas selecionadas. Tente novamente.');
+      return;
+    }
+
+    if (!editingAthlete && !formState.productIds.length) {
+      setFormError('Selecione ao menos um produto para entregar ao parceiro.');
+      return;
+    }
+
     const totalBarterCost = parseMoney(formState.totalBarterCost);
     if (totalBarterCost <= 0) {
       setFormError('Informe o custo total da permuta.');
+      return;
+    }
+
+    if (!editingAthlete && selectedProductsCost > totalBarterCost) {
+      setFormError('O custo dos produtos selecionados não pode ser maior que o custo total da permuta.');
       return;
     }
 
@@ -478,23 +862,32 @@ const AthletesPage = () => {
 
     const payload = {
       name: trimmedName,
+      profileType: formState.profileType,
       brands: formState.brands,
       totalBarterCost,
       sponsorshipDueDate: formState.sponsorshipDueDate
     };
-
     try {
       if (editingAthlete) {
-        await updateAthlete(editingAthlete.id, payload);
+        await updatePartnerWithProducts({
+          ...payload,
+          partnerId: editingAthlete.id,
+          newItems: selectedProductEntries.map(({ product, quantity }) => ({ productId: product.productId, quantity })),
+          userId: getCurrentUserId()
+        });
       } else {
-        await createAthlete(payload);
+        await createPartnerWithProducts({
+          ...payload,
+          items: selectedProductEntries.map(({ product, quantity }) => ({ productId: product.productId, quantity })),
+          userId: getCurrentUserId()
+        });
       }
 
       await loadAthletes();
-      toast.success(editingAthlete ? 'Atleta atualizado' : 'Atleta cadastrado', {
+      toast.success(editingAthlete ? 'Parceiro atualizado' : 'Parceiro cadastrado', {
         description: editingAthlete
-          ? `Atleta ${trimmedName} atualizado com sucesso.`
-          : `Atleta ${trimmedName} adicionado com sucesso.`
+          ? `Parceiro ${trimmedName} atualizado com sucesso.`
+          : `Parceiro ${trimmedName} adicionado com sucesso.`
       });
       setIsEditorOpen(false);
       resetEditor();
@@ -503,8 +896,8 @@ const AthletesPage = () => {
         error instanceof Error
           ? error.message
           : editingAthlete
-            ? 'Falha ao atualizar atleta.'
-            : 'Falha ao adicionar atleta.'
+            ? 'Falha ao atualizar parceiro.'
+            : 'Falha ao adicionar parceiro.'
       );
     } finally {
       setSavingAthlete(false);
@@ -520,12 +913,12 @@ const AthletesPage = () => {
     try {
       await deleteAthlete(athleteToDelete.id);
       await loadAthletes();
-      toast.success('Atleta desativado', {
-        description: `Atleta ${athleteToDelete.name} desativado com sucesso.`
+      toast.success('Parceiro desativado', {
+        description: `Parceiro ${athleteToDelete.name} desativado com sucesso.`
       });
       setAthleteToDelete(null);
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Falha ao desativar atleta.');
+      setDeleteError(error instanceof Error ? error.message : 'Falha ao desativar parceiro.');
     } finally {
       setDeletingAthlete(false);
     }
@@ -538,7 +931,7 @@ const AthletesPage = () => {
       className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark"
     >
       <Plus className="h-4 w-4" />
-      Novo atleta
+      Novo parceiro
     </button>
   );
 
@@ -546,12 +939,12 @@ const AthletesPage = () => {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Atletas"
-          description="Gerencie atletas patrocinados, permutas de produtos e vendas geradas."
+          title="Parceiros"
+          description="Gerencie atletas e influenciadores patrocinados, permutas de produtos e vendas geradas."
           action={pageAction}
         />
         <SectionCard>
-          <ListPageSkeleton loadingLabel="Carregando atletas..." />
+          <ListPageSkeleton loadingLabel="Carregando parceiros..." />
         </SectionCard>
       </div>
     );
@@ -560,8 +953,8 @@ const AthletesPage = () => {
   return (
     <div className="athletes-view space-y-5">
       <PageHeader
-        title="Atletas"
-        description="Gerencie atletas patrocinados, permutas de produtos e vendas geradas."
+        title="Parceiros"
+        description="Gerencie atletas e influenciadores patrocinados, permutas de produtos e vendas geradas."
         action={pageAction}
       />
 
@@ -577,7 +970,7 @@ const AthletesPage = () => {
                 <Trophy className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Atletas ativos</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Parceiros ativos</p>
                 <p className="mt-0.5 text-lg font-bold text-white tabular-nums">{athletes.length}</p>
               </div>
             </div>
@@ -602,7 +995,7 @@ const AthletesPage = () => {
           </div>
 
           {refreshing ? (
-            <div className="text-xs text-text-secondary">Atualizando atletas...</div>
+            <div className="text-xs text-text-secondary">Atualizando parceiros...</div>
           ) : null}
           {listError ? (
             <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
@@ -615,10 +1008,23 @@ const AthletesPage = () => {
           className="technical-grid pointer-events-none absolute inset-0 opacity-[0.35] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]"
           aria-hidden="true"
         />
+        <div className="mb-3 max-w-full overflow-x-auto overscroll-x-contain">
+          <Tabs
+            value={profileTypeFilter}
+            onChange={(value) => setProfileTypeFilter(value as '' | PartnerProfileType)}
+            dense
+            items={[
+              { value: '', label: 'Todos', count: athletes.length },
+              { value: 'athlete', label: 'Atletas', count: partnerTypeCounts.athleteCount },
+              { value: 'influencer', label: 'Influenciadores', count: partnerTypeCounts.influencerCount }
+            ]}
+          />
+        </div>
+
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <SearchInput
-              placeholder="Pesquisar atleta ou marca..."
+              placeholder="Pesquisar parceiro ou marca..."
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
             />
@@ -649,7 +1055,7 @@ const AthletesPage = () => {
             onClick={() => {
               void refreshAthletes();
             }}
-            label="Atualizar atletas"
+            label="Atualizar parceiros"
           />
         </div>
 
@@ -662,40 +1068,53 @@ const AthletesPage = () => {
               fixedLayout
               maxBodyHeight="min(70dvh, 44rem)"
               minTableWidth="1165px"
-              scrollRegionLabel="Tabela de atletas"
+              scrollRegionLabel="Tabela de parceiros"
               columns={[
                 {
                   key: 'name',
-                  header: 'Atleta',
+                  header: 'Parceiro',
                   width: '11.5rem',
                   render: (row) => (
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${getTagColorClasses(row.name)}`}
-                      >
-                        {getInitials(row.name)}
-                      </span>
-                      <span className="min-w-0 truncate text-[1rem] font-semibold text-[#f2f7ff]">
-                        {row.name}
-                      </span>
-                    </div>
+                    <span className="block truncate text-[1rem] font-semibold text-[#f2f7ff]" title={row.name}>
+                      {row.name}
+                    </span>
                   )
+                },
+                {
+                  key: 'profileType',
+                  header: 'Tipo',
+                  width: '7.5rem',
+                  align: 'center',
+                  render: (row) => <PartnerTypeBadge profileType={row.profileType} />
                 },
                 {
                   key: 'brands',
                   header: 'Marcas entregues',
-                  width: '13rem',
+                  width: '14.5rem',
                   align: 'center',
-                  render: (row) =>
-                    row.brands.length ? (
-                      <div className="flex flex-wrap items-center justify-center gap-1.5 py-1">
-                        {row.brands.map((brand) => (
-                          <ColorTag key={brand} label={brand} />
+                  render: (row) => {
+                    if (!row.brands.length) {
+                      return <span className="text-[0.95rem] text-[#cad7e8]">-</span>;
+                    }
+
+                    const visibleBrands = row.brands.slice(0, MAX_VISIBLE_BRANDS);
+                    const hiddenBrands = row.brands.slice(MAX_VISIBLE_BRANDS);
+
+                    return (
+                      <div className="flex w-full items-center justify-center gap-1.5">
+                        {visibleBrands.map((brand) => (
+                          <ColorTag key={brand} label={brand} className="min-w-0 shrink truncate" />
                         ))}
+                        {hiddenBrands.length ? (
+                          <Tooltip content={hiddenBrands.join(', ')}>
+                            <span className="inline-flex shrink-0 cursor-default items-center rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium leading-none text-[#b9c8d8]">
+                              +{hiddenBrands.length}
+                            </span>
+                          </Tooltip>
+                        ) : null}
                       </div>
-                    ) : (
-                      <span className="text-[0.95rem] text-[#cad7e8]">-</span>
-                    )
+                    );
+                  }
                 },
                 {
                   key: 'totalBarterCost',
@@ -768,7 +1187,7 @@ const AthletesPage = () => {
                   align: 'right',
                   render: (row) => (
                     <div className="flex items-center justify-end gap-1.5">
-                      <Tooltip content="Editar atleta">
+                      <Tooltip content="Editar parceiro">
                         <button
                           type="button"
                           onClick={() => openEditEditor(row)}
@@ -788,7 +1207,17 @@ const AthletesPage = () => {
                           <Users className="h-4 w-4" />
                         </button>
                       </Tooltip>
-                      <Tooltip content="Desativar atleta">
+                      <Tooltip content="Financeiro">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAthleteForPayments(row)}
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
+                          aria-label={`Ver financeiro de ${row.name}`}
+                        >
+                          <Wallet className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
+                      <Tooltip content="Desativar parceiro">
                         <button
                           type="button"
                           onClick={() => {
@@ -814,12 +1243,12 @@ const AthletesPage = () => {
             </div>
             <div className="space-y-1">
               <p className="text-base font-semibold text-[#eef5ff]">
-                {athletes.length ? 'Nenhum atleta encontrado' : 'Nenhum atleta cadastrado'}
+                {athletes.length ? 'Nenhum parceiro encontrado' : 'Nenhum parceiro cadastrado'}
               </p>
               <p className="text-sm text-[#8fa0b8]">
                 {athletes.length
                   ? 'Ajuste a busca ou os filtros aplicados.'
-                  : 'Cadastre um atleta patrocinado para começar.'}
+                  : 'Cadastre um atleta ou influenciador patrocinado para começar.'}
               </p>
             </div>
           </div>
@@ -827,7 +1256,7 @@ const AthletesPage = () => {
 
         {!refreshing && athletes.length ? (
           <p className="mt-4 text-xs text-text-secondary">
-            Mostrando {filteredAthletes.length} de {athletes.length} atletas.
+            Mostrando {filteredAthletes.length} de {athletes.length} parceiros.
           </p>
         ) : null}
       </SectionCard>
@@ -835,12 +1264,12 @@ const AthletesPage = () => {
       <ModalShell
         open={isEditorOpen}
         onClose={closeEditor}
-        title={editingAthlete ? 'Editar atleta' : 'Novo atleta patrocinado'}
+        title={editingAthlete ? 'Editar parceiro' : 'Novo parceiro patrocinado'}
         panelClassName="w-[min(760px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
       >
         <form onSubmit={handleFormSubmit} className="space-y-6">
           <p className="text-sm text-[#9fb2ca]">
-            Cadastre um atleta patrocinado e as marcas entregues em permuta.
+            Cadastre um parceiro patrocinado (atleta ou influenciador) e as marcas entregues em permuta.
           </p>
 
           {formError ? (
@@ -849,9 +1278,30 @@ const AthletesPage = () => {
             </div>
           ) : null}
 
+          <div className="space-y-2">
+            <span className={labelClassName}>Tipo de parceiro</span>
+            {editingAthlete ? (
+              <div className="flex items-center gap-2">
+                <PartnerTypeBadge profileType={formState.profileType} />
+              </div>
+            ) : (
+              <div className="max-w-full overflow-x-auto overscroll-x-contain">
+                <Tabs
+                  value={formState.profileType}
+                  onChange={(value) => updateFormField('profileType', value as PartnerProfileType)}
+                  dense
+                  items={[
+                    { value: 'athlete', label: 'Atleta' },
+                    { value: 'influencer', label: 'Influenciador' }
+                  ]}
+                />
+              </div>
+            )}
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="space-y-2">
-              <span className={labelClassName}>Nome do atleta</span>
+              <span className={labelClassName}>Nome do parceiro</span>
               <input
                 className={inputClassName}
                 value={formState.name}
@@ -869,6 +1319,85 @@ const AthletesPage = () => {
                 loading={brandsLoading}
               />
             </label>
+
+            {!editingAthlete && formState.brands.length ? (
+              <div className="space-y-2 sm:col-span-2">
+                <span className={labelClassName}>Produto(s) que o parceiro receberá</span>
+                <ProductMultiSelect
+                  value={formState.productIds}
+                  products={productsForSelectedBrands}
+                  onChange={updateSelectedProductIds}
+                  loading={productsLoading}
+                />
+                {productsError ? (
+                  <p className="text-xs text-rose-200">{productsError}</p>
+                ) : selectedProducts.length ? (
+                  <>
+                    <ProductQuantityList entries={selectedProductEntries} onQuantityChange={updateProductQuantity} />
+                    <p className="text-xs text-[#8fa0b8]">
+                      {selectedProducts.length} {selectedProducts.length === 1 ? 'produto selecionado' : 'produtos selecionados'}
+                      {' · '}custo: {formatCurrency(selectedProductsCost)}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs text-[#8fa0b8]">São exibidos somente os produtos das marcas selecionadas.</p>
+                )}
+              </div>
+            ) : null}
+
+            {editingAthlete ? (
+              <div className="space-y-2 sm:col-span-2">
+                <span className={labelClassName}>Produtos entregues</span>
+                <div className="min-h-11 rounded-xl border border-white/10 bg-[#0d1724] px-3.5 py-2.5">
+                  {deliveredProductsLoading ? (
+                    <p className="text-sm text-[#70839a]">Carregando produtos entregues...</p>
+                  ) : deliveredProductsError ? (
+                    <p className="text-sm text-rose-200">{deliveredProductsError}</p>
+                  ) : deliveredProducts.length ? (
+                    <div className="flex flex-wrap gap-2">
+                      {deliveredProducts.map((product) => (
+                        <span
+                          key={`${product.paymentId}-${product.itemId}`}
+                          className="inline-flex max-w-full items-center rounded-lg border border-primary/25 bg-primary/[0.08] px-2.5 py-1.5 text-xs text-[#d7ecff]"
+                        >
+                          <span className="truncate">
+                            {product.productName || product.shortName} · {product.brandName} · Qtd. {product.quantity}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-[#70839a]">Nenhum produto entregue foi registrado para este parceiro.</p>
+                  )}
+                </div>
+                <p className="text-xs text-[#8fa0b8]">Os itens acima já foram registrados e não serão baixados novamente.</p>
+              </div>
+            ) : null}
+
+            {editingAthlete && formState.brands.length ? (
+              <div className="space-y-2 sm:col-span-2">
+                <span className={labelClassName}>Adicionar produto(s)</span>
+                <ProductMultiSelect
+                  value={formState.productIds}
+                  products={productsForSelectedBrands}
+                  onChange={updateSelectedProductIds}
+                  loading={productsLoading}
+                />
+                {productsError ? (
+                  <p className="text-xs text-rose-200">{productsError}</p>
+                ) : selectedProducts.length ? (
+                  <>
+                    <ProductQuantityList entries={selectedProductEntries} onQuantityChange={updateProductQuantity} />
+                    <p className="text-xs text-[#8fa0b8]">
+                      {selectedProducts.length} {selectedProducts.length === 1 ? 'novo produto selecionado' : 'novos produtos selecionados'}
+                      {' · '}custo: {formatCurrency(selectedProductsCost)}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs text-[#8fa0b8]">Selecione os novos produtos que deverão ser entregues ao parceiro.</p>
+                )}
+              </div>
+            ) : null}
 
             <label className="space-y-2">
               <span className={labelClassName}>Custo total da permuta (R$)</span>
@@ -928,7 +1457,7 @@ const AthletesPage = () => {
           setAthleteToDelete(null);
           setDeleteError(null);
         }}
-        title="Desativar atleta"
+        title="Desativar parceiro"
         panelClassName="w-[min(520px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
       >
         <div className="space-y-5">
@@ -940,11 +1469,11 @@ const AthletesPage = () => {
 
           <div className="space-y-2 text-sm text-[#d8e5f4]">
             <p>
-              Deseja realmente desativar o atleta{' '}
+              Deseja realmente desativar o parceiro{' '}
               <span className="font-semibold text-white">{athleteToDelete?.name}</span>?
             </p>
             <p className="text-[#9fb2ca]">
-              Ele deixará de aparecer na listagem de atletas ativos, mas o registro não será apagado permanentemente.
+              Ele deixará de aparecer na listagem de parceiros ativos, mas o registro não será apagado permanentemente.
             </p>
           </div>
 
@@ -974,7 +1503,7 @@ const AthletesPage = () => {
                   Desativando...
                 </Fragment>
               ) : (
-                'Desativar atleta'
+                'Desativar parceiro'
               )}
             </button>
           </div>
@@ -988,6 +1517,11 @@ const AthletesPage = () => {
         onMutated={async () => {
           await loadAthleteLeads();
         }}
+      />
+
+      <PartnerFinancialDrawer
+        partner={selectedAthleteForPayments}
+        onClose={() => setSelectedAthleteForPayments(null)}
       />
     </div>
   );

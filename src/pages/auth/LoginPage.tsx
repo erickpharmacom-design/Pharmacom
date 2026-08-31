@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -14,8 +14,53 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useNavigate } from 'react-router-dom';
+import { animate } from 'animejs';
 import { login } from '@/services/auth.service';
-import pharmacomLabsLogo from '@/assets/brand/pharmacom-labs-logo.svg';
+import loginTransitionVideo from '@/assets/video/pharmacom-labs-logo-animation.mp4';
+import mobileLoginTransitionVideo from '@/assets/video/pharmacom-labs-logo-animation-mobile.mp4';
+import AnimatedLogo from './AnimatedLogo';
+import LoginVectorTraces from './LoginVectorTraces';
+
+const VIDEO_TRANSITION_TIMEOUT_MS = 8000;
+const FALLBACK_TRANSITION_MS = 950;
+const REDUCED_MOTION_TRANSITION_MS = 180;
+const MOBILE_VIEWPORT_QUERY = '(max-width: 767px)';
+
+const waitForFrame = () =>
+  new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  });
+
+const waitForDelay = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+const playTransitionVideo = (video: HTMLVideoElement | null) =>
+  new Promise<boolean>((resolve) => {
+    if (!video) {
+      resolve(false);
+      return;
+    }
+
+    let settled = false;
+    const finish = (success: boolean) => {
+      if (settled) return;
+      settled = true;
+      video.removeEventListener('ended', onEnded);
+      video.removeEventListener('error', onError);
+      window.clearTimeout(safetyTimer);
+      resolve(success);
+    };
+
+    const onEnded = () => finish(true);
+    const onError = () => finish(false);
+    // Never let a stalled video block navigation indefinitely.
+    const safetyTimer = window.setTimeout(() => finish(false), VIDEO_TRANSITION_TIMEOUT_MS);
+
+    video.addEventListener('ended', onEnded);
+    video.addEventListener('error', onError);
+
+    video.currentTime = 0;
+    video.play().catch(() => finish(false));
+  });
 
 const deriveNameFromEmail = (value: string) => {
   const localPart = value.split('@')[0] || '';
@@ -38,12 +83,38 @@ const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [videoErrored, setVideoErrored] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() => window.matchMedia(MOBILE_VIEWPORT_QUERY).matches);
+  const submitButtonRef = useRef<HTMLButtonElement>(null);
+  const transitionVideoRef = useRef<HTMLVideoElement>(null);
+  const transitionVideoSource = isMobileViewport ? mobileLoginTransitionVideo : loginTransitionVideo;
+
+  useEffect(() => {
+    const mobileViewport = window.matchMedia(MOBILE_VIEWPORT_QUERY);
+    const updateViewport = () => setIsMobileViewport(mobileViewport.matches);
+
+    updateViewport();
+    mobileViewport.addEventListener('change', updateViewport);
+    return () => mobileViewport.removeEventListener('change', updateViewport);
+  }, []);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
     setFeedback(null);
     setLoading(true);
+
+    const prefersReducedMotionForSubmit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!prefersReducedMotionForSubmit && submitButtonRef.current) {
+      animate(submitButtonRef.current, {
+        scale: [1, 0.94, 1.03, 1],
+        duration: 420,
+        ease: 'outElastic(1, .6)',
+        onComplete: () => {
+          if (submitButtonRef.current) submitButtonRef.current.style.transform = '';
+        }
+      });
+    }
 
     try {
       const result = await login(email, password);
@@ -58,9 +129,20 @@ const LoginPage = () => {
       window.localStorage.setItem('pharmacom_user_email', email.trim());
       window.localStorage.setItem('pharmacom_user_name', deriveNameFromEmail(email));
 
+      setVideoErrored(false);
       setTransitioning(true);
       const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      await new Promise((resolve) => window.setTimeout(resolve, prefersReducedMotion ? 180 : 950));
+
+      if (prefersReducedMotion) {
+        await waitForDelay(REDUCED_MOTION_TRANSITION_MS);
+      } else {
+        await waitForFrame();
+        const played = await playTransitionVideo(transitionVideoRef.current);
+        if (!played) {
+          await waitForDelay(FALLBACK_TRANSITION_MS);
+        }
+      }
+
       navigate('/dashboard', { replace: true });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Login inválido.';
@@ -76,6 +158,7 @@ const LoginPage = () => {
         <div className="login-bg-grid absolute inset-0 technical-grid" />
         <div className="login-bg-glow absolute inset-0 bg-gradient-to-tr from-background via-transparent to-primary/5" />
         <div className="login-bg-premium absolute inset-0 pointer-events-none" aria-hidden="true">
+          <LoginVectorTraces />
           <div className="login-aurora login-aurora-1" />
           <div className="login-aurora login-aurora-2" />
           <div className="login-orb login-orb-1" />
@@ -100,11 +183,7 @@ const LoginPage = () => {
             <div className="login-card relative overflow-hidden rounded-2xl p-8 sm:p-10">
               <div className="mb-10 text-center">
                 <div className="flex items-center justify-center">
-                  <img
-                    src={pharmacomLabsLogo}
-                    alt="Pharmacom Labs"
-                    className="h-auto w-[260px] object-contain sm:w-[278px]"
-                  />
+                  <AnimatedLogo className="h-auto w-[260px] object-contain sm:w-[278px]" />
                 </div>
                 <p className="mt-4 text-xs uppercase tracking-[0.18em] text-[#9eb4cd]">
                   gestão inteligente de catálogo e estoque
@@ -155,6 +234,7 @@ const LoginPage = () => {
                 </div>
 
                 <button
+                  ref={submitButtonRef}
                   type="submit"
                   disabled={loading}
                   className={clsx(
@@ -190,18 +270,26 @@ const LoginPage = () => {
         </main>
       </div>
 
-      {transitioning && (
-        <div className="login-hub-transition" role="status" aria-live="polite" aria-label="Preparando seu Hub">
-          <div className="login-hub-transition__beam" aria-hidden="true" />
-          <div className="login-hub-transition__content">
-            <img src={pharmacomLabsLogo} alt="Pharmacom Labs" className="login-hub-transition__logo" />
-            <div className="login-hub-transition__loader" aria-hidden="true">
-              <span />
-            </div>
-            <p>Preparando seu Hub</p>
-          </div>
-        </div>
-      )}
+      <div
+        className={clsx('login-hub-transition', transitioning && 'is-visible')}
+        role={transitioning ? 'status' : undefined}
+        aria-live={transitioning ? 'polite' : undefined}
+        aria-label={transitioning ? 'Preparando seu Hub' : undefined}
+        aria-hidden={!transitioning}
+      >
+          {videoErrored && <div className="login-hub-transition__beam" aria-hidden="true" />}
+          <video
+            ref={transitionVideoRef}
+            className={clsx('login-hub-transition__video', videoErrored && 'hidden')}
+            muted
+            playsInline
+            preload="auto"
+            disablePictureInPicture
+            aria-hidden="true"
+            src={transitionVideoSource}
+            onError={() => setVideoErrored(true)}
+          />
+      </div>
     </div>
   );
 };
