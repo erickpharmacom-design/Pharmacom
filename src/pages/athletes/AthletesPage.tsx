@@ -44,6 +44,7 @@ import {
   getPartnerFinancialSummary,
   getPartnerPaymentHistory,
   getPartnerPaymentProducts,
+  selectCurrentPartnerAgreement,
   type PartnerPaymentHistoryProductItem,
   type PartnerPaymentProduct
 } from '@/services/partnerPayments.service';
@@ -93,6 +94,7 @@ type AthleteFormState = {
   productIds: string[];
   productQuantities: Record<string, number>;
   totalBarterCost: string;
+  productReceivedDate: string;
   sponsorshipDueDate: string;
 };
 
@@ -108,7 +110,27 @@ const emptyAthleteForm: AthleteFormState = {
   productIds: [],
   productQuantities: {},
   totalBarterCost: '',
+  productReceivedDate: '',
   sponsorshipDueDate: ''
+};
+
+/**
+ * Soma 1 mês de calendário respeitando o tamanho do mês de destino
+ * (ex.: 31/jan -> 28 ou 29/fev, nunca uma data inválida).
+ */
+const addOneCalendarMonth = (iso: string): string => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return '';
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+
+  const daysInNextMonth = new Date(year, month + 1, 0).getDate();
+  const next = new Date(year, month, Math.min(day, daysInNextMonth));
+
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`;
 };
 
 const normalizeSearchText = (value: string) =>
@@ -160,7 +182,12 @@ const toAthleteFormState = (athlete?: Athlete | null): AthleteFormState => ({
   productIds: [],
   productQuantities: {},
   totalBarterCost: athlete ? formatMoney(String(Math.round(athlete.totalBarterCost * 100))) : '',
-  sponsorshipDueDate: athlete?.sponsorshipDueDate ?? ''
+  // Retirada e vencimento vêm exclusivamente do acordo financeiro vigente
+  // (starts_at/ends_at, nunca created_at/updated_at nem o campo de
+  // vencimento da listagem) assim que ele carrega, no efeito de
+  // getPartnerFinancialSummary abaixo.
+  productReceivedDate: '',
+  sponsorshipDueDate: ''
 });
 
 interface BrandMultiSelectProps {
@@ -450,6 +477,7 @@ const AthletesPage = () => {
   const [formState, setFormState] = useState<AthleteFormState>(emptyAthleteForm);
   const [formError, setFormError] = useState<string | null>(null);
   const [savingAthlete, setSavingAthlete] = useState(false);
+  const [dueDateEditedManually, setDueDateEditedManually] = useState(false);
 
   const [athleteToDelete, setAthleteToDelete] = useState<Athlete | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -549,6 +577,15 @@ const AthletesPage = () => {
           )
         );
         setDeliveredProducts(items);
+
+        const currentAgreement = selectCurrentPartnerAgreement(agreements);
+        if (currentAgreement) {
+          setFormState((current) => ({
+            ...current,
+            productReceivedDate: currentAgreement.startsAt ?? current.productReceivedDate,
+            sponsorshipDueDate: currentAgreement.endsAt ?? current.sponsorshipDueDate
+          }));
+        }
       })
       .catch((error) => {
         if (!cancelled) {
@@ -715,6 +752,7 @@ const AthletesPage = () => {
     setEditingAthlete(null);
     setFormState(emptyAthleteForm);
     setFormError(null);
+    setDueDateEditedManually(false);
   };
 
   const openCreateEditor = () => {
@@ -726,6 +764,7 @@ const AthletesPage = () => {
     setEditingAthlete(athlete);
     setFormState(toAthleteFormState(athlete));
     setFormError(null);
+    setDueDateEditedManually(false);
     setIsEditorOpen(true);
   };
 
@@ -776,6 +815,24 @@ const AthletesPage = () => {
       productQuantities: { ...current.productQuantities, [product.productId]: nextQuantity }
     }));
     setFormError(null);
+  };
+
+  const handleProductReceivedDateChange = (iso: string) => {
+    setFormState((current) => {
+      const next = { ...current, productReceivedDate: iso };
+      // Sugestão de +1 mês só na criação, e só enquanto o usuário não tiver
+      // escolhido o vencimento manualmente — a automação ajuda, não sobrescreve.
+      if (!editingAthlete && iso && !dueDateEditedManually) {
+        next.sponsorshipDueDate = addOneCalendarMonth(iso);
+      }
+      return next;
+    });
+    setFormError(null);
+  };
+
+  const handleSponsorshipDueDateChange = (iso: string) => {
+    setDueDateEditedManually(true);
+    updateFormField('sponsorshipDueDate', iso);
   };
 
   const handleMoneyKeyDown = useCallback(
@@ -852,8 +909,18 @@ const AthletesPage = () => {
       return;
     }
 
+    if (!formState.productReceivedDate) {
+      setFormError('Informe a data de retirada dos produtos.');
+      return;
+    }
+
     if (!formState.sponsorshipDueDate) {
       setFormError('Informe a data de vencimento do patrocínio.');
+      return;
+    }
+
+    if (formState.sponsorshipDueDate < formState.productReceivedDate) {
+      setFormError('A data de vencimento não pode ser anterior à data de retirada dos produtos.');
       return;
     }
 
@@ -865,6 +932,7 @@ const AthletesPage = () => {
       profileType: formState.profileType,
       brands: formState.brands,
       totalBarterCost,
+      productReceivedDate: formState.productReceivedDate,
       sponsorshipDueDate: formState.sponsorshipDueDate
     };
     try {
@@ -1413,13 +1481,24 @@ const AthletesPage = () => {
               />
             </label>
 
-            <label className="space-y-2">
-              <span className={labelClassName}>Data de vencimento do patrocínio</span>
-              <DateField
-                value={formState.sponsorshipDueDate}
-                onChange={(iso) => updateFormField('sponsorshipDueDate', iso)}
-              />
-            </label>
+            <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+              <label className="space-y-2">
+                <span className={labelClassName}>Data de retirada dos produtos</span>
+                <DateField
+                  value={formState.productReceivedDate}
+                  onChange={handleProductReceivedDateChange}
+                />
+              </label>
+
+              <label className="space-y-2">
+                <span className={labelClassName}>Data de vencimento do patrocínio</span>
+                <DateField
+                  value={formState.sponsorshipDueDate}
+                  onChange={handleSponsorshipDueDateChange}
+                  min={formState.productReceivedDate || undefined}
+                />
+              </label>
+            </div>
           </div>
 
           <div className="flex flex-col-reverse gap-3 border-t border-white/10 pt-3 sm:flex-row sm:justify-end">
