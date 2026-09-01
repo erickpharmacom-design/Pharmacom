@@ -127,12 +127,16 @@ export interface CreateAthleteInput {
 }
 
 export interface CreatePartnerWithProductsInput extends CreateAthleteInput {
+  sponsorshipDueDate: string;
+  productReceivedDate: string;
   items: Array<{ productId: string; quantity: number }>;
   userId?: string;
 }
 
 export interface UpdatePartnerWithProductsInput extends CreateAthleteInput {
   partnerId: string;
+  sponsorshipDueDate: string;
+  productReceivedDate: string;
   newItems: Array<{ productId: string; quantity: number }>;
   userId?: string;
 }
@@ -443,6 +447,34 @@ export const createAthlete = async (input: CreateAthleteInput): Promise<void> =>
 };
 
 /**
+ * Motivos retornados por create/update_partner_with_products. `message` do
+ * backend tem prioridade quando presente (ver resolvePartnerWithProductsErrorMessage).
+ */
+const PARTNER_WITH_PRODUCTS_ERROR_MESSAGES: Record<string, string> = {
+  partner_not_found: 'Parceiro não encontrado.',
+  product_received_date_required: 'Informe a data de retirada dos produtos.',
+  sponsorship_expiration_date_required: 'Informe a data de vencimento do patrocínio.',
+  invalid_sponsorship_period: 'A data de vencimento do patrocínio não pode ser anterior à data de retirada dos produtos.',
+  barter_total_below_paid: 'O custo total da permuta não pode ser menor que o valor já pago ao parceiro.',
+  invalid_items_json: 'Não foi possível enviar os produtos selecionados. Tente novamente.',
+  product_not_found: 'Um dos produtos selecionados não foi encontrado.',
+  product_not_available: 'Um dos produtos selecionados não está disponível.',
+  insufficient_stock: 'O estoque de um dos produtos foi alterado. Atualize os produtos e tente novamente.'
+};
+
+const resolvePartnerWithProductsErrorMessage = (
+  reason: string | undefined,
+  explicitMessage: unknown,
+  overrides: Record<string, string>,
+  fallback: string
+): string => {
+  if (typeof explicitMessage === 'string' && explicitMessage.trim()) return explicitMessage;
+  if (reason && overrides[reason]) return overrides[reason];
+  if (reason && PARTNER_WITH_PRODUCTS_ERROR_MESSAGES[reason]) return PARTNER_WITH_PRODUCTS_ERROR_MESSAGES[reason];
+  return fallback;
+};
+
+/**
  * Cria parceiro, acordo e entrega de produtos em uma única transação no backend.
  * Se o estoque ou qualquer outra etapa falhar, nada é persistido.
  */
@@ -454,6 +486,7 @@ export const createPartnerWithProducts = async (input: CreatePartnerWithProducts
       p_profile_type: input.profileType,
       p_product_brands: input.brands,
       p_barter_total_cost: input.totalBarterCost,
+      p_product_received_date: normalizeOptionalDate(input.productReceivedDate),
       p_sponsorship_expiration_date: normalizeOptionalDate(input.sponsorshipDueDate),
       p_items: input.items.map((item) => ({ product_id: Number(item.productId), quantity: item.quantity })),
       p_user_id: input.userId ?? ''
@@ -474,14 +507,14 @@ export const createPartnerWithProducts = async (input: CreatePartnerWithProducts
 
   if (!response.ok || apiFailed) {
     const reason = payload?.reason || data?.reason;
-    const message = payload?.message || data?.message || getErrorMessage(data);
-    if (reason === 'insufficient_stock') {
-      throw new Error('O estoque de um dos produtos foi alterado. Atualize os produtos e tente novamente.');
-    }
-    if (reason === 'items_total_exceeds_agreement') {
-      throw new Error('O custo dos produtos selecionados não pode ser maior que o custo total da permuta.');
-    }
-    throw new Error(message || 'Não foi possível criar o parceiro com os produtos selecionados.');
+    throw new Error(
+      resolvePartnerWithProductsErrorMessage(
+        reason,
+        payload?.message ?? data?.message,
+        { items_total_exceeds_agreement: 'O custo dos produtos selecionados não pode ser maior que o custo total da permuta.' },
+        'Não foi possível criar o parceiro com os produtos selecionados.'
+      )
+    );
   }
 };
 
@@ -494,6 +527,7 @@ export const updatePartnerWithProducts = async (input: UpdatePartnerWithProducts
       p_name: input.name,
       p_product_brands: input.brands,
       p_barter_total_cost: input.totalBarterCost,
+      p_product_received_date: normalizeOptionalDate(input.productReceivedDate),
       p_sponsorship_expiration_date: normalizeOptionalDate(input.sponsorshipDueDate),
       p_new_items: input.newItems.map((item) => ({ product_id: Number(item.productId), quantity: item.quantity })),
       p_user_id: input.userId ?? ''
@@ -514,14 +548,14 @@ export const updatePartnerWithProducts = async (input: UpdatePartnerWithProducts
 
   if (!response.ok || apiFailed) {
     const reason = payload?.reason || data?.reason;
-    const message = payload?.message || data?.message || getErrorMessage(data);
-    if (reason === 'insufficient_stock') {
-      throw new Error('O estoque de um dos produtos foi alterado. Atualize os produtos e tente novamente.');
-    }
-    if (reason === 'items_total_exceeds_agreement') {
-      throw new Error('O custo dos produtos selecionados não pode ser maior que o saldo disponível da permuta.');
-    }
-    throw new Error(message || 'Não foi possível atualizar o parceiro com os produtos selecionados.');
+    throw new Error(
+      resolvePartnerWithProductsErrorMessage(
+        reason,
+        payload?.message ?? data?.message,
+        { items_total_exceeds_agreement: 'O custo dos produtos selecionados não pode ser maior que o saldo disponível da permuta.' },
+        'Não foi possível atualizar o parceiro com os produtos selecionados.'
+      )
+    );
   }
 };
 

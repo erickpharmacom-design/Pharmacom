@@ -66,6 +66,29 @@ export interface PartnerFinancialSummaryResponse {
   agreements: PartnerAgreementSummary[];
 }
 
+/**
+ * Acordo "vigente" de um parceiro: prioriza o ativo com saldo em aberto e,
+ * na ausência de um, cai para o mais recente. Usado tanto para decidir qual
+ * acordo mostrar no financeiro quanto para inicializar retirada/vencimento
+ * (starts_at/ends_at) ao editar um parceiro.
+ */
+export const selectCurrentPartnerAgreement = (
+  agreements: PartnerAgreementSummary[]
+): PartnerAgreementSummary | null => {
+  if (!agreements.length) return null;
+
+  const activeWithBalance = agreements.find((agreement) => agreement.status === 'active' && agreement.remainingBalance > 0);
+  if (activeWithBalance) return activeWithBalance;
+
+  const sorted = [...agreements].sort((a, b) => {
+    const left = a.createdAt ?? a.startsAt ?? '';
+    const right = b.createdAt ?? b.startsAt ?? '';
+    return right.localeCompare(left);
+  });
+
+  return sorted[0];
+};
+
 export interface PartnerPaymentProduct {
   productId: string;
   productName: string;

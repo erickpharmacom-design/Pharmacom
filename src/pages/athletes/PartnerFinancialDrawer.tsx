@@ -7,6 +7,7 @@ import type { Athlete } from '@/services/athletes.service';
 import {
   getPartnerFinancialSummary,
   getPartnerPaymentHistory,
+  selectCurrentPartnerAgreement,
   type PartnerAgreementSummary,
   type PartnerPaymentHistoryItem
 } from '@/services/partnerPayments.service';
@@ -27,21 +28,6 @@ const getAgreementStatusMeta = (status: string) =>
   AGREEMENT_STATUS_META[status] ?? { label: status, className: 'border-white/15 bg-white/[0.04] text-[#b9c8d8]' };
 
 const pulseClass = 'animate-pulse rounded-xl bg-white/[0.06]';
-
-const pickDefaultAgreement = (agreements: PartnerAgreementSummary[]): PartnerAgreementSummary | null => {
-  if (!agreements.length) return null;
-
-  const activeWithBalance = agreements.find((a) => a.status === 'active' && a.remainingBalance > 0);
-  if (activeWithBalance) return activeWithBalance;
-
-  const sorted = [...agreements].sort((a, b) => {
-    const left = a.createdAt ?? a.startsAt ?? '';
-    const right = b.createdAt ?? b.startsAt ?? '';
-    return right.localeCompare(left);
-  });
-
-  return sorted[0];
-};
 
 const PartnerFinancialDrawer = ({ partner, onClose }: PartnerFinancialDrawerProps) => {
   const [agreements, setAgreements] = useState<PartnerAgreementSummary[]>([]);
@@ -65,7 +51,7 @@ const PartnerFinancialDrawer = ({ partner, onClose }: PartnerFinancialDrawerProp
       setAgreements(result.agreements);
       setSelectedAgreementId((current) => {
         if (current && result.agreements.some((a) => a.agreementId === current)) return current;
-        return pickDefaultAgreement(result.agreements)?.agreementId ?? null;
+        return selectCurrentPartnerAgreement(result.agreements)?.agreementId ?? null;
       });
     } catch (error) {
       setSummaryError(error instanceof Error ? error.message : 'Falha ao carregar o resumo financeiro.');

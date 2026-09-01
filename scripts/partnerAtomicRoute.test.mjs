@@ -43,6 +43,7 @@ test('atomic partner route sends the partner, agreement and stock items together
     profileType: 'athlete',
     brands: ['Landerlan', 'Cooper Pharma'],
     totalBarterCost: 3000,
+    productReceivedDate: '2026-09-01',
     sponsorshipDueDate: '2026-09-30',
     items: [{ productId: '216', quantity: 1 }, { productId: '126', quantity: 1 }],
     userId: ''
@@ -54,6 +55,7 @@ test('atomic partner route sends the partner, agreement and stock items together
     p_profile_type: 'athlete',
     p_product_brands: ['Landerlan', 'Cooper Pharma'],
     p_barter_total_cost: 3000,
+    p_product_received_date: '2026-09-01',
     p_sponsorship_expiration_date: '2026-09-30',
     p_items: [{ product_id: 216, quantity: 1 }, { product_id: 126, quantity: 1 }],
     p_user_id: ''
@@ -67,6 +69,7 @@ test('partner edit route sends only the newly selected products for stock deduct
     profileType: 'athlete',
     brands: ['Landerlan', 'Cooper Pharma'],
     totalBarterCost: 1500,
+    productReceivedDate: '2026-09-05',
     sponsorshipDueDate: '2026-09-30',
     newItems: [{ productId: '216', quantity: 1 }, { productId: '257', quantity: 2 }],
     userId: ''
@@ -78,8 +81,26 @@ test('partner edit route sends only the newly selected products for stock deduct
     p_name: 'Parceiro Teste Atualizado',
     p_product_brands: ['Landerlan', 'Cooper Pharma'],
     p_barter_total_cost: 1500,
+    p_product_received_date: '2026-09-05',
     p_sponsorship_expiration_date: '2026-09-30',
     p_new_items: [{ product_id: 216, quantity: 1 }, { product_id: 257, quantity: 2 }],
     p_user_id: ''
   });
+});
+
+test('partner edit route sends an empty p_new_items array when no new product is added', async () => {
+  await service.updatePartnerWithProducts({
+    partnerId: '6',
+    name: 'Parceiro Teste Atualizado',
+    profileType: 'athlete',
+    brands: ['Landerlan'],
+    totalBarterCost: 1500,
+    productReceivedDate: '2026-09-05',
+    sponsorshipDueDate: '2026-10-05',
+    newItems: [],
+    userId: ''
+  });
+
+  const body = JSON.parse(api.request.init.body);
+  assert.deepEqual(body.p_new_items, []);
 });
