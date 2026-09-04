@@ -8,6 +8,14 @@ import ModalShell from '@/components/ui/ModalShell';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
 import RefreshButton from '@/components/ui/RefreshButton';
+import PhoneNumberField, {
+  DEFAULT_PHONE_COUNTRY,
+  formatPhoneDisplay,
+  getPhoneFieldFeedback,
+  phoneDigitsToFieldValue,
+  phoneFieldValueToDigits,
+  type PhoneFieldValue
+} from '@/components/ui/PhoneNumberField';
 import {
   CepAddressResult,
   createOrUpdateClient,
@@ -22,17 +30,13 @@ import { Client, ClientDetails, Seller } from '@/types/domain';
 import {
   dateInputBRToIso,
   formatCpfBR,
-  formatPhoneBR,
-  formatPhoneInput,
-  getPhoneInputFeedback,
   formatDateInputBR,
   formatZipCodeBR,
   getZipCodeDigits,
   isValidCpfBR,
   isValidDateInputBR,
   isValidZipCodeBR,
-  isoToDateInputBR,
-  isValidPhoneWithCountryCodeBR
+  isoToDateInputBR
 } from '@/utils/format';
 
 interface ClientFormState {
@@ -43,7 +47,7 @@ interface ClientFormState {
   cpf: string;
   birthDate: string;
   email: string;
-  phone: string;
+  phone: PhoneFieldValue;
   contactSource: string;
   notes: string;
   mainStreet: string;
@@ -79,7 +83,7 @@ const emptyFormState: ClientFormState = {
   cpf: '',
   birthDate: '',
   email: '',
-  phone: '',
+  phone: { country: DEFAULT_PHONE_COUNTRY, nationalNumber: '' },
   contactSource: defaultContactSource,
   notes: '',
   mainStreet: '',
@@ -327,7 +331,7 @@ const mapDetailsToFormState = (details: ClientDetails): ClientFormState => ({
   cpf: details.cpf,
   birthDate: isoToDateInputBR(details.birthDate),
   email: details.email,
-  phone: formatPhoneBR(details.phone),
+  phone: phoneDigitsToFieldValue(details.phone),
   contactSource: normalizeContactSource(details.contactSource),
   notes: details.notes,
   mainStreet: details.mainStreet,
@@ -687,7 +691,7 @@ const ClientsPage = () => {
       sellerId: client.sellerId,
       sellerName: client.sellerName || '',
       fullName: client.name,
-      phone: formatPhoneBR(client.phone),
+      phone: phoneDigitsToFieldValue(client.phone),
       mainCity: client.city.split('/')[0] || '',
       mainState: client.city.split('/')[1] || ''
     };
@@ -900,7 +904,8 @@ const ClientsPage = () => {
   };
 
   const handleSaveClient = async () => {
-    const normalized: ClientFormState = {
+    const phoneDigits = phoneFieldValueToDigits(formState.phone);
+    const normalized = {
       contactTypeName: formState.contactTypeName,
       sellerId: formState.sellerId,
       sellerName: formState.sellerName,
@@ -908,7 +913,7 @@ const ClientsPage = () => {
       cpf: formState.cpf.trim(),
       birthDate: formState.birthDate ? dateInputBRToIso(formState.birthDate) : '',
       email: formState.email.trim(),
-      phone: formatPhoneBR(formState.phone),
+      phone: phoneDigits ?? '',
       contactSource: normalizeContactSource(formState.contactSource.trim()),
       notes: formState.notes.trim(),
       mainStreet: formState.mainStreet.trim(),
@@ -931,17 +936,16 @@ const ClientsPage = () => {
 
     if (
       !normalized.fullName ||
-      !normalized.phone ||
       !normalized.mainCity ||
       !normalized.mainState ||
       !normalized.sellerId
     ) {
-      setFormError('Preencha nome, telefone, cidade, UF e vendedor para salvar.');
+      setFormError('Preencha nome, cidade, UF e vendedor para salvar.');
       return;
     }
 
-    if (!isValidPhoneWithCountryCodeBR(normalized.phone)) {
-      setFormError('Telefone inválido. Informe DDI + DDD + número, ex: +55 (00) 00000-0000.');
+    if (!normalized.phone) {
+      setFormError('Telefone inválido. Verifique o país e o número informados.');
       return;
     }
 
@@ -1202,7 +1206,7 @@ const ClientsPage = () => {
                   key: 'phone',
                   header: 'Telefone',
                   width: '19%',
-                  render: (row) => <span className="whitespace-nowrap font-mono text-[0.98rem] text-[#dce8f8]">{formatPhoneBR(row.phone)}</span>
+                  render: (row) => <span className="whitespace-nowrap font-mono text-[0.98rem] text-[#dce8f8]">{formatPhoneDisplay(row.phone)}</span>
                 },
                 {
                   key: 'city',
@@ -1377,17 +1381,11 @@ const ClientsPage = () => {
                 <div className="space-y-2">
                   <label className={modalLabelClassName}>Telefone com DDI e DDD</label>
                   <p className="min-h-5 text-xs leading-5 text-[#8fa5bb]" aria-live="polite">
-                    {getPhoneInputFeedback(formState.phone) || 'DDI e DDD informados corretamente.'}
+                    {getPhoneFieldFeedback(formState.phone)}
                   </p>
-                  <input
-                    type="text"
+                  <PhoneNumberField
                     value={formState.phone}
-                    onChange={(event) => updateFormField('phone', formatPhoneInput(event.target.value))}
-                    inputMode="numeric"
-                    autoComplete="tel"
-                    maxLength={19}
-                    className={modalInputClassName}
-                    placeholder="+55 (00) 00000-0000"
+                    onChange={(value) => updateFormField('phone', value)}
                   />
                 </div>
 

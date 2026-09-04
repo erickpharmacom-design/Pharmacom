@@ -25,6 +25,14 @@ import whatsappLogo from '@/assets/icons/whatsapp.svg';
 import ModalShell from '@/components/ui/ModalShell';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
+import PhoneNumberField, {
+  DEFAULT_PHONE_COUNTRY,
+  formatPhoneDisplay,
+  getPhoneFieldFeedback,
+  phoneDigitsToFieldValue,
+  phoneFieldValueToDigits,
+  type PhoneFieldValue,
+} from '@/components/ui/PhoneNumberField';
 import {
   getAllClients,
   registerManualSale,
@@ -40,14 +48,9 @@ import {
   dateInputBRToIso,
   formatCpfBR,
   formatDateInputBR,
-  formatPhoneBR,
-  formatPhoneInput,
-  getPhoneInputFeedback,
   formatZipCodeBR,
   isValidDateInputBR,
   isValidCpfBR,
-  isValidPhoneBR,
-  isValidPhoneWithCountryCodeBR,
   isValidZipCodeBR,
 } from '@/utils/format';
 import {
@@ -76,7 +79,7 @@ interface ManualSaleDialogProps {
 
 interface QuickClientForm {
   fullName: string;
-  phone: string;
+  phone: PhoneFieldValue;
   cpf: string;
   email: string;
   birthDate: string;
@@ -101,7 +104,7 @@ interface QuickClientForm {
 
 const emptyClientForm: QuickClientForm = {
   fullName: '',
-  phone: '',
+  phone: { country: DEFAULT_PHONE_COUNTRY, nationalNumber: '' },
   cpf: '',
   email: '',
   birthDate: '',
@@ -407,7 +410,7 @@ const ManualSaleDialog = ({
     0
   );
 
-  const updateClientForm = (field: keyof QuickClientForm, value: string) => {
+  const updateClientForm = <K extends keyof QuickClientForm>(field: K, value: QuickClientForm[K]) => {
     setClientForm((current) => ({ ...current, [field]: value }));
     setError(null);
   };
@@ -486,7 +489,7 @@ const ManualSaleDialog = ({
     if (savingClient) return;
 
     const fullName = clientForm.fullName.trim();
-    const phone = formatPhoneBR(clientForm.phone);
+    const phone = phoneFieldValueToDigits(clientForm.phone);
     const city = clientForm.city.trim();
     const state = clientForm.state.trim().toUpperCase();
     const cpf = clientForm.cpf.trim();
@@ -498,14 +501,6 @@ const ManualSaleDialog = ({
 
     if (!fullName || !phone || !city || !state || typeof sellerId !== 'number' || sellerId <= 0) {
       setError('Preencha nome, telefone, cidade, UF e vendedor para continuar.');
-      return;
-    }
-    if (!isValidPhoneWithCountryCodeBR(phone)) {
-      setError('Informe DDI + DDD + número, por exemplo +55 (00) 00000-0000.');
-      return;
-    }
-    if (!isValidPhoneBR(phone)) {
-      setError('Informe um telefone válido com DDD.');
       return;
     }
     if (!/^[A-Z]{2}$/.test(state)) {
@@ -617,15 +612,14 @@ const ManualSaleDialog = ({
         isActive: true,
       });
 
-      const phoneDigits = normalizePhone(phone);
-      const refreshed = await getAllClients(phoneDigits).catch(() => []);
+      const refreshed = await getAllClients(phone).catch(() => []);
       const created = refreshed.find(
-        (client) => normalizePhone(client.phone) === phoneDigits
+        (client) => normalizePhone(client.phone) === phone
       );
       const client: CatalogClient = created ?? {
         client_id: 0,
         full_name: fullName,
-        phone: phoneDigits,
+        phone,
         city,
         state,
       };
@@ -655,13 +649,9 @@ const ManualSaleDialog = ({
 
   const goToSaleWithWhatsAppRegistration = () => {
     const fullName = clientForm.fullName.trim();
-    const phone = formatPhoneBR(clientForm.phone);
+    const phone = phoneFieldValueToDigits(clientForm.phone);
 
-    if (!fullName || !isValidPhoneWithCountryCodeBR(phone)) {
-      setError('Informe o nome do cliente e DDI + DDD + número, por exemplo +55 (00) 00000-0000.');
-      return;
-    }
-    if (!isValidPhoneBR(phone)) {
+    if (!fullName || !phone) {
       setError('Informe o nome do cliente e um telefone válido para enviar o cadastro pelo WhatsApp.');
       return;
     }
@@ -669,7 +659,7 @@ const ManualSaleDialog = ({
     setSelectedClient({
       client_id: 0,
       full_name: fullName,
-      phone: normalizePhone(phone),
+      phone,
     });
     setSendProductsToClient(false);
     setIncludeInsurance(false);
@@ -906,7 +896,7 @@ const ManualSaleDialog = ({
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-[#eef7f2]">{selectedClient.full_name}</p>
-                      <p className="text-xs text-text-secondary">{formatPhoneBR(selectedClient.phone)}</p>
+                      <p className="text-xs text-text-secondary">{formatPhoneDisplay(selectedClient.phone)}</p>
                     </div>
                     <span className="hidden items-center gap-1 text-[11px] font-semibold text-emerald-300 sm:flex">
                       <Check className="h-3.5 w-3.5" /> Confirmado
@@ -953,7 +943,7 @@ const ManualSaleDialog = ({
                             </div>
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-medium text-[#dce8f8]">{client.full_name}</p>
-                              <p className="text-xs text-text-secondary">{formatPhoneBR(client.phone)}</p>
+                              <p className="text-xs text-text-secondary">{formatPhoneDisplay(client.phone)}</p>
                             </div>
                           </button>
                         ))
@@ -966,7 +956,7 @@ const ManualSaleDialog = ({
                               setClientMode('create');
                               setClientForm((current) => ({
                                 ...current,
-                                phone: formatPhoneBR(clientSearch),
+                                phone: phoneDigitsToFieldValue(clientSearch),
                               }));
                             }}
                             className="mt-2 text-sm font-semibold text-primary hover:text-primary-dark"
@@ -1000,14 +990,11 @@ const ManualSaleDialog = ({
                   <label className="block">
                     <span className={labelClassName}>Telefone com DDI e DDD *</span>
                     <span className="mt-1 block text-xs text-[#8fa5bb]" aria-live="polite">
-                      {getPhoneInputFeedback(clientForm.phone) || 'DDI e DDD informados corretamente.'}
+                      {getPhoneFieldFeedback(clientForm.phone)}
                     </span>
-                    <input
-                      className={inputClassName}
+                    <PhoneNumberField
                       value={clientForm.phone}
-                      onChange={(event) => updateClientForm('phone', formatPhoneInput(event.target.value))}
-                      inputMode="tel"
-                      placeholder="+55 (00) 00000-0000"
+                      onChange={(value) => updateClientForm('phone', value)}
                     />
                   </label>
                 </div>
@@ -1041,14 +1028,11 @@ const ManualSaleDialog = ({
                   <label>
                     <span className={labelClassName}>Telefone com DDI e DDD *</span>
                     <span className="mt-1 block text-xs text-[#8fa5bb]" aria-live="polite">
-                      {getPhoneInputFeedback(clientForm.phone) || 'DDI e DDD informados corretamente.'}
+                      {getPhoneFieldFeedback(clientForm.phone)}
                     </span>
-                    <input
-                      className={inputClassName}
+                    <PhoneNumberField
                       value={clientForm.phone}
-                      onChange={(event) => updateClientForm('phone', formatPhoneInput(event.target.value))}
-                      inputMode="tel"
-                      placeholder="+55 (00) 00000-0000"
+                      onChange={(value) => updateClientForm('phone', value)}
                     />
                   </label>
                   <div>
@@ -1331,7 +1315,7 @@ const ManualSaleDialog = ({
                 <UserCheck className="h-5 w-5 shrink-0 text-emerald-300" />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-[#e9f7ef]">{selectedClient?.full_name}</p>
-                  <p className="text-xs text-text-secondary">{formatPhoneBR(selectedClient?.phone ?? '')}</p>
+                  <p className="text-xs text-text-secondary">{formatPhoneDisplay(selectedClient?.phone ?? '')}</p>
                 </div>
               </div>
               <button

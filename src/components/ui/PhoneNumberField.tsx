@@ -33,6 +33,14 @@ export const phoneFieldValueToDigits = (value: PhoneFieldValue): string | null =
 export const isPhoneFieldValueValid = (value: PhoneFieldValue): boolean =>
   phoneFieldValueToDigits(value) !== null;
 
+export const formatPhoneDisplay = (digits: string): string => {
+  const cleaned = digits.replace(/\D/g, '');
+  if (!cleaned) return '';
+
+  const parsed = parsePhoneNumberFromString(`+${cleaned}`);
+  return parsed ? parsed.formatInternational() : `+${cleaned}`;
+};
+
 export const getPhoneFieldFeedback = (value: PhoneFieldValue): string | null => {
   if (!value.nationalNumber.trim()) return 'Selecione o país e informe o número do telefone.';
 
