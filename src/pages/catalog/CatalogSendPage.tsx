@@ -16,13 +16,19 @@ import {
   X
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { formatPhoneInput, getPhoneInputFeedback, isValidPhoneWithCountryCodeBR } from '@/utils/format';
 import PageHeader from '@/components/ui/PageHeader';
 import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import RefreshButton from '@/components/ui/RefreshButton';
 import SectionCard from '@/components/ui/SectionCard';
+import PhoneNumberField, {
+  DEFAULT_PHONE_COUNTRY,
+  formatPhoneDisplay,
+  getPhoneFieldFeedback,
+  phoneFieldValueToDigits,
+  type PhoneFieldValue
+} from '@/components/ui/PhoneNumberField';
 import ManualSaleDialog from '@/pages/catalog/ManualSaleDialog';
 import {
   getAllClients,
@@ -45,9 +51,6 @@ const formatFixedDisplay = (digits: string): string => {
   return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num);
 };
 
-const inputCls =
-  'w-full rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
-
 const CatalogSendPage = () => {
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<MetaProduct[]>([]);
@@ -67,7 +70,10 @@ const CatalogSendPage = () => {
   const [clients, setClients] = useState<CatalogClient[]>([]);
   const [loadingClients, setLoadingClients] = useState(false);
   const [selectedClient, setSelectedClient] = useState<CatalogClient | null>(null);
-  const [manualPhone, setManualPhone] = useState('');
+  const [manualPhone, setManualPhone] = useState<PhoneFieldValue>({
+    country: DEFAULT_PHONE_COUNTRY,
+    nationalNumber: ''
+  });
   const [includeInsurance, setIncludeInsurance] = useState(false);
   const [discountEnabled, setDiscountEnabled] = useState(false);
   const [discountType, setDiscountType] = useState<'percentage' | 'fixed'>('fixed');
@@ -166,7 +172,7 @@ const CatalogSendPage = () => {
     setSendError(null);
     setSelectedClient(null);
     setClientSearch('');
-    setManualPhone('');
+    setManualPhone({ country: DEFAULT_PHONE_COUNTRY, nationalNumber: '' });
     setIncludeInsurance(true);
     setDiscountEnabled(false);
     setDiscountType('fixed');
@@ -211,13 +217,9 @@ const CatalogSendPage = () => {
       }
       phone = selectedClient.phone;
     } else {
-      const digits = manualPhone.replace(/\D/g, '');
-      if (!isValidPhoneWithCountryCodeBR(digits)) {
-        setSendError('Informe DDI + DDD + número, ex: +55 (00) 00000-0000.');
-        return;
-      }
-      if (!digits || digits.length < 8) {
-        setSendError('Informe um telefone válido (mínimo 8 dígitos com DDI e DDD).');
+      const digits = phoneFieldValueToDigits(manualPhone);
+      if (!digits) {
+        setSendError('Informe um telefone válido para o país selecionado.');
         return;
       }
       phone = digits;
@@ -690,7 +692,7 @@ const CatalogSendPage = () => {
                       <p className="text-sm font-semibold text-[#eef3f9]">
                         {selectedClient.full_name}
                       </p>
-                      <p className="text-xs text-text-secondary">{selectedClient.phone}</p>
+                      <p className="text-xs text-text-secondary">{formatPhoneDisplay(selectedClient.phone)}</p>
                     </div>
                     <button
                       type="button"
@@ -724,7 +726,7 @@ const CatalogSendPage = () => {
                             <p className="truncate text-sm font-medium text-[#dbe7f7]">
                               {client.full_name}
                             </p>
-                            <p className="text-xs text-text-secondary">{client.phone}</p>
+                            <p className="text-xs text-text-secondary">{formatPhoneDisplay(client.phone)}</p>
                           </div>
                         </button>
                       ))
@@ -737,18 +739,12 @@ const CatalogSendPage = () => {
             {clientMode === 'phone' && (
               <div className="space-y-2">
                 <p className="text-xs text-[#8fa5bb]" aria-live="polite">
-                  {getPhoneInputFeedback(manualPhone) || 'DDI e DDD informados corretamente.'}
+                  {getPhoneFieldFeedback(manualPhone)}
                 </p>
-                <input
-                  className={inputCls}
-                  type="tel"
-                  placeholder="Ex.: 5538991886083 (DDI + DDD + número)"
+                <PhoneNumberField
                   value={manualPhone}
-                  onChange={(e) => { setManualPhone(formatPhoneInput(e.target.value)); setSendError(null); }}
+                  onChange={(value) => { setManualPhone(value); setSendError(null); }}
                 />
-                <p className="text-xs text-text-secondary">
-                  Informe o número completo com DDI (55) + DDD + número, sem espaços ou símbolos.
-                </p>
               </div>
             )}
           </div>

@@ -1,12 +1,12 @@
 import { FormEvent, Fragment, useEffect, useMemo, useState } from 'react';
 import { Phone, Plus, ShoppingBag, X } from 'lucide-react';
-import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { toast } from 'sonner';
 import ModalShell from '@/components/ui/ModalShell';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import Tooltip from '@/components/ui/Tooltip';
 import PhoneNumberField, {
   DEFAULT_PHONE_COUNTRY,
+  formatPhoneDisplay,
   getPhoneFieldFeedback,
   phoneFieldValueToDigits,
   type PhoneFieldValue
@@ -29,11 +29,6 @@ const iconButtonClassName =
   'inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors';
 
 const EMPTY_PHONE_VALUE: PhoneFieldValue = { country: DEFAULT_PHONE_COUNTRY, nationalNumber: '' };
-
-const formatLeadPhoneDisplay = (digits: string) => {
-  const parsed = parsePhoneNumberFromString(`+${digits}`);
-  return parsed ? parsed.formatInternational() : `+${digits}`;
-};
 
 const getFriendlyLeadError = (message: string): string => {
   const normalized = message.toLowerCase();
@@ -204,7 +199,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                   {athleteLeads.map((lead) => (
                     <div key={lead.id} className="flex items-center justify-between gap-3 px-4 py-3">
                       <div className="min-w-0">
-                        <p className="truncate font-mono text-sm font-medium text-[#edf5ff]">{formatLeadPhoneDisplay(lead.phone)}</p>
+                        <p className="truncate font-mono text-sm font-medium text-[#edf5ff]">{formatPhoneDisplay(lead.phone)}</p>
                         {lead.createdAt ? (
                           <p className="truncate text-xs text-[#8fa0b8]">Adicionado em {formatShortDate(lead.createdAt)}</p>
                         ) : null}
@@ -215,7 +210,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                             type="button"
                             onClick={() => setSalesSearchLead(lead)}
                             className={`${iconButtonClassName} hover:border-emerald-400/60 hover:bg-emerald-500/10 hover:text-emerald-300`}
-                            aria-label={`Vincular venda do telefone ${formatLeadPhoneDisplay(lead.phone)} a este parceiro`}
+                            aria-label={`Vincular venda do telefone ${formatPhoneDisplay(lead.phone)} a este parceiro`}
                           >
                             <ShoppingBag className="h-4 w-4" />
                           </button>
@@ -228,7 +223,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                               setLeadToDeactivate(lead);
                             }}
                             className={`${iconButtonClassName} hover:border-rose-400/70 hover:bg-rose-500/10 hover:text-rose-300`}
-                            aria-label={`Remover lead ${formatLeadPhoneDisplay(lead.phone)}`}
+                            aria-label={`Remover lead ${formatPhoneDisplay(lead.phone)}`}
                           >
                             <X className="h-4 w-4" />
                           </button>
@@ -282,7 +277,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
             <p>
               Deseja realmente desativar o lead{' '}
               <span className="font-semibold text-white">
-                {leadToDeactivate ? formatLeadPhoneDisplay(leadToDeactivate.phone) : ''}
+                {leadToDeactivate ? formatPhoneDisplay(leadToDeactivate.phone) : ''}
               </span>
               ?
             </p>
