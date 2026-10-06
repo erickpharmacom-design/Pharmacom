@@ -1,0 +1,78 @@
+import type { Writable } from 'node:stream';
+import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import type { AuthRepository } from './auth/auth.repository.js';
+import { clientIp } from './client-ip.js';
+
+export interface AppConfig {
+  allowedOrigins: string[];
+  clientId: string;
+}
+
+export interface BuildAppOptions {
+  config: AppConfig;
+  repo: AuthRepository;
+  /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */
+  log?: boolean | { stream: Writable };
+}
+
+export const TOO_MANY_REQUESTS = 'Muitas tentativas. Aguarde um minuto e tente novamente.';
+const INVALID_REQUEST = 'Requisição inválida.';
+const INTERNAL_ERROR = 'Erro interno. Tente novamente.';
+
+const REDACT_PATHS = [
+  'req.headers.authorization',
+  'password',
+  '*.password',
+  'access_token',
+  '*.access_token',
+  'refresh_token',
+  '*.refresh_token',
+];
+
+export async function buildApp({ config, repo, log }: BuildAppOptions): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: log
+      ? { level: 'info', redact: REDACT_PATHS, ...(typeof log === 'object' ? { stream: log.stream } : {}) }
+      : false,
+    bodyLimit: 10 * 1024,
+  });
+
+  await app.register(cors, {
+    origin: config.allowedOrigins,
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'client_id'],
+  });
+
+  await app.register(rateLimit, {
+    global: false,
+    keyGenerator: clientIp,
+    // statusCode é obrigatório: o objeto retornado é lançado como erro.
+    errorResponseBuilder: () => ({ statusCode: 429, success: false, message: TOO_MANY_REQUESTS }),
+  });
+
+  app.setErrorHandler<FastifyError>((error, request, reply) => {
+    const statusCode = error.statusCode ?? 500;
+    if (statusCode === 429) {
+      return reply.code(429).send({ success: false, message: TOO_MANY_REQUESTS });
+    }
+    if (statusCode < 500) {
+      return reply.code(statusCode).send({ success: false, message: INVALID_REQUEST });
+    }
+    request.log.error({ err: error }, 'erro inesperado');
+    return reply.code(500).send({ success: false, message: INTERNAL_ERROR });
+  });
+
+  app.get('/health', async (request, reply) => {
+    try {
+      await repo.ping();
+      return { ok: true };
+    } catch (error) {
+      request.log.error({ err: error }, 'health check falhou');
+      return reply.code(503).send({ ok: false });
+    }
+  });
+
+  return app;
+}
