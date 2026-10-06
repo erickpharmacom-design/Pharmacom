@@ -99,12 +99,18 @@ Token: header `Authorization: Bearer <token>` ou body `{ access_token }`.
 ### `GET /health`
 `select 1` no banco → `200 { ok: true }`; falha → `503 { ok: false }`.
 
-### Erros inesperados
-Exceção de banco/rede → `500 { success: false, message: "Erro interno. Tente novamente." }`,
-detalhe só no log.
+### Erros gerais
+- `client_id` ausente/errado → `403 { success: false, message: "client_id inválido." }`
+- Rate-limit estourado → `429 { success: false, message: "Muitas tentativas. Aguarde um minuto e tente novamente." }`
+- JSON malformado, body > 10 KB ou content-type não suportado → status 4xx do Fastify
+  com `{ success: false, message: "Requisição inválida." }`
+- Exceção de banco/rede → `500 { success: false, message: "Erro interno. Tente novamente." }`,
+  detalhe só no log.
 
-IP enviado ao banco: header `Fly-Client-IP` (fallback: IP da conexão); user-agent
-do header `User-Agent`.
+IP do cliente: header `Fly-Client-IP` (o proxy do Fly sobrescreve esse header),
+senão o IP do socket. Não se usa `X-Forwarded-For`/`trustProxy`, que o cliente
+pode forjar. O mesmo IP serve de chave do rate-limit e é enviado ao banco; se não
+for um IP válido (`net.isIP`), envia `null`. User-agent do header `User-Agent`.
 
 ## Segurança
 
