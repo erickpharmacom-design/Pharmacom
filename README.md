@@ -54,7 +54,7 @@ fly launch --no-deploy --copy-config      # só na primeira vez
 fly secrets set DB_URL="<URL do Session pooler do Supabase>" \
   CLIENT_ID="<mesmo VITE_BACKEND_CLIENT_ID>" \
   ALLOWED_ORIGINS="https://<domínio do front>"
-fly deploy
+fly deploy --ha=false                     # 1 máquina (o padrão do Fly cria 2 e dobra o custo)
 curl https://pharmacom-hub-api.fly.dev/health   # {"ok":true}
 ```
 
