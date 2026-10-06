@@ -2,7 +2,7 @@
 
 ```
 frontend/   App web (React + Vite + Tailwind), deploy na Vercel
-backend/    Banco Supabase: migrations e SQL (RPCs)
+backend/    API Node (login) + banco Supabase: migrations e SQL (RPCs), deploy no Fly
 ```
 
 ## Frontend
@@ -18,13 +18,48 @@ npm test
 
 ## Backend
 
+API Node (Fastify) que substitui as rotas de login da Hyperflow, chamando as
+funções já existentes `sessions_hub.*` no Supabase.
+
 ```bash
 cd backend
-cp .env.example .env   # DB_URL e PROJECT_REF
+cp .env.example .env   # DB_URL, CLIENT_ID (= VITE_BACKEND_CLIENT_ID do front), ALLOWED_ORIGINS
+npm install
+npm run dev            # http://localhost:8080
+npm test
+npm run build
 ```
+
+Rotas: `POST /website/users/login`, `POST /website/users/refresh-token`,
+`POST /website/users/logout`, `GET /health`.
 
 - `supabase/migrations/` — migrations do Supabase CLI
 - `sql/` — funções RPC aplicadas manualmente
+
+> **Pendência conhecida:** a função do banco `sessions_hub.refresh_session` falha
+> em toda chamada (`column reference "expires_at" is ambiguous`), então a sessão
+> não é renovada e o usuário volta ao login quando o token de 2 h expira — igual
+> ao comportamento atual com a Hyperflow. A correção é na função do banco.
+
+### Testar com o front local
+
+Em `frontend/.env`: `VITE_AUTH_API_URL=http://localhost:8080`, depois `npm run dev`
+nas duas pastas.
+
+### Deploy no Fly (feito pelo dono da conta)
+
+```bash
+cd backend
+fly launch --no-deploy --copy-config      # só na primeira vez
+fly secrets set DB_URL="<URL do Session pooler do Supabase>" \
+  CLIENT_ID="<mesmo VITE_BACKEND_CLIENT_ID>" \
+  ALLOWED_ORIGINS="https://<domínio do front>"
+fly deploy
+curl https://pharmacom-hub-api.fly.dev/health   # {"ok":true}
+```
+
+Depois, na Vercel: `VITE_AUTH_API_URL=https://pharmacom-hub-api.fly.dev` e redeploy.
+**Rollback:** remover `VITE_AUTH_API_URL` na Vercel e redeploy (volta para a Hyperflow).
 
 ## Segredos
 
