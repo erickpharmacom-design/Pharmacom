@@ -1,4 +1,4 @@
-import { backendClientId, websiteBackendHost } from '@/lib/api';
+import { authWebsiteHost, backendClientId } from '@/lib/api';
 
 export interface LoginResult {
   success: boolean;
@@ -16,11 +16,11 @@ export interface LogoutResult {
 }
 
 export async function login(email: string, password: string): Promise<LoginResult> {
-  if (!websiteBackendHost || !backendClientId) {
+  if (!authWebsiteHost || !backendClientId) {
     throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
   }
 
-  const response = await fetch(`${websiteBackendHost}/users/login`, {
+  const response = await fetch(`${authWebsiteHost}/users/login`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -48,11 +48,11 @@ export async function login(email: string, password: string): Promise<LoginResul
 }
 
 export async function logout(accessToken: string): Promise<LogoutResult> {
-  if (!websiteBackendHost || !backendClientId) {
+  if (!authWebsiteHost || !backendClientId) {
     throw new Error('Configuração ausente: defina VITE_BACKEND_HOST e VITE_BACKEND_CLIENT_ID no .env');
   }
 
-  const response = await fetch(`${websiteBackendHost}/users/logout`, {
+  const response = await fetch(`${authWebsiteHost}/users/logout`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

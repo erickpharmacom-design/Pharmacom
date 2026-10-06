@@ -1,3 +1,5 @@
+import { resolveAuthWebsiteHost } from '@/utils/authHost';
+
 const getEnv = (key: string) =>
   import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
 
@@ -7,6 +9,10 @@ export const backendClientId =
 export const websiteBackendHost = backendHost
   ? `${backendHost.replace(/\/$/, '')}/website`
   : '';
+export const authWebsiteHost = resolveAuthWebsiteHost(
+  getEnv('VITE_AUTH_API_URL'),
+  websiteBackendHost
+);
 
 export const ACCESS_KEY = 'pharmacom_access_token';
 export const USER_ID_KEY = 'pharmacom_user_id';
@@ -70,10 +76,10 @@ const _processQueue = (token: string | null) => {
 const _doRefresh = async (): Promise<string | null> => {
   if (typeof window === 'undefined') return null;
   const refreshToken = window.localStorage.getItem(REFRESH_KEY);
-  if (!refreshToken || !websiteBackendHost || !backendClientId) return null;
+  if (!refreshToken || !authWebsiteHost || !backendClientId) return null;
 
   try {
-    const res = await fetch(`${websiteBackendHost}/users/refresh-token`, {
+    const res = await fetch(`${authWebsiteHost}/users/refresh-token`, {
       method: 'POST',
       headers: { client_id: backendClientId, 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: refreshToken }),
