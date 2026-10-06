@@ -1,0 +1,9 @@
+node_modules
+dist
+tests
+sql
+supabase
+.env
+.env.*
+!.env.example
+fly.toml
