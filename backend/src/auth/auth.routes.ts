@@ -8,6 +8,7 @@ export interface AuthRoutesOptions {
 }
 
 const LOGIN_FAILED = 'Login inválido.';
+const LOGOUT_REFUSED = 'Requisição recusada.';
 
 // Motivos que o usuário pode ver; qualquer outro vira LOGIN_FAILED
 // (não revelar se o e-mail existe).
@@ -28,6 +29,18 @@ const loginSchema = {
     },
   },
 };
+
+const refreshSchema = {
+  body: {
+    type: 'object',
+    required: ['refresh_token'],
+    properties: {
+      refresh_token: { type: 'string', minLength: 1, maxLength: 512 },
+    },
+  },
+};
+
+const bearerToken = (header: string | undefined) => /^Bearer\s+(\S+)$/i.exec(header ?? '')?.[1];
 
 const clientInfo = (request: FastifyRequest): ClientInfo => ({
   ip: clientIpForDb(request),
@@ -62,4 +75,36 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, { r
       };
     },
   );
+
+  app.post<{ Body: { refresh_token: string } }>(
+    '/refresh-token',
+    { schema: refreshSchema, attachValidation: true, config: RATE_LIMIT },
+    async (request, reply) => {
+      if (request.validationError || !request.body) {
+        return reply.code(401).send({ success: false, message: LOGIN_FAILED });
+      }
+
+      const session = await repo.refresh(request.body.refresh_token, clientInfo(request));
+      if (!session) {
+        return reply.code(401).send({ success: false, message: LOGIN_FAILED });
+      }
+
+      return { success: true, message: 'token refreshed', payload: [session] };
+    },
+  );
+
+  app.post<{ Body: { access_token?: unknown } | undefined }>('/logout', async (request, reply) => {
+    const bodyToken = typeof request.body?.access_token === 'string' ? request.body.access_token.trim() : '';
+    const token = bearerToken(request.headers.authorization) ?? bodyToken;
+    if (!token) {
+      return reply.code(401).send({ success: false, message: LOGOUT_REFUSED });
+    }
+
+    const revoked = await repo.logout(token);
+    if (!revoked) {
+      return reply.code(401).send({ success: false, message: LOGOUT_REFUSED });
+    }
+
+    return { success: true, message: 'Logout realizado com sucesso.' };
+  });
 };
