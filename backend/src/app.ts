@@ -3,6 +3,7 @@ import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { AuthRepository } from './auth/auth.repository.js';
+import { authRoutes } from './auth/auth.routes.js';
 import { clientIp } from './client-ip.js';
 
 export interface AppConfig {
@@ -73,6 +74,8 @@ export async function buildApp({ config, repo, log }: BuildAppOptions): Promise<
       return reply.code(503).send({ ok: false });
     }
   });
+
+  await app.register(authRoutes, { prefix: '/website/users', repo, clientId: config.clientId });
 
   return app;
 }
