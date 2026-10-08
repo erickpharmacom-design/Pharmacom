@@ -30,8 +30,18 @@ npm test
 npm run build
 ```
 
-Rotas: `POST /website/users/login`, `POST /website/users/refresh-token`,
-`POST /website/users/logout`, `GET /health`.
+Rotas (mesmo contrato da Hyperflow):
+
+| Grupo | Rotas | Liga no front |
+|---|---|---|
+| Login | `POST /website/users/login`, `/refresh-token`, `/logout` | `VITE_AUTH_API_URL` |
+| Tela Início | `POST /website/orders/get_scoreboard`, `/orders/get_sales`, `/orders/get_orders_with_sellers`, `/reports/vendedores`, `/dashboard/get_crm_indicators`, `/contacts/get_athletes_performance` | `VITE_DASHBOARD_API_URL` |
+| Saúde | `GET /health` | — |
+
+As rotas da tela Início exigem `Authorization: Bearer` válido e têm cache em memória
+(placar e vendedores 60 s, indicadores e atletas 5 min, pedidos 15 s), com
+requisições iguais simultâneas compartilhando uma única consulta.
+`Cache-Control: no-cache` (enviado pelo botão "Atualizar") força dados novos.
 
 - `supabase/migrations/` — migrations do Supabase CLI
 - `sql/` — funções RPC aplicadas manualmente
@@ -43,7 +53,7 @@ Rotas: `POST /website/users/login`, `POST /website/users/refresh-token`,
 
 ### Testar com o front local
 
-Em `frontend/.env`: `VITE_AUTH_API_URL=http://localhost:8080`, depois `npm run dev`
+Em `frontend/.env`: `VITE_AUTH_API_URL=http://localhost:8080` e `VITE_DASHBOARD_API_URL=http://localhost:8080`, depois `npm run dev`
 nas duas pastas.
 
 ### Deploy no Fly (feito pelo dono da conta)
@@ -58,7 +68,7 @@ fly deploy --ha=false                     # 1 máquina (o padrão do Fly cria 2 
 curl https://pharmacom-hub-api.fly.dev/health   # {"ok":true}
 ```
 
-Depois, na Vercel: `VITE_AUTH_API_URL=https://pharmacom-hub-api.fly.dev` e redeploy.
+Depois, na Vercel: `VITE_AUTH_API_URL` e `VITE_DASHBOARD_API_URL` = `https://pharmacom-hub-api.fly.dev` e redeploy (cada grupo liga/desliga sozinho).
 **Rollback:** remover `VITE_AUTH_API_URL` na Vercel e redeploy (volta para a Hyperflow).
 
 ## Segredos
