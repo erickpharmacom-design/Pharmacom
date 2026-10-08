@@ -26,3 +26,6 @@ stitch-assets/
 .claude/
 .mcp.json
 skills-lock.json
+
+# Backups do banco (dados reais de clientes/vendas): nunca versionar
+backend/backups/
