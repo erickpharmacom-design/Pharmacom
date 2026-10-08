@@ -11,6 +11,7 @@ export const websiteBackendHost = backendHost
   : '';
 export const authWebsiteHost = resolveWebsiteHost(getEnv('VITE_AUTH_API_URL'), websiteBackendHost);
 export const usesOwnDashboardApi = Boolean(getEnv('VITE_DASHBOARD_API_URL')?.trim());
+export const contactsWebsiteHost = resolveWebsiteHost(getEnv('VITE_CONTACTS_API_URL'), websiteBackendHost);
 export const dashboardWebsiteHost = resolveWebsiteHost(
   getEnv('VITE_DASHBOARD_API_URL'),
   websiteBackendHost
