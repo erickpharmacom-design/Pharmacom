@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Check, CheckCircle2, ChevronDown, Circle, Copy, Printer, Search, ShieldCheck, UserRoundCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
@@ -10,8 +10,9 @@ import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import RefreshButton from '@/components/ui/RefreshButton';
 import { DatePickerButton, toIsoDate, formatDateRange } from '@/components/ui/DateRangePicker';
 import { formatCurrency, formatPhoneBR } from '@/utils/format';
-import { getSalesOrders, getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
-import { getAccessToken } from '@/lib/api';
+import { useQueryClient } from '@tanstack/react-query';
+import { getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
+import { dashboardKeys, errorMessage, useRefreshDashboard, useSalesOrders } from './dashboardQueries';
 import SalesScoreboard from './SalesScoreboard';
 import CrmIndicators from './CrmIndicators';
 import TopSellersCard from './TopSellersCard';
@@ -433,44 +434,35 @@ const DashboardPage = () => {
     return { startDate: toIsoDate(start), endDate: toIsoDate(end) };
   }, [datePreset, customStart, customEnd]);
 
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [orders, setOrders] = useState<SaleOrderRecord[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [printFilter, setPrintFilter] = useState<PrintFilter>('all');
   const [printingIds, setPrintingIds] = useState<Set<number>>(new Set());
   const [togglingIds, setTogglingIds] = useState<Set<number>>(new Set());
   const [selectedOrder, setSelectedOrder] = useState<SaleOrderRecord | null>(null);
-  const loadingRef = useRef(false);
 
-  const loadOrders = useCallback(
-    async ({ silent = false }: { silent?: boolean } = {}) => {
-      if (loadingRef.current) return false;
-      loadingRef.current = true;
-      if (silent) setRefreshing(true);
-      else setLoading(true);
-      setError(null);
-      try {
-        const data = await getSalesOrders({ startDate, endDate });
-        setOrders(data);
-        return true;
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Falha ao carregar vendas.');
-        return false;
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-        loadingRef.current = false;
-      }
-    },
-    [startDate, endDate]
+  const queryClient = useQueryClient();
+  const ordersKey = useMemo(() => dashboardKeys.orders(startDate, endDate), [startDate, endDate]);
+  const { data: ordersData, isPending: loading, error: ordersError } = useSalesOrders(startDate, endDate);
+  const orders = useMemo(() => ordersData ?? [], [ordersData]);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshDashboard = useRefreshDashboard();
+  const error = actionError ?? (ordersError ? errorMessage(ordersError, 'Falha ao carregar vendas.') : null);
+
+  // Mudanças locais (etiqueta impressa) vão direto para o cache do React Query.
+  const setOrders = useCallback(
+    (update: (prev: SaleOrderRecord[]) => SaleOrderRecord[]) =>
+      queryClient.setQueryData<SaleOrderRecord[]>(ordersKey, (prev) => update(prev ?? [])),
+    [queryClient, ordersKey]
   );
 
   const refreshOrders = useCallback(async () => {
-    const updated = await loadOrders({ silent: true });
+    setRefreshing(true);
+    setActionError(null);
+    const updated = await refreshDashboard();
+    setRefreshing(false);
     if (updated) {
-      toast.success('Pedidos atualizados', {
+      toast.success('Dados atualizados', {
         description: 'Os dados desta página foram atualizados com sucesso.'
       });
     } else {
@@ -478,16 +470,7 @@ const DashboardPage = () => {
         description: 'Tente novamente em alguns instantes.'
       });
     }
-  }, [loadOrders]);
-
-  useEffect(() => { void loadOrders(); }, [loadOrders]);
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      if (getAccessToken()) void loadOrders({ silent: true });
-    }, 60000);
-    return () => window.clearInterval(id);
-  }, [loadOrders]);
+  }, [refreshDashboard]);
 
   const handlePrint = useCallback(async (orderId: number) => {
     setPrintingIds((s) => new Set(s).add(orderId));
@@ -495,7 +478,7 @@ const DashboardPage = () => {
       const url = await getLabelUrl(orderId);
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao buscar etiqueta.');
+      setActionError(err instanceof Error ? err.message : 'Falha ao buscar etiqueta.');
     } finally {
       setPrintingIds((s) => { const n = new Set(s); n.delete(orderId); return n; });
     }
@@ -516,11 +499,11 @@ const DashboardPage = () => {
       setOrders((prev) =>
         prev.map((o) => (o.sale_order_id === orderId ? { ...o, label_printed_at: currentPrintedAt } : o))
       );
-      setError(err instanceof Error ? err.message : 'Falha ao atualizar status de impressão.');
+      setActionError(err instanceof Error ? err.message : 'Falha ao atualizar status de impressão.');
     } finally {
       setTogglingIds((s) => { const n = new Set(s); n.delete(orderId); return n; });
     }
-  }, []);
+  }, [setOrders]);
 
   const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const filteredOrders = useMemo(() => {
@@ -561,7 +544,7 @@ const DashboardPage = () => {
     <RefreshButton
       onClick={() => void refreshOrders()}
       loading={refreshing}
-      label="Atualizar pedidos"
+      label="Atualizar"
       compact
     />
   );

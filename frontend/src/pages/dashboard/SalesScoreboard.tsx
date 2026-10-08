@@ -4,8 +4,8 @@ import {
   Settings2, Star, Target, TrendingDown, TrendingUp, Trophy, Users, Zap,
 } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
-import { getSalesScoreboard, type SalesScoreboardData } from '@/services/orders.service';
-import { getAccessToken } from '@/lib/api';
+import type { SalesScoreboardData } from '@/services/orders.service';
+import { errorMessage, useSalesScoreboard } from './dashboardQueries';
 
 const MONTH_PT = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
@@ -436,9 +436,9 @@ const SettingsPopover = ({ sections, onToggle }: {
 // ─── Componente principal ─────────────────────────────────────────────────────
 
 const SalesScoreboard = () => {
-  const [data, setData] = useState<SalesScoreboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { data: scoreboardData, isPending: loading, error: queryError, refetch } = useSalesScoreboard();
+  const data: SalesScoreboardData | null = scoreboardData ?? null;
+  const error = queryError && !data ? errorMessage(queryError, 'Falha ao carregar o placar.') : null;
   // sempre nasce minimizado; expandir vale só pra sessão atual
   const [collapsed, setCollapsed] = useState(true);
   const [sections, setSections] = useState<SectionsState>(loadSections);
@@ -458,27 +458,6 @@ const SalesScoreboard = () => {
   const toggleCollapsed = useCallback(() => {
     setCollapsed((c) => !c);
   }, []);
-
-  const load = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      setData(await getSalesScoreboard());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao carregar o placar.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void load(); }, [load]);
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      if (getAccessToken()) void load({ silent: true });
-    }, 120000);
-    return () => window.clearInterval(id);
-  }, [load]);
 
   const animatedRevenue = useCountUp(data?.current_month.revenue ?? 0);
 
@@ -529,7 +508,7 @@ const SalesScoreboard = () => {
       <section className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-5">
         <p className="text-[13px] text-text-secondary/55">
           {error ?? 'Placar indisponível.'}{' '}
-          <button type="button" onClick={() => void load()} className="font-medium text-[#7dd3fc] hover:underline">
+          <button type="button" onClick={() => void refetch()} className="font-medium text-[#7dd3fc] hover:underline">
             Tentar de novo
           </button>
         </p>

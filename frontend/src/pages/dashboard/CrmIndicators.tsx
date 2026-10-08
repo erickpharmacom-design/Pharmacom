@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   BarChart3, ChevronDown, CreditCard, Heart, MapPin, PackageX, Percent,
   Repeat, ShieldAlert, Timer, TrendingDown, TrendingUp, Truck, Users, Wallet,
 } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
-import { getCrmIndicators, type CrmIndicatorsData } from '@/services/orders.service';
-import { getAccessToken } from '@/lib/api';
+import type { CrmIndicatorsData } from '@/services/orders.service';
+import { errorMessage, useCrmIndicators } from './dashboardQueries';
 import { DatePickerButton, toIsoDate, formatDateRange } from '@/components/ui/DateRangePicker';
 
 const MONTH_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -128,9 +128,6 @@ const MiniStat = ({ icon, label, value, helper }: {
 // ─── Componente principal ─────────────────────────────────────────────────────
 
 const CrmIndicators = () => {
-  const [data, setData] = useState<CrmIndicatorsData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   // mesmo comportamento do placar: nasce minimizado
   const [collapsed, setCollapsed] = useState(true);
 
@@ -153,26 +150,9 @@ const CrmIndicators = () => {
     return formatDateRange(new Date(startDate + 'T00:00:00'), new Date(endDate + 'T00:00:00'));
   }, [startDate, endDate]);
 
-  const load = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
-    if (!silent) setLoading(true);
-    setError(null);
-    try {
-      setData(await getCrmIndicators({ startDate, endDate }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao carregar os indicadores.');
-    } finally {
-      setLoading(false);
-    }
-  }, [startDate, endDate]);
-
-  useEffect(() => { void load(); }, [load]);
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      if (getAccessToken()) void load({ silent: true });
-    }, 300000);
-    return () => window.clearInterval(id);
-  }, [load]);
+  const { data: indicatorsData, isPending: loading, error: queryError, refetch } = useCrmIndicators(startDate, endDate);
+  const data: CrmIndicatorsData | null = indicatorsData ?? null;
+  const error = queryError && !data ? errorMessage(queryError, 'Falha ao carregar os indicadores.') : null;
 
   const maxMonthRevenue = useMemo(
     () => Math.max(...(data?.monthly_series.map((m) => m.revenue) ?? [0]), 1),
@@ -200,7 +180,7 @@ const CrmIndicators = () => {
       <section className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-5">
         <p className="text-[13px] text-text-secondary/55">
           {error ?? 'Indicadores indisponíveis.'}{' '}
-          <button type="button" onClick={() => void load()} className="font-medium text-[#7dd3fc] hover:underline">
+          <button type="button" onClick={() => void refetch()} className="font-medium text-[#7dd3fc] hover:underline">
             Tentar de novo
           </button>
         </p>

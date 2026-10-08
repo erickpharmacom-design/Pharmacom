@@ -1,14 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronDown, RefreshCw, Trophy } from 'lucide-react';
 import {
   DatePickerButton,
   formatDateRange,
   toIsoDate,
 } from '@/components/ui/DateRangePicker';
-import {
-  getSellersReport,
-  type SellerReportRecord,
-} from '@/services/sellers-report.service';
+import type { SellerReportRecord } from '@/services/sellers-report.service';
+import { errorMessage, useSellersReport } from './dashboardQueries';
 import { formatCurrency } from '@/utils/format';
 
 const rankStyle = [
@@ -94,10 +92,6 @@ const TopSellersCard = () => {
   );
   const [customEnd, setCustomEnd] = useState(toIsoDate(new Date()));
   const [collapsed, setCollapsed] = useState(true);
-  const [sellers, setSellers] = useState<SellerReportRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
 
   const { startDate, endDate } = useMemo(() => {
     if (datePreset === 'custom') {
@@ -123,24 +117,9 @@ const TopSellersCard = () => {
       : formatDateRange(start, end);
   }, [endDate, startDate]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError(null);
-
-    void getSellersReport({ startDate, endDate, signal: controller.signal })
-      .then((report) => setSellers(report.sellers.slice(0, 3)))
-      .catch((loadError) => {
-        if (controller.signal.aborted) return;
-        setSellers([]);
-        setError(loadError instanceof Error ? loadError.message : 'Falha ao carregar os vendedores.');
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [endDate, reloadKey, startDate]);
+  const { data: report, isPending: loading, error: queryError, refetch } = useSellersReport(startDate, endDate);
+  const sellers: SellerReportRecord[] = useMemo(() => report?.sellers.slice(0, 3) ?? [], [report]);
+  const error = queryError && !report ? errorMessage(queryError, 'Falha ao carregar os vendedores.') : null;
 
   if (collapsed) {
     const leadingSeller = sellers[0];
@@ -238,7 +217,7 @@ const TopSellersCard = () => {
           {error ? (
             <button
               type="button"
-              onClick={() => setReloadKey((current) => current + 1)}
+              onClick={() => void refetch()}
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] px-2.5 py-1.5 text-[10px] font-medium text-text-secondary/50 transition hover:border-white/[0.13] hover:text-white"
             >
               <RefreshCw className="h-3 w-3" />

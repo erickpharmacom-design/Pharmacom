@@ -4,11 +4,11 @@ import { AnimatePresence } from 'motion/react';
 import Tabs from '@/components/ui/Tabs';
 import {
   getAthleteAcquisitionSales,
-  getAthletesPerformance,
   type AthleteAcquisitionSale,
   type AthletePerformanceRecord,
   type PartnerProfileType,
 } from '@/services/athletes.service';
+import { errorMessage, useAthletesPerformance } from './dashboardQueries';
 import { getPartnerTypeLabel } from '@/components/ui/PartnerTypeBadge';
 import { formatCurrency } from '@/utils/format';
 import AthletePerformanceChart, { type AthleteChartSlice } from './AthletePerformanceChart';
@@ -49,10 +49,6 @@ const computeTotals = (records: AthletePerformanceRecord[]) => {
 
 const AthletePerformanceSection = () => {
   const [collapsed, setCollapsed] = useState(true);
-  const [athletes, setAthletes] = useState<AthletePerformanceRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
   const [viewMode, setViewMode] = useState<ViewMode>('');
 
   const [selectedAthleteId, setSelectedAthleteId] = useState<string | null>(null);
@@ -61,31 +57,11 @@ const AthletePerformanceSection = () => {
   const [salesLoading, setSalesLoading] = useState(false);
   const [salesError, setSalesError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-
-    void getAthletesPerformance()
-      .then((records) => {
-        if (cancelled) return;
-        setAthletes(records);
-      })
-      .catch((loadError) => {
-        if (cancelled) return;
-        setAthletes([]);
-        setError(
-          loadError instanceof Error ? loadError.message : 'Não foi possível carregar o desempenho dos parceiros.'
-        );
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey]);
+  const { data: athletesData, isPending: loading, error: queryError, refetch } = useAthletesPerformance();
+  const athletes: AthletePerformanceRecord[] = useMemo(() => athletesData ?? [], [athletesData]);
+  const error = queryError && !athletesData
+    ? errorMessage(queryError, 'Não foi possível carregar o desempenho dos parceiros.')
+    : null;
 
   const loadAcquisitionSales = useCallback(() => {
     setSalesLoading(true);
@@ -277,7 +253,7 @@ const AthletePerformanceSection = () => {
             <p className="text-xs text-rose-200/60">{error}</p>
             <button
               type="button"
-              onClick={() => setReloadKey((current) => current + 1)}
+              onClick={() => void refetch()}
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] px-2.5 py-1.5 text-[10px] font-medium text-text-secondary/50 transition hover:border-white/[0.13] hover:text-white"
             >
               <RefreshCw className="h-3 w-3" />
