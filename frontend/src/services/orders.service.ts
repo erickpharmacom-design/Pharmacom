@@ -1,8 +1,26 @@
 import { purchaseOrders, saleOrders } from '@/mocks/orders';
 import { PurchaseOrder, SaleOrder } from '@/types/domain';
-import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage, fetchWithAuth, parseNumberSafe } from '@/lib/api';
+import {
+  backendClientId,
+  dashboardWebsiteHost,
+  websiteBackendHost,
+  getAccessToken,
+  getErrorMessage,
+  fetchWithAuth,
+  parseNumberSafe,
+  usesOwnDashboardApi
+} from '@/lib/api';
+import { freshHeaders } from '@/lib/freshRequests';
 import { clampPercentage } from '@/utils/profitability';
 import { findTrackingValue, getExplicitDiscountSource, resolveOrderDiscount } from '@/utils/orderNormalization';
+
+// Rotas da tela Início: vão para o backend próprio quando VITE_DASHBOARD_API_URL existe.
+const dashboardHeaders = (accessToken: string): Record<string, string> => ({
+  Authorization: `Bearer ${accessToken}`,
+  client_id: backendClientId as string,
+  'Content-Type': 'application/json',
+  ...freshHeaders(usesOwnDashboardApi)
+});
 
 const buildLabelPageUrl = (frente: string, verso: string): string => {
   const html = `<!DOCTYPE html>
@@ -142,16 +160,12 @@ export const getOrderSellers = async ({
   endDate: string;
 }): Promise<OrderSellerRecord[]> => {
   const accessToken = getAccessToken();
-  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
-  const response = await fetchWithAuth(`${websiteBackendHost}/orders/get_orders_with_sellers`, {
+  const response = await fetchWithAuth(`${dashboardWebsiteHost}/orders/get_orders_with_sellers`, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      client_id: backendClientId,
-      'Content-Type': 'application/json'
-    },
+    headers: dashboardHeaders(accessToken),
     body: JSON.stringify({ start_date: startDate, end_date: endDate })
   });
   const data = (await response.json().catch(() => null)) as unknown;
@@ -177,25 +191,21 @@ export const getSalesOrders = async ({
   search?: string;
 }): Promise<SaleOrderRecord[]> => {
   const accessToken = getAccessToken();
-  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
   const periodBody = { start_date: startDate, end_date: endDate };
   const salesBody: Record<string, unknown> = { ...periodBody };
   if (search?.trim()) salesBody.search = search.trim();
-  const requestHeaders = {
-    Authorization: `Bearer ${accessToken}`,
-    client_id: backendClientId,
-    'Content-Type': 'application/json'
-  };
+  const requestHeaders = dashboardHeaders(accessToken);
 
   const [response, sellersResponse] = await Promise.all([
-    fetchWithAuth(`${websiteBackendHost}/orders/get_sales`, {
+    fetchWithAuth(`${dashboardWebsiteHost}/orders/get_sales`, {
       method: 'POST',
       headers: requestHeaders,
       body: JSON.stringify(salesBody)
     }),
-    fetchWithAuth(`${websiteBackendHost}/orders/get_orders_with_sellers`, {
+    fetchWithAuth(`${dashboardWebsiteHost}/orders/get_orders_with_sellers`, {
       method: 'POST',
       headers: requestHeaders,
       body: JSON.stringify(periodBody)
@@ -466,16 +476,12 @@ const normalizeMonthlyGoal = (raw: Record<string, unknown> | undefined): Scorebo
 
 export const getSalesScoreboard = async (): Promise<SalesScoreboardData> => {
   const accessToken = getAccessToken();
-  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
-  const response = await fetchWithAuth(`${websiteBackendHost}/orders/get_scoreboard`, {
+  const response = await fetchWithAuth(`${dashboardWebsiteHost}/orders/get_scoreboard`, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      client_id: backendClientId,
-      'Content-Type': 'application/json',
-    },
+    headers: dashboardHeaders(accessToken),
     body: JSON.stringify({ reference_date: localIsoDate() }),
   });
 
@@ -701,20 +707,16 @@ export const getCrmIndicators = async ({
   endDate,
 }: { startDate?: string; endDate?: string } = {}): Promise<CrmIndicatorsData> => {
   const accessToken = getAccessToken();
-  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
   const body: Record<string, unknown> = {};
   if (startDate) body.start_date = startDate;
   if (endDate) body.end_date = endDate;
 
-  const response = await fetchWithAuth(`${websiteBackendHost}/dashboard/get_crm_indicators`, {
+  const response = await fetchWithAuth(`${dashboardWebsiteHost}/dashboard/get_crm_indicators`, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      client_id: backendClientId,
-      'Content-Type': 'application/json',
-    },
+    headers: dashboardHeaders(accessToken),
     body: JSON.stringify(body),
   });
 

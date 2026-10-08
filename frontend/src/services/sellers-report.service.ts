@@ -1,4 +1,13 @@
-import { backendClientId, getErrorMessage, parseNumberSafe, websiteBackendHost } from '@/lib/api';
+import {
+  backendClientId,
+  dashboardWebsiteHost,
+  fetchWithAuth,
+  getAccessToken,
+  getErrorMessage,
+  parseNumberSafe,
+  usesOwnDashboardApi
+} from '@/lib/api';
+import { freshHeaders } from '@/lib/freshRequests';
 
 export interface SellerReportDailyPoint {
   date: string;
@@ -35,8 +44,8 @@ export interface SellersReportData {
   };
 }
 
-const REPORT_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/reports/vendedores`
+const REPORT_ENDPOINT = dashboardWebsiteHost
+  ? `${dashboardWebsiteHost}/reports/vendedores`
   : 'https://runtime.hyperflowapis.global/api/dbplpR18g/website/reports/vendedores';
 
 const readRecord = (value: unknown): Record<string, unknown> =>
@@ -317,13 +326,16 @@ export const getSellersReport = async ({
   signal?: AbortSignal;
 }): Promise<SellersReportData> => {
   if (!backendClientId) throw new Error('Configuração indisponível: client_id não definido.');
+  const accessToken = getAccessToken();
 
-  const response = await fetch(REPORT_ENDPOINT, {
+  const response = await fetchWithAuth(REPORT_ENDPOINT, {
     method: 'POST',
     signal,
     headers: {
       client_id: backendClientId,
       'Content-Type': 'application/json',
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...freshHeaders(usesOwnDashboardApi),
     },
     body: JSON.stringify({ start_date: startDate, end_date: endDate }),
   });

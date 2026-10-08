@@ -1,11 +1,14 @@
 import {
+  dashboardWebsiteHost,
   backendClientId,
   fetchWithAuth,
   getAccessToken,
   getErrorMessage,
   notifyUnauthorized,
+  usesOwnDashboardApi,
   websiteBackendHost
 } from '@/lib/api';
+import { freshHeaders } from '@/lib/freshRequests';
 import { normalizeOptionalDate } from '@/utils/payloadGuards';
 
 const DEFAULT_GET_ACTIVE_ATHLETES_ENDPOINT =
@@ -70,8 +73,8 @@ const DELETE_ATHLETE_LEAD_ENDPOINT = websiteBackendHost
 
 const DEFAULT_GET_ATHLETES_PERFORMANCE_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_athletes_performance';
-const GET_ATHLETES_PERFORMANCE_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/contacts/get_athletes_performance`
+const GET_ATHLETES_PERFORMANCE_ENDPOINT = dashboardWebsiteHost
+  ? `${dashboardWebsiteHost}/contacts/get_athletes_performance`
   : DEFAULT_GET_ATHLETES_PERFORMANCE_ENDPOINT;
 
 const DEFAULT_GET_ATHLETE_ACQUISITION_SALES_ENDPOINT =
@@ -254,10 +257,12 @@ export interface ClientSaleOrderSummary {
 
 const requestWithAthletesMiddleware = async ({
   endpoint,
-  body
+  body,
+  extraHeaders = {}
 }: {
   endpoint: string;
   body: BodyInit;
+  extraHeaders?: Record<string, string>;
 }) => {
   if (!backendClientId) {
     throw new Error('Configuração do serviço indisponível. Tente novamente em instantes.');
@@ -274,7 +279,8 @@ const requestWithAthletesMiddleware = async ({
     headers: {
       'Content-Type': 'application/json',
       client_id: backendClientId,
-      Authorization: `Bearer ${accessToken}`
+      Authorization: `Bearer ${accessToken}`,
+      ...extraHeaders
     },
     body
   });
@@ -796,7 +802,8 @@ export const getAthleteAcquisitionSales = async (): Promise<AthleteAcquisitionSa
 export const getAthletesPerformance = async (): Promise<AthletePerformanceRecord[]> => {
   const response = await requestWithAthletesMiddleware({
     endpoint: GET_ATHLETES_PERFORMANCE_ENDPOINT,
-    body: JSON.stringify({})
+    body: JSON.stringify({}),
+    extraHeaders: freshHeaders(usesOwnDashboardApi)
   });
 
   const data = (await response.json().catch(() => null)) as unknown;

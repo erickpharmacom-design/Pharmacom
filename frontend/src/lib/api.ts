@@ -1,4 +1,4 @@
-import { resolveAuthWebsiteHost } from '@/utils/authHost';
+import { resolveWebsiteHost } from '@/utils/websiteHost';
 
 const getEnv = (key: string) =>
   import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
@@ -9,8 +9,10 @@ export const backendClientId =
 export const websiteBackendHost = backendHost
   ? `${backendHost.replace(/\/$/, '')}/website`
   : '';
-export const authWebsiteHost = resolveAuthWebsiteHost(
-  getEnv('VITE_AUTH_API_URL'),
+export const authWebsiteHost = resolveWebsiteHost(getEnv('VITE_AUTH_API_URL'), websiteBackendHost);
+export const usesOwnDashboardApi = Boolean(getEnv('VITE_DASHBOARD_API_URL')?.trim());
+export const dashboardWebsiteHost = resolveWebsiteHost(
+  getEnv('VITE_DASHBOARD_API_URL'),
   websiteBackendHost
 );
 

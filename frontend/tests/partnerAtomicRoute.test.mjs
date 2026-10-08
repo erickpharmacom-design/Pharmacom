@@ -15,13 +15,16 @@ const transpiled = ts.transpileModule(sourceCode, {
 const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'partner-atomic-route-test-'));
 const moduleCode = transpiled.outputText
   .replace("'@/lib/api'", "'./api.mjs'")
-  .replace("'@/utils/payloadGuards'", "'./payloadGuards.mjs'");
+  .replace("'@/utils/payloadGuards'", "'./payloadGuards.mjs'")
+  .replace("'@/lib/freshRequests'", "'./freshRequests.mjs'");
 
 await fs.writeFile(path.join(tempDir, 'athletes.mjs'), moduleCode, 'utf8');
 await fs.writeFile(
   path.join(tempDir, 'api.mjs'),
   `export const backendClientId = 'test-client';
    export const websiteBackendHost = '';
+   export const dashboardWebsiteHost = '';
+   export const usesOwnDashboardApi = false;
    export const getAccessToken = () => 'test-token';
    export const getErrorMessage = (data) => data?.message || '';
    export const notifyUnauthorized = () => {};
@@ -32,6 +35,7 @@ await fs.writeFile(
    };`,
   'utf8'
 );
+await fs.writeFile(path.join(tempDir, 'freshRequests.mjs'), 'export const freshHeaders = () => ({});', 'utf8');
 await fs.writeFile(path.join(tempDir, 'payloadGuards.mjs'), 'export const normalizeOptionalDate = (value) => value;', 'utf8');
 
 const service = await import(pathToFileURL(path.join(tempDir, 'athletes.mjs')).href);
