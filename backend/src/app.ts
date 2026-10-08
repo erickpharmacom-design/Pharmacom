@@ -5,7 +5,10 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { AuthRepository } from './auth/auth.repository.js';
 import { authRoutes } from './auth/auth.routes.js';
 import { createSessionValidator } from './auth/session-validator.js';
+import { createTtlCache } from './cache/ttl-cache.js';
 import { clientIp } from './client-ip.js';
+import type { DashboardRepository } from './dashboard/dashboard.repository.js';
+import { dashboardRoutes } from './dashboard/dashboard.routes.js';
 
 export interface AppConfig {
   allowedOrigins: string[];
@@ -15,6 +18,7 @@ export interface AppConfig {
 export interface BuildAppOptions {
   config: AppConfig;
   repo: AuthRepository;
+  dashboardRepo: DashboardRepository;
   /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */
   log?: boolean | { stream: Writable };
 }
@@ -33,7 +37,7 @@ const REDACT_PATHS = [
   '*.refresh_token',
 ];
 
-export async function buildApp({ config, repo, log }: BuildAppOptions): Promise<FastifyInstance> {
+export async function buildApp({ config, repo, dashboardRepo, log }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: log
       ? { level: 'info', redact: REDACT_PATHS, ...(typeof log === 'object' ? { stream: log.stream } : {}) }
@@ -44,7 +48,9 @@ export async function buildApp({ config, repo, log }: BuildAppOptions): Promise<
   await app.register(cors, {
     origin: config.allowedOrigins,
     methods: ['GET', 'POST'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'client_id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'client_id', 'Cache-Control'],
+    // O navegador reaproveita o preflight por 10 min em vez de repetir antes de cada POST.
+    maxAge: 600,
   });
 
   await app.register(rateLimit, {
@@ -78,6 +84,13 @@ export async function buildApp({ config, repo, log }: BuildAppOptions): Promise<
 
   const sessions = createSessionValidator(repo);
   await app.register(authRoutes, { prefix: '/website/users', repo, clientId: config.clientId, sessions });
+  await app.register(dashboardRoutes, {
+    prefix: '/website',
+    repo: dashboardRepo,
+    clientId: config.clientId,
+    sessions,
+    cache: createTtlCache(),
+  });
 
   return app;
 }

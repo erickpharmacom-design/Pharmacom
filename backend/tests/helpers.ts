@@ -1,6 +1,7 @@
 import type { Writable } from 'node:stream';
 import { buildApp } from '../src/app.js';
 import type { AuthRepository, SessionTokens } from '../src/auth/auth.repository.js';
+import type { DashboardRepository } from '../src/dashboard/dashboard.repository.js';
 
 export const CLIENT_ID = 'test-client';
 export const ORIGIN = 'http://localhost:5173';
@@ -25,6 +26,32 @@ export function makeRepo(overrides: Partial<AuthRepository> = {}): AuthRepositor
   };
 }
 
-export function makeApp(repo: AuthRepository = makeRepo(), log?: { stream: Writable }) {
-  return buildApp({ config: { allowedOrigins: [ORIGIN], clientId: CLIENT_ID }, repo, log });
+export function makeApp(
+  repo: AuthRepository = makeRepo(),
+  log?: { stream: Writable },
+  dashboardRepo: DashboardRepository = makeDashboardRepo().repo,
+) {
+  return buildApp({ config: { allowedOrigins: [ORIGIN], clientId: CLIENT_ID }, repo, dashboardRepo, log });
+}
+
+export const AUTH_HEADERS = { ...HEADERS, authorization: `Bearer ${SESSION.access_token}` };
+
+export function makeDashboardRepo(overrides: Partial<DashboardRepository> = {}) {
+  const calls: Array<[string, unknown[]]> = [];
+  const track =
+    (name: string, result: unknown) =>
+    async (...args: unknown[]) => {
+      calls.push([name, args]);
+      return result;
+    };
+  const repo: DashboardRepository = {
+    scoreboard: track('scoreboard', { reference: { date: '2026-10-08' } }),
+    crmIndicators: track('crmIndicators', { totals: {} }),
+    sales: track('sales', [{ id: 1, total_amount: 90 }]),
+    ordersWithSellers: track('ordersWithSellers', { orders: [] }),
+    sellersReport: track('sellersReport', { sellers: [] }),
+    athletesPerformance: track('athletesPerformance', [{ athlete_id: 7 }]),
+    ...overrides,
+  };
+  return { repo, calls };
 }
