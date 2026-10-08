@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { clientIpForDb } from '../client-ip.js';
+import { bearerToken, requireClientId } from '../http/guards.js';
 import type { AuthRepository, ClientInfo } from './auth.repository.js';
 
 export interface AuthRoutesOptions {
@@ -40,19 +41,13 @@ const refreshSchema = {
   },
 };
 
-const bearerToken = (header: string | undefined) => /^Bearer\s+(\S+)$/i.exec(header ?? '')?.[1];
-
 const clientInfo = (request: FastifyRequest): ClientInfo => ({
   ip: clientIpForDb(request),
   userAgent: request.headers['user-agent'] ?? null,
 });
 
 export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, { repo, clientId }) => {
-  app.addHook('onRequest', async (request, reply) => {
-    if (request.headers.client_id !== clientId) {
-      return reply.code(403).send({ success: false, message: 'client_id inválido.' });
-    }
-  });
+  app.addHook('onRequest', requireClientId(clientId));
 
   app.post<{ Body: { email: string; password: string } }>(
     '/login',
