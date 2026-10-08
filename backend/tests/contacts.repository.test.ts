@@ -121,7 +121,7 @@ test('deactivateClient devolve success e message da função', async () => {
 test('getSuppliers usa os padrões da função', async () => {
   const db = fakeDb(() => [{ result: [{ id: 1 }] }]);
   const rows = await createPgContactsRepository(db as never).getSuppliers();
-  assert.equal(db.calls[0].sql, "select coalesce(jsonb_agg(t), '[]'::jsonb) as result from contacts.get_suppliers() t");
+  assert.equal(db.calls[0].sql, "select coalesce(jsonb_agg(t), '[]'::jsonb) as result from contacts.get_suppliers(p_limit => 1000) t");
   assert.deepEqual(rows, [{ id: 1 }]);
 });
 

@@ -65,7 +65,7 @@ test('get_clients repassa página, por página e id e devolve a lista', async ()
   const res = await app.inject(post('/clients/get_clients', { client_id: 7, page: 2, per_page: 30 }));
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.json(), [{ id: 1, full_name: 'Ana', total_count: 1 }]);
-  assert.deepEqual(calls, [['getClients', [{ page: 2, limit: 30, clientId: 7 }]]]);
+  assert.deepEqual(calls, [['getClients', [{ page: 2, limit: 30, clientId: '7' }]]]);
   await app.close();
 });
 
@@ -130,16 +130,16 @@ test('deactivate_client inativa e repassa a mensagem', async () => {
   const res = await app.inject(post('/clients/deactivate_client', { client_id: 5 }));
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.json(), { success: true, message: 'Cliente inativado', payload: [{ success: true, message: 'Cliente inativado' }] });
-  assert.deepEqual(calls, [['deactivateClient', [5]]]);
+  assert.deepEqual(calls, [['deactivateClient', ['5']]]);
   await app.close();
 });
 
-test('deactivate recusado pelo banco responde 400 com a mensagem', async () => {
+test('deactivate recusado pelo banco responde 404 em português', async () => {
   const contacts = makeContactsRepo({ deactivateSupplier: async () => ({ success: false, message: 'Fornecedor não encontrado' }) });
   const { app } = await appWith({ contacts });
   const res = await app.inject(post('/suppliers/deactivate_supplier', { supplier_id: '8' }));
-  assert.equal(res.statusCode, 400);
-  assert.deepEqual(res.json(), { success: false, message: 'Fornecedor não encontrado' });
+  assert.equal(res.statusCode, 404);
+  assert.deepEqual(res.json(), { success: false, message: 'Fornecedor não encontrado.' });
   await app.close();
 });
 
@@ -244,5 +244,72 @@ test('campos com tipo errado respondem 400 sem tocar no banco', async () => {
     assert.equal(res.statusCode, 400, `${url} ${JSON.stringify(body)}`);
   }
   assert.deepEqual(calls, []);
+  await app.close();
+});
+
+test('ids grandes chegam ao banco sem perder precisão', async () => {
+  const { app, calls } = await appWith();
+  await app.inject(post('/clients/deactivate_client', { client_id: '123456789012345678' }));
+  assert.deepEqual(calls, [['deactivateClient', ['123456789012345678']]]);
+  await app.close();
+});
+
+test('client_id null em get_clients é aceito como "sem filtro"', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('/clients/get_clients', { client_id: null }));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(calls, [['getClients', [{ page: 1, limit: 20, clientId: null }]]]);
+  await app.close();
+});
+
+test('mensagens internas do banco não chegam ao usuário', async () => {
+  for (const message of ['Apenas service_role pode executar esta função', 'contact_type_id 9 não encontrado em contacts.contact_types']) {
+    const contacts = makeContactsRepo({ createSupplier: async () => { throw pgError(message, 'P0001'); } });
+    const { app } = await appWith({ contacts });
+    const res = await app.inject(post('/suppliers/create_supplier', { company_name: 'X' }));
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.json(), { success: false, message: 'Não foi possível salvar. Revise os dados e tente novamente.' });
+    await app.close();
+  }
+});
+
+test('inativar cadastro inexistente responde 404 em português', async () => {
+  const contacts = makeContactsRepo({ deactivateClient: async () => ({ success: false, message: 'client not found' }) });
+  const { app } = await appWith({ contacts });
+  const res = await app.inject(post('/clients/deactivate_client', { client_id: 99 }));
+  assert.equal(res.statusCode, 404);
+  assert.deepEqual(res.json(), { success: false, message: 'Cliente não encontrado.' });
+  await app.close();
+});
+
+test('is_active null fica null (o banco aplica o padrão "ativo")', async () => {
+  const { app, calls } = await appWith();
+  await app.inject(post('/clients/create_client', { ...CLIENT_BODY, is_active: null }));
+  assert.equal((calls[0][1][0] as Record<string, unknown>).is_active, null);
+  await app.close();
+});
+
+test('JSON com __proto__ é recusado (proteção contra prototype poisoning)', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject({
+    method: 'POST',
+    url: '/website/clients/create_client',
+    headers: AUTH_HEADERS,
+    payload: '{"full_name":"x","__proto__":{"admin":true}}',
+  });
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(calls, []);
+  await app.close();
+});
+
+test('get_suppliers com corpo vazio em text/plain (como o navegador envia)', async () => {
+  const { app } = await appWith();
+  const res = await app.inject({
+    method: 'POST',
+    url: '/website/suppliers/get_suppliers',
+    headers: { ...HEADERS, authorization: AUTH_HEADERS.authorization, 'content-type': 'text/plain;charset=UTF-8' },
+    payload: '',
+  });
+  assert.equal(res.statusCode, 200);
   await app.close();
 });

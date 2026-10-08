@@ -23,6 +23,7 @@ const digits = { type: 'string', pattern: '^\\d{1,18}$' };
 const id = { anyOf: [digits, { type: 'integer', minimum: 1 }] };
 const optionalId = { anyOf: [{ type: 'null' }, { type: 'string', maxLength: 0 }, digits, { type: 'integer', minimum: 1 }] };
 const field = { type: ['string', 'null'], maxLength: 500 };
+const optionalBoolean = { type: ['boolean', 'null'] };
 
 const fieldsSchema = (fields: string[], extra: Record<string, unknown> = {}) => ({
   body: {
@@ -30,7 +31,8 @@ const fieldsSchema = (fields: string[], extra: Record<string, unknown> = {}) => 
     properties: {
       ...Object.fromEntries(fields.map((name) => [name, field])),
       contact_type_id: optionalId,
-      is_active: { type: 'boolean' },
+      // null fica null: o banco aplica o padrão (ativo).
+      is_active: optionalBoolean,
       ...extra,
     },
   },
@@ -58,7 +60,13 @@ const pgCode = (error: unknown) => (error as { code?: unknown } | null)?.code;
 const sendDbError = (reply: FastifyReply, error: unknown) => {
   const code = String(pgCode(error) ?? '');
   if (code === 'P0001') {
-    return reply.code(400).send({ success: false, message: (error as Error).message });
+    // Mensagens de regra em português passam; as que expõem detalhes internos não.
+    const message = (error as Error).message;
+    const internal = /service_role|\b[a-z_]+\.[a-z_]+\b/i.test(message);
+    return reply.code(400).send({
+      success: false,
+      message: internal ? 'Não foi possível salvar. Revise os dados e tente novamente.' : message,
+    });
   }
   if (code === '23505') {
     return reply.code(409).send({ success: false, message: 'Já existe um cadastro com esses dados.' });
@@ -75,8 +83,8 @@ const sendDbError = (reply: FastifyReply, error: unknown) => {
 const saved = (message: string, row: unknown) => ({ success: true, message, payload: [row] });
 
 const sendDeactivate = (reply: FastifyReply, result: DeactivateResult | null, notFound: string) => {
-  if (!result) return reply.code(404).send({ success: false, message: notFound });
-  if (!result.success) return reply.code(400).send({ success: false, message: result.message || notFound });
+  // A função devolve success=false quando o id não existe (mensagem em inglês): responde em português.
+  if (!result?.success) return reply.code(404).send({ success: false, message: notFound });
   return { success: true, message: result.message, payload: [result] };
 };
 
@@ -85,16 +93,12 @@ export const contactsRoutes: FastifyPluginAsync<ContactsRoutesOptions> = async (
   { repo, cep, clientId, sessions, cache },
 ) => {
   // O front manda alguns POSTs com Content-Type JSON e corpo vazio (ex.: get_suppliers).
+  // Corpo vazio vira {}; o resto usa o parser padrão do Fastify (com proteção contra __proto__).
+  const defaultJsonParser = app.getDefaultJsonParser('error', 'error');
   app.removeContentTypeParser('application/json');
-  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
-    const text = String(body).trim();
-    if (!text) return done(null, {});
-    try {
-      done(null, JSON.parse(text));
-    } catch (error) {
-      (error as { statusCode?: number }).statusCode = 400;
-      done(error as Error, undefined);
-    }
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
+    if (!String(body).trim()) return done(null, {});
+    defaultJsonParser(request, body as string, done);
   });
 
   app.addHook('onRequest', requireClientId(clientId));
@@ -102,7 +106,7 @@ export const contactsRoutes: FastifyPluginAsync<ContactsRoutesOptions> = async (
 
   // ── Clientes ────────────────────────────────────────────────────────────────
 
-  app.post<{ Body: { client_id?: number | string; page?: number; per_page?: number } }>(
+  app.post<{ Body: { client_id?: number | string | null; page?: number; per_page?: number } }>(
     '/clients/get_clients',
     {
       config: READ_RATE_LIMIT,
@@ -110,7 +114,7 @@ export const contactsRoutes: FastifyPluginAsync<ContactsRoutesOptions> = async (
         body: {
           type: 'object',
           properties: {
-            client_id: id,
+            client_id: optionalId,
             page: { type: 'integer', minimum: 1 },
             per_page: { type: 'integer', minimum: 1, maximum: 100 },
           },
@@ -122,7 +126,7 @@ export const contactsRoutes: FastifyPluginAsync<ContactsRoutesOptions> = async (
       return repo.getClients({
         page: page ?? 1,
         limit: per_page ?? 20,
-        clientId: client_id == null ? null : Number(client_id),
+        clientId: client_id == null || client_id === '' ? null : String(client_id),
       });
     },
   );
@@ -158,7 +162,7 @@ export const contactsRoutes: FastifyPluginAsync<ContactsRoutesOptions> = async (
       schema: { body: { type: 'object', required: ['client_id'], properties: { client_id: id } } },
     },
     async (request, reply) =>
-      sendDeactivate(reply, await repo.deactivateClient(Number(request.body.client_id)), 'Cliente não encontrado.'),
+      sendDeactivate(reply, await repo.deactivateClient(String(request.body.client_id)), 'Cliente não encontrado.'),
   );
 
   app.post<{ Body: { cep?: string; zip_code?: string } }>(
@@ -228,7 +232,7 @@ export const contactsRoutes: FastifyPluginAsync<ContactsRoutesOptions> = async (
     async (request, reply) =>
       sendDeactivate(
         reply,
-        await repo.deactivateSupplier(Number(request.body.supplier_id)),
+        await repo.deactivateSupplier(String(request.body.supplier_id)),
         'Fornecedor não encontrado.',
       ),
   );
@@ -267,7 +271,7 @@ export const contactsRoutes: FastifyPluginAsync<ContactsRoutesOptions> = async (
     async (request) => {
       const body = request.body ?? {};
       return repo.getSellers({
-        id: body.p_id == null ? null : Number(body.p_id),
+        id: body.p_id == null || body.p_id === '' ? null : String(body.p_id),
         name: body.p_name ?? null,
         email: body.p_email ?? null,
         phone: body.p_phone ?? null,

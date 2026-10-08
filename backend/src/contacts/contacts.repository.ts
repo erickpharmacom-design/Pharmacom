@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 type Fields = Record<string, unknown>;
 
 export interface SellersFilter {
-  id: number | null;
+  id: string | null;
   name: string | null;
   email: string | null;
   phone: string | null;
@@ -18,14 +18,14 @@ export interface DeactivateResult {
 }
 
 export interface ContactsRepository {
-  getClients(input: { page: number; limit: number; clientId: number | null }): Promise<unknown>;
+  getClients(input: { page: number; limit: number; clientId: string | null }): Promise<unknown>;
   createClient(fields: Fields): Promise<unknown>;
   createOrUpdateClient(fields: Fields): Promise<unknown>;
-  deactivateClient(clientId: number): Promise<DeactivateResult | null>;
+  deactivateClient(clientId: string): Promise<DeactivateResult | null>;
   getSuppliers(): Promise<unknown>;
   createSupplier(fields: Fields): Promise<unknown>;
   createOrUpdateSupplier(fields: Fields): Promise<unknown>;
-  deactivateSupplier(supplierId: number): Promise<DeactivateResult | null>;
+  deactivateSupplier(supplierId: string): Promise<DeactivateResult | null>;
   getSellers(filter: SellersFilter): Promise<unknown>;
 }
 
@@ -109,7 +109,8 @@ export function createPgContactsRepository(db: Pick<Pool, 'query'>): ContactsRep
     const { sql, params } = namedCall(fn, spec, fields);
     return result(sql, params);
   };
-  const deactivate = async (fn: string, id: number): Promise<DeactivateResult | null> => {
+  // ids chegam como texto e o Postgres converte (::bigint): sem perda de precisão em ids grandes.
+  const deactivate = async (fn: string, id: string): Promise<DeactivateResult | null> => {
     const { rows } = await db.query(`select success, message from ${fn}($1::bigint)`, [id]);
     return rows[0] ? { success: rows[0].success === true, message: rows[0].message ?? '' } : null;
   };
@@ -123,10 +124,14 @@ export function createPgContactsRepository(db: Pick<Pool, 'query'>): ContactsRep
       ]),
 
     createClient: (fields) => call('contacts.create_client', [...CLIENT_FIELDS, IS_ACTIVE], fields),
+    // create_or_update_* checam `auth.role() <> 'service_role'`. Na conexão direta (sem claims JWT)
+    // auth.role() é NULL e a checagem não dispara — mesmo efeito da chamada service_role da Hyperflow.
+    // Se algum dia a conexão definir request.jwt.claims, essas rotas passam a responder 400.
     createOrUpdateClient: (fields) => call('contacts.create_or_update_client', CLIENT_FIELDS, fields),
     deactivateClient: (clientId) => deactivate('contacts.deactivate_client', clientId),
 
-    getSuppliers: () => list(LIST('contacts.get_suppliers()'), []),
+    // O padrão da função é 50; o front não pagina fornecedores, então pede uma página grande.
+    getSuppliers: () => list(LIST('contacts.get_suppliers(p_limit => 1000)'), []),
     createSupplier: (fields) => call('contacts.create_supplier', [...SUPPLIER_FIELDS, IS_ACTIVE], fields),
     createOrUpdateSupplier: (fields) => call('contacts.create_or_update_supplier', SUPPLIER_FIELDS, fields),
     deactivateSupplier: (supplierId) => deactivate('contacts.deactivate_supplier', supplierId),
