@@ -12,6 +12,8 @@ import { DatePickerButton, toIsoDate, formatDateRange } from '@/components/ui/Da
 import { formatCurrency, formatPhoneBR } from '@/utils/format';
 import { useQueryClient } from '@tanstack/react-query';
 import { getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
+import { requestFresh } from '@/lib/freshRequests';
+import { updateCachedOrders } from '@/utils/orderCache';
 import { dashboardKeys, errorMessage, useRefreshDashboard, useSalesOrders } from './dashboardQueries';
 import SalesScoreboard from './SalesScoreboard';
 import CrmIndicators from './CrmIndicators';
@@ -452,7 +454,7 @@ const DashboardPage = () => {
   // Mudanças locais (etiqueta impressa) vão direto para o cache do React Query.
   const setOrders = useCallback(
     (update: (prev: SaleOrderRecord[]) => SaleOrderRecord[]) =>
-      queryClient.setQueryData<SaleOrderRecord[]>(ordersKey, (prev) => update(prev ?? [])),
+      queryClient.setQueryData<SaleOrderRecord[]>(ordersKey, (prev) => updateCachedOrders(prev, update)),
     [queryClient, ordersKey]
   );
 
@@ -477,6 +479,7 @@ const DashboardPage = () => {
     try {
       const url = await getLabelUrl(orderId);
       window.open(url, '_blank', 'noopener,noreferrer');
+      setActionError(null);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Falha ao buscar etiqueta.');
     } finally {
@@ -486,6 +489,8 @@ const DashboardPage = () => {
 
   const handleTogglePrinted = useCallback(async (orderId: number, currentPrintedAt: string | null) => {
     setTogglingIds((s) => new Set(s).add(orderId));
+    // Uma busca em andamento traria o estado antigo e desfaria a marcação otimista.
+    await queryClient.cancelQueries({ queryKey: ordersKey });
     setOrders((prev) =>
       prev.map((o) =>
         o.sale_order_id === orderId
@@ -495,6 +500,11 @@ const DashboardPage = () => {
     );
     try {
       await toggleLabelPrinted(orderId);
+      setActionError(null);
+      // O backend guarda os pedidos em cache por alguns segundos (compartilhado entre
+      // usuários); pede dados novos para o cache dele não devolver o estado antigo.
+      requestFresh();
+      void queryClient.invalidateQueries({ queryKey: ordersKey });
     } catch (err) {
       setOrders((prev) =>
         prev.map((o) => (o.sale_order_id === orderId ? { ...o, label_printed_at: currentPrintedAt } : o))
@@ -503,7 +513,7 @@ const DashboardPage = () => {
     } finally {
       setTogglingIds((s) => { const n = new Set(s); n.delete(orderId); return n; });
     }
-  }, [setOrders]);
+  }, [queryClient, ordersKey, setOrders]);
 
   const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const filteredOrders = useMemo(() => {

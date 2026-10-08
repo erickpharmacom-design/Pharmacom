@@ -74,3 +74,23 @@ test('erro do banco é propagado', async () => {
   const validator = createSessionValidator({ validate: async () => { throw new Error('db down'); } });
   await assert.rejects(validator.validate('tok'), /db down/);
 });
+
+test('logout durante uma validação em andamento não deixa o token em cache', async () => {
+  let calls = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const validator = createSessionValidator({
+    validate: async () => {
+      calls += 1;
+      if (calls === 1) await gate;
+      return { userId: 'u-1', expiresAt: FAR };
+    },
+  });
+
+  const pending = validator.validate('tok');
+  validator.forget('tok');
+  release();
+  await pending;
+  await validator.validate('tok');
+  assert.equal(calls, 2);
+});

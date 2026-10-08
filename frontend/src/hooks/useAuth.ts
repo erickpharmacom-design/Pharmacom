@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { queryClient } from '@/lib/queryClient';
 
 const ACCESS_KEY = 'pharmacom_access_token';
 const REFRESH_KEY = 'pharmacom_refresh_token';
@@ -52,6 +53,8 @@ export const useAuth = () => {
     window.localStorage.removeItem(USER_KEY);
     window.localStorage.removeItem(USER_EMAIL_KEY);
     window.localStorage.removeItem(USER_NAME_KEY);
+    // Logout: descarta os dados em cache para o próximo usuário não vê-los.
+    queryClient.clear();
     setTokens(readTokens());
   };
 

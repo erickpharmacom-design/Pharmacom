@@ -93,3 +93,17 @@ test('remove a entrada mais antiga ao passar do limite', async () => {
 
   assert.equal(source.calls(), 4);
 });
+
+test('entradas vencidas saem antes de despejar uma válida', async () => {
+  const time = clock();
+  const cache = createTtlCache({ maxEntries: 2, now: time.now });
+  const source = counter('x');
+
+  await cache.get('valida', 10_000, source.load);
+  await cache.get('curta', 1, source.load);
+  time.advance(5);
+  await cache.get('nova', 10_000, source.load);
+  await cache.get('valida', 10_000, source.load);
+
+  assert.equal(source.calls(), 3);
+});

@@ -14,3 +14,9 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+// Sessão encerrada (token expirado/recusado): nada da sessão anterior pode
+// aparecer para quem logar em seguida no mesmo navegador.
+if (typeof window !== 'undefined') {
+  window.addEventListener('pharmacom:unauthorized', () => queryClient.clear());
+}

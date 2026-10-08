@@ -16,6 +16,9 @@ export function createSessionValidator(
   { ttlMs = 60_000, maxEntries = 1_000, now = Date.now } = {},
 ): SessionValidator {
   const validUntil = new Map<string, number>();
+  // Logout que acontece enquanto uma validação ainda espera o banco não pode
+  // deixar aquela validação gravar o token como válido depois.
+  const forgottenAt = new Map<string, number>();
 
   return {
     async validate(accessToken) {
@@ -24,8 +27,10 @@ export function createSessionValidator(
       if (until !== undefined && until > now()) return true;
       validUntil.delete(key);
 
+      const startedAt = now();
       const session = await repo.validate(accessToken);
       if (!session) return false;
+      if ((forgottenAt.get(key) ?? -Infinity) >= startedAt) return true;
 
       validUntil.set(key, Math.min(now() + ttlMs, Date.parse(session.expiresAt)));
       if (validUntil.size > maxEntries) {
@@ -35,7 +40,12 @@ export function createSessionValidator(
     },
 
     forget(accessToken) {
-      validUntil.delete(hashToken(accessToken));
+      const key = hashToken(accessToken);
+      validUntil.delete(key);
+      forgottenAt.set(key, now());
+      for (const [forgottenKey, at] of forgottenAt) {
+        if (at < now() - ttlMs) forgottenAt.delete(forgottenKey);
+      }
     },
   };
 }
