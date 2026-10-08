@@ -55,6 +55,7 @@ export function makeDashboardRepo(overrides: Partial<DashboardRepository> = {}) 
     clientSaleOrders: track('clientSaleOrders', [{ sale_order_id: 9 }]),
     salePartnerLinkContext: track('salePartnerLinkContext', { sale_order_id: 42, linked: false }),
     linkSaleToPartnerManual: track('linkSaleToPartnerManual', { success: true, linked: true }),
+    melhorEnvioOrderId: track('melhorEnvioOrderId', 'me-uuid') as DashboardRepository['melhorEnvioOrderId'],
     toggleLabelPrinted: track('toggleLabelPrinted', { found: true, labelPrintedAt: '2026-10-08T15:00:00.000Z' }) as DashboardRepository['toggleLabelPrinted'],
     ...overrides,
   };

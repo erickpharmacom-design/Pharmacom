@@ -36,7 +36,7 @@ Rotas (mesmo contrato da Hyperflow):
 |---|---|---|
 | Login | `POST /website/users/login`, `/refresh-token`, `/logout` | `VITE_AUTH_API_URL` |
 | Tela Início | `POST /website/orders/get_scoreboard`, `/orders/get_sales`, `/orders/get_orders_with_sellers`, `/reports/vendedores`, `/dashboard/get_crm_indicators`, `/contacts/get_athletes_performance` | `VITE_DASHBOARD_API_URL` |
-| Ações da tela Início | `POST /website/contacts/get_athlete_acquisition_sales`, `/contacts/get_client_sale_orders`, `/contacts/get_sale_partner_link_context`, `/contacts/link_sale_to_partner_manual` (grava), `/orders/toggle_label_printed` (grava) — sem cache; gravações limpam o cache relacionado | `VITE_DASHBOARD_API_URL` |
+| Ações da tela Início | `POST /website/contacts/get_athlete_acquisition_sales`, `/contacts/get_client_sale_orders`, `/contacts/get_sale_partner_link_context`, `/contacts/link_sale_to_partner_manual` (grava), `/orders/toggle_label_printed` (grava), `/orders/get_label` (Melhor Envio: frente = etiqueta, verso = DACE; precisa de `MELHOR_ENVIO_TOKEN`) — sem cache; gravações limpam o cache relacionado | `VITE_DASHBOARD_API_URL` |
 | Saúde | `GET /health` | — |
 
 As rotas da tela Início exigem `Authorization: Bearer` válido e têm cache em memória
@@ -64,7 +64,8 @@ cd backend
 fly launch --no-deploy --copy-config      # só na primeira vez
 fly secrets set DB_URL="<URL do Session pooler do Supabase>" \
   CLIENT_ID="<mesmo VITE_BACKEND_CLIENT_ID>" \
-  ALLOWED_ORIGINS="https://<domínio do front>"
+  ALLOWED_ORIGINS="https://<domínio do front>" \
+  MELHOR_ENVIO_TOKEN="<token do Melhor Envio>" MELHOR_ENVIO_EMAIL="<e-mail técnico>"
 fly deploy --ha=false                     # 1 máquina (o padrão do Fly cria 2 e dobra o custo)
 curl https://pharmacom-hub-api.fly.dev/health   # {"ok":true}
 ```

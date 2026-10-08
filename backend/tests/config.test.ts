@@ -14,6 +14,7 @@ test('lê e normaliza as variáveis', () => {
     databaseUrl: base.DB_URL,
     clientId: 'abc',
     allowedOrigins: ['http://localhost:5173', 'https://app.example.com'],
+    melhorEnvio: null,
   });
 });
 
@@ -38,4 +39,20 @@ test('trata variável só com espaços como ausente', () => {
 
 test('rejeita PORT inválida', () => {
   assert.throws(() => loadConfig({ ...base, PORT: 'abc' }), /PORT inválida/);
+});
+
+test('Melhor Envio fica desligado sem token', () => {
+  assert.equal(loadConfig(base).melhorEnvio, null);
+});
+
+test('Melhor Envio ligado com token e e-mail', () => {
+  assert.deepEqual(loadConfig({ ...base, MELHOR_ENVIO_TOKEN: ' tok ', MELHOR_ENVIO_EMAIL: 'ops@x.com' }).melhorEnvio, {
+    token: 'tok',
+    email: 'ops@x.com',
+    baseUrl: 'https://www.melhorenvio.com.br',
+  });
+});
+
+test('Melhor Envio com token exige e-mail', () => {
+  assert.throws(() => loadConfig({ ...base, MELHOR_ENVIO_TOKEN: 'tok' }), /MELHOR_ENVIO_EMAIL/);
 });

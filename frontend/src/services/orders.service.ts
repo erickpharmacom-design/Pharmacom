@@ -3,7 +3,6 @@ import { PurchaseOrder, SaleOrder } from '@/types/domain';
 import {
   backendClientId,
   dashboardWebsiteHost,
-  websiteBackendHost,
   getAccessToken,
   getErrorMessage,
   fetchWithAuth,
@@ -284,10 +283,10 @@ export const getSalesOrders = async ({
 
 export const getLabelUrl = async (saleOrderId: number): Promise<string> => {
   const accessToken = getAccessToken();
-  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
-  const response = await fetchWithAuth(`${websiteBackendHost}/orders/get_label`, {
+  const response = await fetchWithAuth(`${dashboardWebsiteHost}/orders/get_label`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,

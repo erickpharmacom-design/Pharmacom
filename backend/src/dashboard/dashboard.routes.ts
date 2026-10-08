@@ -2,6 +2,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { SessionValidator } from '../auth/session-validator.js';
 import type { TtlCache } from '../cache/ttl-cache.js';
 import { bearerToken, requireClientId } from '../http/guards.js';
+import type { MelhorEnvioClient } from '../melhor-envio/melhor-envio.client.js';
 import type { DashboardRepository } from './dashboard.repository.js';
 
 export interface DashboardRoutesOptions {
@@ -9,6 +10,8 @@ export interface DashboardRoutesOptions {
   clientId: string;
   sessions: SessionValidator;
   cache: TtlCache;
+  /** null = integração com o Melhor Envio não configurada. */
+  melhorEnvio: MelhorEnvioClient | null;
 }
 
 const SECOND = 1_000;
@@ -43,7 +46,7 @@ const isFresh = (request: FastifyRequest) => /no-cache/i.test(String(request.hea
 
 export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async (
   app,
-  { repo, clientId, sessions, cache },
+  { repo, clientId, sessions, cache, melhorEnvio },
 ) => {
   app.addHook('onRequest', requireClientId(clientId));
   app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -196,6 +199,49 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
         cache.invalidate('athletes-performance');
       }
       return result;
+    },
+  );
+
+  // Mesmo fluxo da Hyperflow: id do envio no banco → PDF da etiqueta (frente) e DACE (verso).
+  app.post<{ Body: { sale_order_id: number } }>(
+    '/orders/get_label',
+    {
+      config: READ_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['sale_order_id'],
+          properties: { sale_order_id: { type: 'integer', minimum: 1 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!melhorEnvio) {
+        return reply.code(503).send({ success: false, message: 'Integração com o Melhor Envio não configurada.' });
+      }
+
+      const orderId = await repo.melhorEnvioOrderId(request.body.sale_order_id);
+      if (!orderId) {
+        return reply.code(404).send({ success: false, message: 'Este pedido ainda não tem etiqueta no Melhor Envio.' });
+      }
+
+      const [label, dace] = await Promise.allSettled([melhorEnvio.labelUrl(orderId), melhorEnvio.daceUrl(orderId)]);
+      if (label.status === 'rejected') {
+        request.log.error({ err: label.reason }, 'falha ao buscar etiqueta no Melhor Envio');
+        return reply.code(502).send({ success: false, message: 'Não foi possível buscar a etiqueta no Melhor Envio.' });
+      }
+      if (!label.value) {
+        return reply.code(409).send({
+          success: false,
+          message: 'A etiqueta ainda está sendo gerada no Melhor Envio. Tente novamente em instantes.',
+        });
+      }
+      // A DACE é complementar: sem ela o front mostra só a etiqueta.
+      if (dace.status === 'rejected') {
+        request.log.warn({ err: dace.reason }, 'falha ao buscar DACE no Melhor Envio');
+      }
+      const verso = dace.status === 'fulfilled' ? dace.value : null;
+      return verso ? { frente: label.value, verso } : { frente: label.value };
     },
   );
 

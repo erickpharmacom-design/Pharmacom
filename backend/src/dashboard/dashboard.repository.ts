@@ -22,6 +22,7 @@ export interface DashboardRepository {
   salePartnerLinkContext(saleOrderId: string): Promise<unknown>;
   linkSaleToPartnerManual(input: LinkSaleInput): Promise<unknown>;
   toggleLabelPrinted(saleOrderId: number): Promise<{ found: boolean; labelPrintedAt: string | null }>;
+  melhorEnvioOrderId(saleOrderId: number): Promise<string | null>;
 }
 
 export interface LinkSaleInput {
@@ -91,6 +92,14 @@ export function createPgDashboardRepository(db: Pick<Pool, 'query'>): DashboardR
         override,
         overrideReason,
       ]),
+
+    async melhorEnvioOrderId(saleOrderId) {
+      const { rows } = await db.query(
+        'select melhor_envio_order_id from orders.get_melhor_envio_order_id_by_sale_order_id($1::bigint)',
+        [saleOrderId],
+      );
+      return rows[0]?.melhor_envio_order_id ?? null;
+    },
 
     async toggleLabelPrinted(saleOrderId) {
       try {

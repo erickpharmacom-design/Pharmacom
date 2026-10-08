@@ -137,3 +137,16 @@ test('toggleLabelPrinted propaga erros de infraestrutura', async () => {
   const db = fakeDb(() => Object.assign(new Error('connection terminated'), { code: '08006' }));
   await assert.rejects(createPgDashboardRepository(db as never).toggleLabelPrinted(42), /connection terminated/);
 });
+
+test('melhorEnvioOrderId usa a função existente e devolve o id', async () => {
+  const db = fakeDb(() => [{ melhor_envio_order_id: 'me-uuid' }]);
+  const id = await createPgDashboardRepository(db as never).melhorEnvioOrderId(42);
+  assert.equal(db.calls[0].sql, 'select melhor_envio_order_id from orders.get_melhor_envio_order_id_by_sale_order_id($1::bigint)');
+  assert.deepEqual(db.calls[0].params, [42]);
+  assert.equal(id, 'me-uuid');
+});
+
+test('melhorEnvioOrderId devolve null quando o pedido não tem envio', async () => {
+  const db = fakeDb(() => []);
+  assert.equal(await createPgDashboardRepository(db as never).melhorEnvioOrderId(42), null);
+});

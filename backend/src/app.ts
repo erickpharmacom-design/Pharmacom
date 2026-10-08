@@ -8,6 +8,7 @@ import { createSessionValidator } from './auth/session-validator.js';
 import { createTtlCache } from './cache/ttl-cache.js';
 import { clientIp } from './client-ip.js';
 import type { DashboardRepository } from './dashboard/dashboard.repository.js';
+import type { MelhorEnvioClient } from './melhor-envio/melhor-envio.client.js';
 import { dashboardRoutes } from './dashboard/dashboard.routes.js';
 
 export interface AppConfig {
@@ -19,6 +20,7 @@ export interface BuildAppOptions {
   config: AppConfig;
   repo: AuthRepository;
   dashboardRepo: DashboardRepository;
+  melhorEnvio?: MelhorEnvioClient | null;
   /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */
   log?: boolean | { stream: Writable };
 }
@@ -37,7 +39,7 @@ const REDACT_PATHS = [
   '*.refresh_token',
 ];
 
-export async function buildApp({ config, repo, dashboardRepo, log }: BuildAppOptions): Promise<FastifyInstance> {
+export async function buildApp({ config, repo, dashboardRepo, melhorEnvio = null, log }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: log
       ? { level: 'info', redact: REDACT_PATHS, ...(typeof log === 'object' ? { stream: log.stream } : {}) }
@@ -90,6 +92,7 @@ export async function buildApp({ config, repo, dashboardRepo, log }: BuildAppOpt
     clientId: config.clientId,
     sessions,
     cache: createTtlCache(),
+    melhorEnvio,
   });
 
   return app;
