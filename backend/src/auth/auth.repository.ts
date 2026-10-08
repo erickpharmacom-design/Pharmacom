@@ -21,7 +21,13 @@ export interface AuthRepository {
   login(email: string, password: string, client: ClientInfo): Promise<LoginOutcome>;
   refresh(refreshToken: string, client: ClientInfo): Promise<SessionTokens | null>;
   logout(accessToken: string): Promise<boolean>;
+  validate(accessToken: string): Promise<ValidSession | null>;
   ping(): Promise<void>;
+}
+
+export interface ValidSession {
+  userId: string;
+  expiresAt: string;
 }
 
 interface SessionRow {
@@ -75,6 +81,20 @@ export function createPgAuthRepository(db: Pick<Pool, 'query'>): AuthRepository 
     async logout(accessToken) {
       const { rows } = await db.query('select sessions_hub.logout($1) as revoked', [accessToken]);
       return rows[0]?.revoked === true;
+    },
+
+    async validate(accessToken) {
+      try {
+        const { rows } = await db.query(
+          'select user_id, expires_at from sessions_hub.validate_session($1)',
+          [accessToken],
+        );
+        const row = rows[0];
+        return row ? { userId: row.user_id, expiresAt: new Date(row.expires_at).toISOString() } : null;
+      } catch (error) {
+        if (isRaisedException(error)) return null;
+        throw error;
+      }
     },
 
     async ping() {

@@ -2,10 +2,12 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { clientIpForDb } from '../client-ip.js';
 import { bearerToken, requireClientId } from '../http/guards.js';
 import type { AuthRepository, ClientInfo } from './auth.repository.js';
+import type { SessionValidator } from './session-validator.js';
 
 export interface AuthRoutesOptions {
   repo: AuthRepository;
   clientId: string;
+  sessions: SessionValidator;
 }
 
 const LOGIN_FAILED = 'Login inválido.';
@@ -46,7 +48,7 @@ const clientInfo = (request: FastifyRequest): ClientInfo => ({
   userAgent: request.headers['user-agent'] ?? null,
 });
 
-export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, { repo, clientId }) => {
+export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, { repo, clientId, sessions }) => {
   app.addHook('onRequest', requireClientId(clientId));
 
   app.post<{ Body: { email: string; password: string } }>(
@@ -96,6 +98,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, { r
     }
 
     const revoked = await repo.logout(token);
+    sessions.forget(token);
     if (!revoked) {
       return reply.code(401).send({ success: false, message: LOGOUT_REFUSED });
     }

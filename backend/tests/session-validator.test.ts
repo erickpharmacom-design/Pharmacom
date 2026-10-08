@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createSessionValidator } from '../src/auth/session-validator.js';
+
+const FAR = '2099-01-01T00:00:00.000Z';
+
+function recordingRepo(result: { userId: string; expiresAt: string } | null = { userId: 'u-1', expiresAt: FAR }) {
+  const tokens: string[] = [];
+  return {
+    tokens,
+    repo: { validate: async (token: string) => { tokens.push(token); return result; } },
+  };
+}
+
+function clock(start = Date.parse('2026-10-08T10:00:00Z')) {
+  let current = start;
+  return { now: () => current, advance: (ms: number) => { current += ms; } };
+}
+
+test('sessão válida fica em cache durante o TTL', async () => {
+  const time = clock();
+  const { tokens, repo } = recordingRepo();
+  const validator = createSessionValidator(repo, { ttlMs: 60_000, now: time.now });
+
+  assert.equal(await validator.validate('tok'), true);
+  time.advance(59_000);
+  assert.equal(await validator.validate('tok'), true);
+  assert.deepEqual(tokens, ['tok']);
+});
+
+test('volta ao banco depois do TTL', async () => {
+  const time = clock();
+  const { tokens, repo } = recordingRepo();
+  const validator = createSessionValidator(repo, { ttlMs: 60_000, now: time.now });
+
+  await validator.validate('tok');
+  time.advance(60_000);
+  await validator.validate('tok');
+  assert.equal(tokens.length, 2);
+});
+
+test('não guarda sessão inválida', async () => {
+  const { tokens, repo } = recordingRepo(null);
+  const validator = createSessionValidator(repo);
+
+  assert.equal(await validator.validate('tok'), false);
+  assert.equal(await validator.validate('tok'), false);
+  assert.equal(tokens.length, 2);
+});
+
+test('não mantém em cache além da expiração da sessão', async () => {
+  const time = clock();
+  const expiresAt = new Date(time.now() + 10_000).toISOString();
+  const { tokens, repo } = recordingRepo({ userId: 'u-1', expiresAt });
+  const validator = createSessionValidator(repo, { ttlMs: 60_000, now: time.now });
+
+  await validator.validate('tok');
+  time.advance(10_000);
+  await validator.validate('tok');
+  assert.equal(tokens.length, 2);
+});
+
+test('forget faz o token ser verificado de novo', async () => {
+  const { tokens, repo } = recordingRepo();
+  const validator = createSessionValidator(repo);
+
+  await validator.validate('tok');
+  validator.forget('tok');
+  await validator.validate('tok');
+  assert.equal(tokens.length, 2);
+});
+
+test('erro do banco é propagado', async () => {
+  const validator = createSessionValidator({ validate: async () => { throw new Error('db down'); } });
+  await assert.rejects(validator.validate('tok'), /db down/);
+});

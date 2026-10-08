@@ -4,6 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { AuthRepository } from './auth/auth.repository.js';
 import { authRoutes } from './auth/auth.routes.js';
+import { createSessionValidator } from './auth/session-validator.js';
 import { clientIp } from './client-ip.js';
 
 export interface AppConfig {
@@ -75,7 +76,8 @@ export async function buildApp({ config, repo, log }: BuildAppOptions): Promise<
     }
   });
 
-  await app.register(authRoutes, { prefix: '/website/users', repo, clientId: config.clientId });
+  const sessions = createSessionValidator(repo);
+  await app.register(authRoutes, { prefix: '/website/users', repo, clientId: config.clientId, sessions });
 
   return app;
 }

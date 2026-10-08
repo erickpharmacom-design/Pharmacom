@@ -85,3 +85,22 @@ test('ping executa select 1', async () => {
   await createPgAuthRepository(db as never).ping();
   assert.equal(db.calls[0].sql, 'select 1');
 });
+
+test('validate chama validate_session e devolve usuário e expiração', async () => {
+  const db = fakeDb(() => [{ session_id: 's-1', user_id: 'u-1', expires_at: new Date('2026-10-08T12:00:00Z') }]);
+  const session = await createPgAuthRepository(db as never).validate('tok');
+
+  assert.equal(db.calls[0].sql, 'select user_id, expires_at from sessions_hub.validate_session($1)');
+  assert.deepEqual(db.calls[0].params, ['tok']);
+  assert.deepEqual(session, { userId: 'u-1', expiresAt: '2026-10-08T12:00:00.000Z' });
+});
+
+test('validate devolve null para sessão inválida ou expirada (P0001)', async () => {
+  const db = fakeDb(() => pgError('invalid or expired session', 'P0001'));
+  assert.equal(await createPgAuthRepository(db as never).validate('tok'), null);
+});
+
+test('validate propaga erros de infraestrutura', async () => {
+  const db = fakeDb(() => pgError('connection terminated', '08006'));
+  await assert.rejects(createPgAuthRepository(db as never).validate('tok'), /connection terminated/);
+});

@@ -19,6 +19,7 @@ export function makeRepo(overrides: Partial<AuthRepository> = {}): AuthRepositor
     login: async () => ({ ok: true, message: 'login successful', session: SESSION }),
     refresh: async () => SESSION,
     logout: async () => true,
+    validate: async (token) => (token === SESSION.access_token ? { userId: SESSION.user_id, expiresAt: '2099-01-01T00:00:00.000Z' } : null),
     ping: async () => {},
     ...overrides,
   };
