@@ -1,21 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPgAuthRepository } from '../src/auth/auth.repository.js';
-
-type Handler = (sql: string, params: unknown[]) => unknown[] | Error;
-
-function fakeDb(handler: Handler) {
-  const calls: Array<{ sql: string; params: unknown[] }> = [];
-  return {
-    calls,
-    query: async (sql: string, params: unknown[] = []) => {
-      calls.push({ sql, params });
-      const result = handler(sql, params);
-      if (result instanceof Error) throw result;
-      return { rows: result };
-    },
-  };
-}
+import { fakeDb } from './fake-db.js';
 
 const client = { ip: '203.0.113.7', userAgent: 'test-agent' };
 const row = {
