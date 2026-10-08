@@ -6,6 +6,8 @@ import type { AuthRepository } from './auth/auth.repository.js';
 import { authRoutes } from './auth/auth.routes.js';
 import { createSessionValidator } from './auth/session-validator.js';
 import { createTtlCache } from './cache/ttl-cache.js';
+import type { CatalogRepository } from './catalog/catalog.repository.js';
+import { catalogRoutes } from './catalog/catalog.routes.js';
 import type { CepClient } from './cep/viacep.client.js';
 import { createViaCepClient } from './cep/viacep.client.js';
 import { clientIp } from './client-ip.js';
@@ -32,6 +34,8 @@ export interface BuildAppOptions {
   cepClient?: CepClient;
   /** Rotas de atletas/parceiros (registradas quando informado). */
   partnersRepo?: PartnersRepository;
+  /** Rotas de produtos/marcas/grupos (registradas quando informado). */
+  catalogRepo?: CatalogRepository;
   /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */
   log?: boolean | { stream: Writable };
 }
@@ -58,6 +62,7 @@ export async function buildApp({
   contactsRepo,
   cepClient = createViaCepClient(),
   partnersRepo,
+  catalogRepo,
   log,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -128,6 +133,10 @@ export async function buildApp({
       // CEP tem cache próprio (24 h, nada invalida): não disputa espaço com os dados das telas.
       cache: createTtlCache(),
     });
+  }
+
+  if (catalogRepo) {
+    await app.register(catalogRoutes, { prefix: '/website', repo: catalogRepo, clientId: config.clientId, sessions, cache });
   }
 
   if (partnersRepo) {

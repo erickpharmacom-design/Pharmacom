@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildApp } from '../src/app.js';
+import type { CatalogRepository } from '../src/catalog/catalog.repository.js';
+import { AUTH_HEADERS, CLIENT_ID, HEADERS, makeDashboardRepo, makeRepo, ORIGIN } from './helpers.js';
+
+function makeCatalogRepo(overrides: Partial<CatalogRepository> = {}) {
+  const calls: Array<[string, unknown[]]> = [];
+  const track =
+    (name: string, value: unknown) =>
+    async (...args: unknown[]) => {
+      calls.push([name, args]);
+      return value;
+    };
+  const repo: CatalogRepository = {
+    listProducts: track('listProducts', [{ id: 1, name: 'Dianabol' }]),
+    searchProducts: track('searchProducts', [{ id: 2 }]),
+    updateProduct: track('updateProduct', [{ id: 5 }]),
+    softDeleteProduct: track('softDeleteProduct', { id: 5, is_deleted: true }),
+    listActiveBrands: track('listActiveBrands', [{ id: 3, name: 'Landerlan' }]),
+    deactivateBrand: track('deactivateBrand', { id: 3, is_active: false }),
+    getProductGroups: track('getProductGroups', [{ id: 4, name: 'Orais' }]),
+    createProductGroup: track('createProductGroup', { success: true, message: 'Grupo de produto criado com sucesso', product_group: { id: 9 } }),
+    updateMinimumStock: track('updateMinimumStock', undefined) as CatalogRepository['updateMinimumStock'],
+    ...overrides,
+  };
+  return { repo, calls };
+}
+
+async function appWith(catalog = makeCatalogRepo()) {
+  const app = await buildApp({
+    config: { allowedOrigins: [ORIGIN], clientId: CLIENT_ID },
+    repo: makeRepo(),
+    dashboardRepo: makeDashboardRepo().repo,
+    catalogRepo: catalog.repo,
+  });
+  return { app, calls: catalog.calls };
+}
+
+const post = (route: string, payload: unknown = {}, headers: Record<string, string> = AUTH_HEADERS) => ({
+  method: 'POST' as const,
+  url: `/website/catalog/${route}`,
+  headers,
+  payload: payload as object,
+});
+
+const PRODUCT = {
+  id: 5, code: 'P5', name: 'Dianabol', supplier_id: 1, group_id: 4, cost_price: 10, sale_price: 30, margin_percent: 66.67,
+  description: null, brand_id: 3, barcode: null, product_type: null, unit_type: null, is_service: false, minimum_stock: 2,
+  notes: 'x', image_url: 'https://x/y.png', is_active: true, replenishment_interval_days: 30, replenishment_cadence_label: null,
+  replenishment_reminder_lead_days: 5, replenishment_is_recurring: true, replenishment_notes: null,
+};
+
+test('list_products repassa filtros e paginação por offset', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('list_products', { p_search: '', p_group_id: null, p_supplier_id: null, p_is_active: null, p_limit: 120, p_offset: 240 }));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), [{ id: 1, name: 'Dianabol' }]);
+  assert.deepEqual(calls, [['listProducts', [{ search: null, groupId: null, supplierId: null, isActive: null, limit: 120, offset: 240 }]]]);
+  await app.close();
+});
+
+test('list_products guarda em cache e update_product limpa', async () => {
+  const { app, calls } = await appWith();
+  const list = post('list_products', { p_limit: 120, p_offset: 0 });
+  await app.inject(list);
+  await app.inject(list);
+  await app.inject(post('update_product', PRODUCT));
+  await app.inject(list);
+  assert.equal(calls.filter(([n]) => n === 'listProducts').length, 2);
+  await app.close();
+});
+
+test('search_products usa search e limit sem prefixo', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('search_products', { search: 'dianabol', limit: 10 }));
+  assert.deepEqual(res.json(), [{ id: 2 }]);
+  assert.deepEqual(calls, [['searchProducts', ['dianabol', 10]]]);
+  await app.close();
+});
+
+test('update_product envia os campos e responde com success', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('update_product', PRODUCT));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), { success: true, message: 'Produto atualizado com sucesso.', payload: [{ id: 5 }] });
+  assert.equal((calls[0][1][0] as Record<string, unknown>).replenishment_is_recurring, true);
+  await app.close();
+});
+
+test('update_product de produto inexistente responde 404', async () => {
+  const { app } = await appWith(makeCatalogRepo({ updateProduct: async () => [] }));
+  const res = await app.inject(post('update_product', PRODUCT));
+  assert.equal(res.statusCode, 404);
+  assert.deepEqual(res.json(), { success: false, message: 'Produto não encontrado.' });
+  await app.close();
+});
+
+test('delete_product faz soft delete', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('delete_product', { id: 5 }));
+  assert.deepEqual(res.json(), { success: true, message: 'Produto excluído com sucesso.', payload: [{ id: 5, is_deleted: true }] });
+  assert.deepEqual(calls, [['softDeleteProduct', ['5']]]);
+  await app.close();
+});
+
+test('marcas: lista e desativa', async () => {
+  const { app, calls } = await appWith();
+  assert.deepEqual((await app.inject(post('list_active_brands', { p_limit: 1000, p_page: 1 }))).json(), [{ id: 3, name: 'Landerlan' }]);
+  const res = await app.inject(post('deactivate_brand_service_role', { id: 3 }));
+  assert.deepEqual(res.json(), { success: true, message: 'Marca removida com sucesso.', payload: [{ id: 3, is_active: false }] });
+  assert.deepEqual(calls, [['listActiveBrands', [1000, 1]], ['deactivateBrand', ['3']]]);
+  await app.close();
+});
+
+test('grupos: lista com client_id do corpo e cria', async () => {
+  const { app, calls } = await appWith();
+  assert.deepEqual((await app.inject(post('get_product_groups', { client_id: 1, limit: 50, page: 2 }))).json(), [{ id: 4, name: 'Orais' }]);
+  const res = await app.inject(post('create_product_group', { name: 'Orais', description: null, is_active: true }));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json().product_group, { id: 9 });
+  assert.deepEqual(calls, [
+    ['getProductGroups', [{ clientId: '1', limit: 50, page: 2 }]],
+    ['createProductGroup', [{ name: 'Orais', description: null, isActive: true }]],
+  ]);
+  await app.close();
+});
+
+test('grupo com nome repetido responde 400 com a mensagem (o front não lê success:false)', async () => {
+  const { app } = await appWith(makeCatalogRepo({
+    createProductGroup: async () => ({ success: false, message: 'Já existe um grupo de produto com esse nome' }),
+  }));
+  const res = await app.inject(post('create_product_group', { name: 'Orais' }));
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.json(), { success: false, message: 'Já existe um grupo de produto com esse nome' });
+  await app.close();
+});
+
+test('estoque mínimo usa product_id e minimum_stock', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('update_minimum_stock_service_role', { product_id: 5, minimum_stock: 3 }));
+  assert.deepEqual(res.json(), { success: true, message: 'Estoque mínimo atualizado.' });
+  assert.deepEqual(calls, [['updateMinimumStock', ['5', 3]]]);
+  await app.close();
+});
+
+test('regra do banco (RAISE) volta como mensagem', async () => {
+  const error = Object.assign(new Error('Marca não encontrada'), { code: 'P0001' });
+  const { app } = await appWith(makeCatalogRepo({ deactivateBrand: async () => { throw error; } }));
+  const res = await app.inject(post('deactivate_brand_service_role', { id: 99 }));
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.json(), { success: false, message: 'Marca não encontrada' });
+  await app.close();
+});
+
+test('rotas de catálogo exigem login e validam ids', async () => {
+  const { app, calls } = await appWith();
+  for (const route of ['list_products', 'search_products', 'update_product', 'delete_product', 'list_active_brands',
+    'deactivate_brand_service_role', 'get_product_groups', 'create_product_group', 'update_minimum_stock_service_role']) {
+    assert.equal((await app.inject(post(route, {}, HEADERS))).statusCode, 401, route);
+  }
+  assert.equal((await app.inject(post('delete_product', { id: 'abc' }))).statusCode, 400);
+  assert.equal((await app.inject(post('update_minimum_stock_service_role', { product_id: 5, minimum_stock: -1 }))).statusCode, 400);
+  assert.equal((await app.inject(post('update_product', { ...PRODUCT, id: null }))).statusCode, 400);
+  assert.deepEqual(calls, []);
+  await app.close();
+});
