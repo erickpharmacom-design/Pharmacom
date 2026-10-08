@@ -316,10 +316,10 @@ export const getLabelUrl = async (saleOrderId: number): Promise<string> => {
 
 export const toggleLabelPrinted = async (saleOrderId: number): Promise<string | null> => {
   const accessToken = getAccessToken();
-  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
-  const response = await fetchWithAuth(`${websiteBackendHost}/orders/toggle_label_printed`, {
+  const response = await fetchWithAuth(`${dashboardWebsiteHost}/orders/toggle_label_printed`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,

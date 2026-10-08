@@ -79,26 +79,26 @@ const GET_ATHLETES_PERFORMANCE_ENDPOINT = dashboardWebsiteHost
 
 const DEFAULT_GET_ATHLETE_ACQUISITION_SALES_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_athlete_acquisition_sales';
-const GET_ATHLETE_ACQUISITION_SALES_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/contacts/get_athlete_acquisition_sales`
+const GET_ATHLETE_ACQUISITION_SALES_ENDPOINT = dashboardWebsiteHost
+  ? `${dashboardWebsiteHost}/contacts/get_athlete_acquisition_sales`
   : DEFAULT_GET_ATHLETE_ACQUISITION_SALES_ENDPOINT;
 
 const DEFAULT_GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_sale_partner_link_context';
-const GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/contacts/get_sale_partner_link_context`
+const GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT = dashboardWebsiteHost
+  ? `${dashboardWebsiteHost}/contacts/get_sale_partner_link_context`
   : DEFAULT_GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT;
 
 const DEFAULT_LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/link_sale_to_partner_manual';
-const LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/contacts/link_sale_to_partner_manual`
+const LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT = dashboardWebsiteHost
+  ? `${dashboardWebsiteHost}/contacts/link_sale_to_partner_manual`
   : DEFAULT_LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT;
 
 const DEFAULT_GET_CLIENT_SALE_ORDERS_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_client_sale_orders';
-const GET_CLIENT_SALE_ORDERS_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/contacts/get_client_sale_orders`
+const GET_CLIENT_SALE_ORDERS_ENDPOINT = dashboardWebsiteHost
+  ? `${dashboardWebsiteHost}/contacts/get_client_sale_orders`
   : DEFAULT_GET_CLIENT_SALE_ORDERS_ENDPOINT;
 
 export type PartnerProfileType = 'athlete' | 'influencer';
