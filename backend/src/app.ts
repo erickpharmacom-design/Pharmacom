@@ -14,6 +14,8 @@ import { contactsRoutes } from './contacts/contacts.routes.js';
 import type { DashboardRepository } from './dashboard/dashboard.repository.js';
 import type { MelhorEnvioClient } from './melhor-envio/melhor-envio.client.js';
 import { dashboardRoutes } from './dashboard/dashboard.routes.js';
+import type { PartnersRepository } from './partners/partners.repository.js';
+import { partnersRoutes } from './partners/partners.routes.js';
 
 export interface AppConfig {
   allowedOrigins: string[];
@@ -28,6 +30,8 @@ export interface BuildAppOptions {
   /** Rotas de clientes/fornecedores/vendedores (registradas quando informado). */
   contactsRepo?: ContactsRepository;
   cepClient?: CepClient;
+  /** Rotas de atletas/parceiros (registradas quando informado). */
+  partnersRepo?: PartnersRepository;
   /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */
   log?: boolean | { stream: Writable };
 }
@@ -53,6 +57,7 @@ export async function buildApp({
   melhorEnvio = null,
   contactsRepo,
   cepClient = createViaCepClient(),
+  partnersRepo,
   log,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -100,13 +105,15 @@ export async function buildApp({
   });
 
   const sessions = createSessionValidator(repo);
+  // Cache único: uma gravação em uma área pode limpar dados de outra (ex.: parceiro → tela Início).
+  const cache = createTtlCache();
   await app.register(authRoutes, { prefix: '/website/users', repo, clientId: config.clientId, sessions });
   await app.register(dashboardRoutes, {
     prefix: '/website',
     repo: dashboardRepo,
     clientId: config.clientId,
     sessions,
-    cache: createTtlCache(),
+    cache,
     melhorEnvio,
   });
 
@@ -117,8 +124,12 @@ export async function buildApp({
       cep: cepClient,
       clientId: config.clientId,
       sessions,
-      cache: createTtlCache(),
+      cache,
     });
+  }
+
+  if (partnersRepo) {
+    await app.register(partnersRoutes, { prefix: '/website', repo: partnersRepo, clientId: config.clientId, sessions, cache });
   }
 
   return app;

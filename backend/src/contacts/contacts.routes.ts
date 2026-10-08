@@ -2,6 +2,7 @@ import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 import type { SessionValidator } from '../auth/session-validator.js';
 import type { TtlCache } from '../cache/ttl-cache.js';
 import type { CepClient } from '../cep/viacep.client.js';
+import { sendDbError as sendGenericDbError } from '../http/db-errors.js';
 import { requireClientId, requireSession } from '../http/guards.js';
 import type { ContactsRepository, DeactivateResult } from './contacts.repository.js';
 
@@ -53,32 +54,9 @@ const SUPPLIER_TEXT_FIELDS = [
 const clientSchema = fieldsSchema(CLIENT_TEXT_FIELDS, { seller_id: optionalId });
 const supplierSchema = fieldsSchema(SUPPLIER_TEXT_FIELDS);
 
-const pgCode = (error: unknown) => (error as { code?: unknown } | null)?.code;
 
-// Erros do banco que o usuário consegue resolver viram 4xx com mensagem legível;
-// o resto sobe para o tratador global (500 genérico).
-const sendDbError = (reply: FastifyReply, error: unknown) => {
-  const code = String(pgCode(error) ?? '');
-  if (code === 'P0001') {
-    // Mensagens de regra em português passam; as que expõem detalhes internos não.
-    const message = (error as Error).message;
-    const internal = /service_role|\b[a-z_]+\.[a-z_]+\b/i.test(message);
-    return reply.code(400).send({
-      success: false,
-      message: internal ? 'Não foi possível salvar. Revise os dados e tente novamente.' : message,
-    });
-  }
-  if (code === '23505') {
-    return reply.code(409).send({ success: false, message: 'Já existe um cadastro com esses dados.' });
-  }
-  if (code === '23503') {
-    return reply.code(400).send({ success: false, message: 'Tipo de contato ou vendedor inválido.' });
-  }
-  if (code.startsWith('22') || code === '23502' || code === '23514') {
-    return reply.code(400).send({ success: false, message: 'Dados inválidos. Revise os campos e tente novamente.' });
-  }
-  throw error;
-};
+const sendDbError = (reply: FastifyReply, error: unknown) =>
+  sendGenericDbError(reply, error, { foreignKey: 'Tipo de contato ou vendedor inválido.' });
 
 const saved = (message: string, row: unknown) => ({ success: true, message, payload: [row] });
 
