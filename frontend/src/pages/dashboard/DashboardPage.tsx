@@ -504,13 +504,14 @@ const DashboardPage = () => {
       // O backend guarda os pedidos em cache por alguns segundos (compartilhado entre
       // usuários); pede dados novos para o cache dele não devolver o estado antigo.
       requestFresh();
-      void queryClient.invalidateQueries({ queryKey: ordersKey });
     } catch (err) {
       setOrders((prev) =>
         prev.map((o) => (o.sale_order_id === orderId ? { ...o, label_printed_at: currentPrintedAt } : o))
       );
       setActionError(err instanceof Error ? err.message : 'Falha ao atualizar status de impressão.');
     } finally {
+      // Sempre recarrega: o cancelQueries acima pode ter interrompido a busca do período.
+      void queryClient.invalidateQueries({ queryKey: ordersKey });
       setTogglingIds((s) => { const n = new Set(s); n.delete(orderId); return n; });
     }
   }, [queryClient, ordersKey, setOrders]);

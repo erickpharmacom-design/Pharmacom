@@ -14,6 +14,14 @@ export interface MelhorEnvioConfig {
 }
 
 // Mesmas chamadas que o fluxo get_label da Hyperflow fazia.
+const isHttpsUrl = (value: string) => {
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 export function createMelhorEnvioClient({
   token,
   email,
@@ -43,6 +51,8 @@ export function createMelhorEnvioClient({
         'User-Agent': `Pharmacom (${email})`,
       },
       signal,
+      // Chamada autenticada: não segue redirecionamento para outro lugar com o token.
+      redirect: 'error',
     });
 
     // 404/422: arquivo não existe ou ainda está sendo gerado (E-PRT-0011).
@@ -51,7 +61,8 @@ export function createMelhorEnvioClient({
 
     const body = (await response.json().catch(() => null)) as unknown;
     const url = typeof body === 'string' ? body : (body as { url?: unknown } | null)?.url;
-    if (typeof url !== 'string' || !url.startsWith('http')) {
+    // O link vai para dentro do HTML da página de impressão: só https válido passa.
+    if (typeof url !== 'string' || !isHttpsUrl(url)) {
       throw new Error(`Resposta do Melhor Envio sem URL em /imprimir/${path}`);
     }
     return url;

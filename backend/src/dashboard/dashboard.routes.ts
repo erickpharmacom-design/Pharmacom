@@ -206,7 +206,8 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
   app.post<{ Body: { sale_order_id: number } }>(
     '/orders/get_label',
     {
-      config: READ_RATE_LIMIT,
+      // Cada etiqueta faz 2 chamadas ao Melhor Envio: limite igual ao das gravações.
+      config: WRITE_RATE_LIMIT,
       schema: {
         body: {
           type: 'object',
@@ -233,7 +234,7 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
       if (!label.value) {
         return reply.code(409).send({
           success: false,
-          message: 'A etiqueta ainda está sendo gerada no Melhor Envio. Tente novamente em instantes.',
+          message: 'Etiqueta indisponível no Melhor Envio no momento. Tente novamente em instantes.',
         });
       }
       // A DACE é complementar: sem ela o front mostra só a etiqueta.

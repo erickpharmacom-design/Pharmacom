@@ -60,14 +60,14 @@ test('pedido sem envio no Melhor Envio responde 404', async () => {
   await app.close();
 });
 
-test('etiqueta ainda sendo gerada responde 409', async () => {
+test('etiqueta indisponível no Melhor Envio responde 409', async () => {
   const me = makeMelhorEnvio({ labelUrl: async () => null });
   const { app } = await appWith({ melhorEnvio: me.client });
   const res = await app.inject(LABEL);
   assert.equal(res.statusCode, 409);
   assert.deepEqual(res.json(), {
     success: false,
-    message: 'A etiqueta ainda está sendo gerada no Melhor Envio. Tente novamente em instantes.',
+    message: 'Etiqueta indisponível no Melhor Envio no momento. Tente novamente em instantes.',
   });
   await app.close();
 });
@@ -104,5 +104,14 @@ test('exige login e sale_order_id válido', async () => {
   assert.equal((await app.inject({ ...LABEL, headers: HEADERS })).statusCode, 401);
   assert.equal((await app.inject({ ...LABEL, payload: { sale_order_id: 'abc' } })).statusCode, 400);
   assert.equal((await app.inject({ ...LABEL, payload: {} })).statusCode, 400);
+  await app.close();
+});
+
+test('etiqueta tem limite de 60 por minuto (cada uma chama o Melhor Envio 2 vezes)', async () => {
+  const { app } = await appWith();
+  for (let i = 0; i < 60; i += 1) {
+    assert.equal((await app.inject(LABEL)).statusCode, 200);
+  }
+  assert.equal((await app.inject(LABEL)).statusCode, 429);
   await app.close();
 });

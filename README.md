@@ -70,6 +70,7 @@ fly deploy --ha=false                     # 1 máquina (o padrão do Fly cria 2 
 curl https://pharmacom-hub-api.fly.dev/health   # {"ok":true}
 ```
 
+Configure os secrets do Melhor Envio **antes** de ligar `VITE_DASHBOARD_API_URL` (senão a impressão de etiquetas responde 503).
 Depois, na Vercel: `VITE_AUTH_API_URL` e `VITE_DASHBOARD_API_URL` = `https://pharmacom-hub-api.fly.dev` e redeploy (cada grupo liga/desliga sozinho).
 **Rollback:** remover a variável do grupo (`VITE_AUTH_API_URL` ou `VITE_DASHBOARD_API_URL`) na Vercel e redeploy; aquele grupo volta para a Hyperflow.
 

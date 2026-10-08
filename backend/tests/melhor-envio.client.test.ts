@@ -29,6 +29,7 @@ test('busca o PDF da etiqueta com os headers que o Melhor Envio exige', async ()
   assert.equal(headers.get('accept'), 'application/json');
   assert.equal(headers.get('user-agent'), 'Pharmacom (ops@pharmacom.test)');
   assert.equal(calls[0].init.method, 'GET');
+  assert.equal(calls[0].init.redirect, 'error');
 });
 
 test('busca a DACE no endpoint próprio', async () => {
@@ -79,4 +80,16 @@ test('demora além do limite vira erro', async () => {
     })) as unknown as typeof fetch;
   const client = createMelhorEnvioClient({ ...config, fetch: fetchFn, timeoutMs: 20 });
   await assert.rejects(client.labelUrl('order-1'));
+});
+
+test('recusa link que não seja https', async () => {
+  const { fetchFn } = fakeFetch(() => json('http://inseguro.example/etiqueta.pdf'));
+  const client = createMelhorEnvioClient({ ...config, fetch: fetchFn });
+  await assert.rejects(client.labelUrl('order-1'), /sem URL/);
+});
+
+test('recusa texto que não é URL', async () => {
+  const { fetchFn } = fakeFetch(() => json("https-'onclick=alert(1)"));
+  const client = createMelhorEnvioClient({ ...config, fetch: fetchFn });
+  await assert.rejects(client.labelUrl('order-1'), /sem URL/);
 });

@@ -23,4 +23,8 @@ const shutdown = async () => {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
+if (!config.melhorEnvio) {
+  app.log.warn('MELHOR_ENVIO_TOKEN não configurado: a impressão de etiquetas (get_label) responderá 503');
+}
+
 await app.listen({ host: '0.0.0.0', port: config.port });
