@@ -107,3 +107,35 @@ test('entradas vencidas saem antes de despejar uma válida', async () => {
 
   assert.equal(source.calls(), 3);
 });
+
+test('invalidate remove as entradas com o prefixo e mantém as outras', async () => {
+  const cache = createTtlCache();
+  const source = counter('x');
+
+  await cache.get('sales:2026-10-01', 60_000, source.load);
+  await cache.get('sales:2026-10-02', 60_000, source.load);
+  await cache.get('scoreboard:2026-10-08', 60_000, source.load);
+  cache.invalidate('sales:');
+  await cache.get('sales:2026-10-01', 60_000, source.load);
+  await cache.get('scoreboard:2026-10-08', 60_000, source.load);
+
+  assert.equal(source.calls(), 4);
+});
+
+test('consulta em andamento durante invalidate não grava dado antigo', async () => {
+  const cache = createTtlCache();
+  let calls = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const load = async () => {
+    calls += 1;
+    if (calls === 1) await gate;
+    return calls;
+  };
+
+  const old = cache.get('sales:x', 60_000, load);
+  cache.invalidate('sales:');
+  release();
+  await old;
+  assert.equal(await cache.get('sales:x', 60_000, load), 2);
+});

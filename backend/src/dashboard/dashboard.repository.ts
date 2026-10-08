@@ -17,7 +17,24 @@ export interface DashboardRepository {
   ordersWithSellers(range: DateRange): Promise<unknown>;
   sellersReport(range: DateRange): Promise<unknown>;
   athletesPerformance(): Promise<unknown>;
+  athleteAcquisitionSales(athleteId: string | null): Promise<unknown>;
+  clientSaleOrders(clientPhone: string): Promise<unknown>;
+  salePartnerLinkContext(saleOrderId: string): Promise<unknown>;
+  linkSaleToPartnerManual(input: LinkSaleInput): Promise<unknown>;
+  toggleLabelPrinted(saleOrderId: number): Promise<{ found: boolean; labelPrintedAt: string | null }>;
 }
+
+export interface LinkSaleInput {
+  saleOrderId: string;
+  partnerId: string;
+  notes: string | null;
+  override: boolean;
+  overrideReason: string | null;
+}
+
+// RAISE EXCEPTION sem SQLSTATE explícito chega como P0001.
+const isRaisedException = (error: unknown) =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P0001';
 
 // Só chama funções existentes e somente leitura. Funções que retornam tabela
 // passam por jsonb_agg para numeric/bigint chegarem ao front como números.
@@ -49,5 +66,41 @@ export function createPgDashboardRepository(db: Pick<Pool, 'query'>): DashboardR
 
     athletesPerformance: () =>
       list("select coalesce(jsonb_agg(t), '[]'::jsonb) as result from contacts.get_athletes_performance() t", []),
+
+    athleteAcquisitionSales: (athleteId) =>
+      list(
+        "select coalesce(jsonb_agg(t), '[]'::jsonb) as result from contacts.get_athlete_acquisition_sales($1) t",
+        [athleteId],
+      ),
+
+    clientSaleOrders: (clientPhone) =>
+      list(
+        "select coalesce(jsonb_agg(t), '[]'::jsonb) as result from contacts.get_client_sale_orders($1) t",
+        [clientPhone],
+      ),
+
+    salePartnerLinkContext: (saleOrderId) =>
+      single('select contacts.get_sale_partner_link_context($1) as result', [saleOrderId]),
+
+    // Grava pela função existente, que valida parceiro, venda paga e override por conta própria.
+    linkSaleToPartnerManual: ({ saleOrderId, partnerId, notes, override, overrideReason }) =>
+      single('select contacts.link_sale_to_partner_manual($1, $2, $3, $4, $5) as result', [
+        saleOrderId,
+        partnerId,
+        notes,
+        override,
+        overrideReason,
+      ]),
+
+    async toggleLabelPrinted(saleOrderId) {
+      try {
+        const result = await single('select orders.toggle_label_printed($1::bigint) as result', [saleOrderId]);
+        return { found: true, labelPrintedAt: result ? new Date(result as string | Date).toISOString() : null };
+      } catch (error) {
+        // A função lança quando o pedido não tem rastreio cadastrado.
+        if (isRaisedException(error)) return { found: false, labelPrintedAt: null };
+        throw error;
+      }
+    },
   };
 }

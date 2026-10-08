@@ -25,8 +25,10 @@ const TTL = {
 };
 
 const READ_RATE_LIMIT = { rateLimit: { max: 120, timeWindow: '1 minute' } };
+const WRITE_RATE_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } };
 
 const date = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
+const numericId = { type: 'string', pattern: '^\\d{1,18}$' };
 const periodBody = (extra: Record<string, unknown> = {}) => ({
   body: {
     type: 'object',
@@ -117,5 +119,107 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
 
   app.post('/contacts/get_athletes_performance', { config: READ_RATE_LIMIT }, async (request) =>
     cached(request, 'athletes-performance', TTL.athletesPerformance, () => repo.athletesPerformance()),
+  );
+
+  // ── Ações da tela (sob demanda, sem cache) ──────────────────────────────────
+
+  app.post<{ Body: { p_athlete_id?: string } | undefined }>(
+    '/contacts/get_athlete_acquisition_sales',
+    {
+      config: READ_RATE_LIMIT,
+      schema: { body: { type: 'object', properties: { p_athlete_id: numericId } } },
+    },
+    async (request) => repo.athleteAcquisitionSales(request.body?.p_athlete_id ?? null),
+  );
+
+  app.post<{ Body: { p_client_phone: string } }>(
+    '/contacts/get_client_sale_orders',
+    {
+      config: READ_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['p_client_phone'],
+          properties: { p_client_phone: { type: 'string', minLength: 1, maxLength: 40 } },
+        },
+      },
+    },
+    async (request) => repo.clientSaleOrders(request.body.p_client_phone),
+  );
+
+  app.post<{ Body: { p_sale_order_id: string } }>(
+    '/contacts/get_sale_partner_link_context',
+    {
+      config: READ_RATE_LIMIT,
+      schema: { body: { type: 'object', required: ['p_sale_order_id'], properties: { p_sale_order_id: numericId } } },
+    },
+    async (request) => repo.salePartnerLinkContext(request.body.p_sale_order_id),
+  );
+
+  app.post<{
+    Body: {
+      p_sale_order_id: string;
+      p_partner_id: string;
+      p_notes?: string;
+      p_override?: boolean;
+      p_override_reason?: string;
+    };
+  }>(
+    '/contacts/link_sale_to_partner_manual',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['p_sale_order_id', 'p_partner_id'],
+          properties: {
+            p_sale_order_id: numericId,
+            p_partner_id: numericId,
+            p_notes: { type: 'string', maxLength: 500 },
+            p_override: { type: 'boolean' },
+            p_override_reason: { type: 'string', maxLength: 500 },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const body = request.body;
+      const result = await repo.linkSaleToPartnerManual({
+        saleOrderId: body.p_sale_order_id,
+        partnerId: body.p_partner_id,
+        notes: body.p_notes ?? null,
+        override: body.p_override ?? false,
+        overrideReason: body.p_override_reason ?? null,
+      });
+      // A função devolve success:false (sem lançar) quando recusa o vínculo.
+      if ((result as { success?: unknown } | null)?.success !== false) {
+        cache.invalidate('athletes-performance');
+      }
+      return result;
+    },
+  );
+
+  app.post<{ Body: { sale_order_id: number } }>(
+    '/orders/toggle_label_printed',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['sale_order_id'],
+          properties: { sale_order_id: { type: 'integer', minimum: 1 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { found, labelPrintedAt } = await repo.toggleLabelPrinted(request.body.sale_order_id);
+      if (!found) {
+        return reply.code(404).send({ success: false, message: 'Rastreio não encontrado para este pedido.' });
+      }
+      // Pedidos ficam em cache compartilhado; sem isso a tela traria o estado antigo.
+      cache.invalidate('sales:');
+      cache.invalidate('orders-sellers:');
+      return { label_printed_at: labelPrintedAt };
+    },
   );
 };

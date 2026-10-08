@@ -1,5 +1,7 @@
 export interface TtlCache {
   get<T>(key: string, ttlMs: number, load: () => Promise<T>, options?: { fresh?: boolean }): Promise<T>;
+  /** Descarta as entradas cujo nome começa com o prefixo (ex.: depois de uma gravação). */
+  invalidate(prefix: string): void;
 }
 
 interface Entry {
@@ -13,6 +15,8 @@ interface Entry {
 export function createTtlCache({ maxEntries = 100, now = Date.now } = {}): TtlCache {
   const entries = new Map<string, Entry>();
   const inflight = new Map<string, Promise<unknown>>();
+  // Muda a cada invalidate: uma consulta que começou antes não grava o resultado (pode estar velho).
+  let epoch = 0;
 
   const store = (key: string, value: unknown, ttlMs: number) => {
     entries.delete(key);
@@ -40,14 +44,23 @@ export function createTtlCache({ maxEntries = 100, now = Date.now } = {}): TtlCa
       const pending = inflight.get(key);
       if (pending) return pending as Promise<T>;
 
+      const startedEpoch = epoch;
       const request = load()
         .then((value) => {
-          store(key, value, ttlMs);
+          if (startedEpoch === epoch) store(key, value, ttlMs);
           return value;
         })
-        .finally(() => inflight.delete(key));
+        .finally(() => {
+          if (inflight.get(key) === request) inflight.delete(key);
+        });
       inflight.set(key, request);
       return request;
+    },
+
+    invalidate(prefix) {
+      epoch += 1;
+      for (const key of entries.keys()) if (key.startsWith(prefix)) entries.delete(key);
+      for (const key of inflight.keys()) if (key.startsWith(prefix)) inflight.delete(key);
     },
   };
 }
