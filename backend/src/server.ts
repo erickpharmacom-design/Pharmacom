@@ -1,6 +1,7 @@
 import { buildApp } from './app.js';
 import { createPgAuthRepository } from './auth/auth.repository.js';
 import { loadConfig } from './config.js';
+import { createPgContactsRepository } from './contacts/contacts.repository.js';
 import { createPgDashboardRepository } from './dashboard/dashboard.repository.js';
 import { createPool } from './db.js';
 import { createMelhorEnvioClient } from './melhor-envio/melhor-envio.client.js';
@@ -11,6 +12,7 @@ const app = await buildApp({
   config,
   repo: createPgAuthRepository(pool),
   dashboardRepo: createPgDashboardRepository(pool),
+  contactsRepo: createPgContactsRepository(pool),
   melhorEnvio: config.melhorEnvio ? createMelhorEnvioClient(config.melhorEnvio) : null,
   log: true,
 });

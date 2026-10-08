@@ -6,7 +6,11 @@ import type { AuthRepository } from './auth/auth.repository.js';
 import { authRoutes } from './auth/auth.routes.js';
 import { createSessionValidator } from './auth/session-validator.js';
 import { createTtlCache } from './cache/ttl-cache.js';
+import type { CepClient } from './cep/viacep.client.js';
+import { createViaCepClient } from './cep/viacep.client.js';
 import { clientIp } from './client-ip.js';
+import type { ContactsRepository } from './contacts/contacts.repository.js';
+import { contactsRoutes } from './contacts/contacts.routes.js';
 import type { DashboardRepository } from './dashboard/dashboard.repository.js';
 import type { MelhorEnvioClient } from './melhor-envio/melhor-envio.client.js';
 import { dashboardRoutes } from './dashboard/dashboard.routes.js';
@@ -21,6 +25,9 @@ export interface BuildAppOptions {
   repo: AuthRepository;
   dashboardRepo: DashboardRepository;
   melhorEnvio?: MelhorEnvioClient | null;
+  /** Rotas de clientes/fornecedores/vendedores (registradas quando informado). */
+  contactsRepo?: ContactsRepository;
+  cepClient?: CepClient;
   /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */
   log?: boolean | { stream: Writable };
 }
@@ -39,7 +46,15 @@ const REDACT_PATHS = [
   '*.refresh_token',
 ];
 
-export async function buildApp({ config, repo, dashboardRepo, melhorEnvio = null, log }: BuildAppOptions): Promise<FastifyInstance> {
+export async function buildApp({
+  config,
+  repo,
+  dashboardRepo,
+  melhorEnvio = null,
+  contactsRepo,
+  cepClient = createViaCepClient(),
+  log,
+}: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: log
       ? { level: 'info', redact: REDACT_PATHS, ...(typeof log === 'object' ? { stream: log.stream } : {}) }
@@ -94,6 +109,17 @@ export async function buildApp({ config, repo, dashboardRepo, melhorEnvio = null
     cache: createTtlCache(),
     melhorEnvio,
   });
+
+  if (contactsRepo) {
+    await app.register(contactsRoutes, {
+      prefix: '/website',
+      repo: contactsRepo,
+      cep: cepClient,
+      clientId: config.clientId,
+      sessions,
+      cache: createTtlCache(),
+    });
+  }
 
   return app;
 }
