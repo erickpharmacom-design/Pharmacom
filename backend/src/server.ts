@@ -5,6 +5,7 @@ import { createPgContactsRepository } from './contacts/contacts.repository.js';
 import { createPgDashboardRepository } from './dashboard/dashboard.repository.js';
 import { createPgCatalogRepository } from './catalog/catalog.repository.js';
 import { createPool } from './db.js';
+import { createPgInventoryRepository } from './inventory/inventory.repository.js';
 import { createPgPartnersRepository } from './partners/partners.repository.js';
 import { createMelhorEnvioClient } from './melhor-envio/melhor-envio.client.js';
 
@@ -17,6 +18,7 @@ const app = await buildApp({
   contactsRepo: createPgContactsRepository(pool),
   partnersRepo: createPgPartnersRepository(pool),
   catalogRepo: createPgCatalogRepository(pool),
+  inventoryRepo: createPgInventoryRepository(pool),
   melhorEnvio: config.melhorEnvio ? createMelhorEnvioClient(config.melhorEnvio) : null,
   log: true,
 });

@@ -16,6 +16,8 @@ import { contactsRoutes } from './contacts/contacts.routes.js';
 import type { DashboardRepository } from './dashboard/dashboard.repository.js';
 import type { MelhorEnvioClient } from './melhor-envio/melhor-envio.client.js';
 import { dashboardRoutes } from './dashboard/dashboard.routes.js';
+import type { InventoryRepository } from './inventory/inventory.repository.js';
+import { inventoryRoutes } from './inventory/inventory.routes.js';
 import type { PartnersRepository } from './partners/partners.repository.js';
 import { partnersRoutes } from './partners/partners.routes.js';
 
@@ -36,6 +38,8 @@ export interface BuildAppOptions {
   partnersRepo?: PartnersRepository;
   /** Rotas de produtos/marcas/grupos (registradas quando informado). */
   catalogRepo?: CatalogRepository;
+  /** Rotas de movimentações de estoque (registradas quando informado). */
+  inventoryRepo?: InventoryRepository;
   /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */
   log?: boolean | { stream: Writable };
 }
@@ -63,6 +67,7 @@ export async function buildApp({
   cepClient = createViaCepClient(),
   partnersRepo,
   catalogRepo,
+  inventoryRepo,
   log,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -137,6 +142,10 @@ export async function buildApp({
 
   if (catalogRepo) {
     await app.register(catalogRoutes, { prefix: '/website', repo: catalogRepo, clientId: config.clientId, sessions, cache });
+  }
+
+  if (inventoryRepo) {
+    await app.register(inventoryRoutes, { prefix: '/website', repo: inventoryRepo, clientId: config.clientId, sessions, cache });
   }
 
   if (partnersRepo) {
