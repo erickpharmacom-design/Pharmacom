@@ -36,6 +36,7 @@ Rotas (mesmo contrato da Hyperflow):
 |---|---|---|
 | Login | `POST /website/users/login`, `/refresh-token`, `/logout` | `VITE_AUTH_API_URL` |
 | Tela Início | `POST /website/orders/get_scoreboard`, `/orders/get_sales`, `/orders/get_orders_with_sellers`, `/reports/vendedores`, `/dashboard/get_crm_indicators`, `/contacts/get_athletes_performance` | `VITE_DASHBOARD_API_URL` |
+| Ações da tela Início | `POST /website/contacts/get_athlete_acquisition_sales`, `/contacts/get_client_sale_orders`, `/contacts/get_sale_partner_link_context`, `/contacts/link_sale_to_partner_manual` (grava), `/orders/toggle_label_printed` (grava) — sem cache; gravações limpam o cache relacionado | `VITE_DASHBOARD_API_URL` |
 | Saúde | `GET /health` | — |
 
 As rotas da tela Início exigem `Authorization: Bearer` válido e têm cache em memória
