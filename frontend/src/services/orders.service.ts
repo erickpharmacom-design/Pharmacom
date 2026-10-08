@@ -21,7 +21,16 @@ const dashboardHeaders = (accessToken: string): Record<string, string> => ({
   ...freshHeaders(usesOwnDashboardApi)
 });
 
-const buildLabelPageUrl = (frente: string, verso: string): string => {
+// As URLs vêm de fora (Melhor Envio): só https e escapadas para o atributo HTML.
+const escapeLabelUrl = (value: string): string => {
+  const url = new URL(value);
+  if (url.protocol !== 'https:') throw new Error('URL de etiqueta inválida.');
+  return url.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+};
+
+const buildLabelPageUrl = (rawFrente: string, rawVerso: string): string => {
+  const frente = escapeLabelUrl(rawFrente);
+  const verso = escapeLabelUrl(rawVerso);
   const html = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -43,7 +52,7 @@ const buildLabelPageUrl = (frente: string, verso: string): string => {
 </head>
 <body>
 <div class="toolbar">
-  <button onclick="window.open('${frente}','_blank');window.open('${verso}','_blank')">Imprimir</button>
+  <button onclick="document.querySelectorAll('iframe').forEach(function (f) { window.open(f.src, '_blank'); })">Imprimir</button>
   <span>Clique em Imprimir para abrir cada página</span>
 </div>
 <div class="pages">
