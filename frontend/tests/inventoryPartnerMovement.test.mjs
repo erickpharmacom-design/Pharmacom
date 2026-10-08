@@ -25,7 +25,7 @@ const moduleCode = transpiled.outputText
 await fs.writeFile(path.join(tempDir, 'inventory.mjs'), moduleCode, 'utf8');
 await fs.writeFile(path.join(tempDir, 'products.mjs'), 'export const clearProductsCatalogCache = () => {}; export const getProductsCatalog = async () => [];', 'utf8');
 await fs.writeFile(path.join(tempDir, 'payloadGuards.mjs'), 'export const normalizeOptionalDate = (value) => value; export const sanitizeDateLikeFields = (value) => value;', 'utf8');
-await fs.writeFile(path.join(tempDir, 'api.mjs'), `export const backendClientId = ''; export const websiteBackendHost = ''; export const getAccessToken = () => ''; export const getCurrentUserId = () => ''; export const getErrorMessage = () => ''; export const notifyUnauthorized = () => {}; export const parseNumberSafe = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback; export const fetchWithAuth = async () => new Response('{}');`, 'utf8');
+await fs.writeFile(path.join(tempDir, 'api.mjs'), `export const backendClientId = ''; export const inventoryWebsiteHost = ''; export const usesOwnInventoryApi = false; export const getAccessToken = () => ''; export const getCurrentUserId = () => ''; export const getErrorMessage = () => ''; export const notifyUnauthorized = () => {}; export const parseNumberSafe = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback; export const fetchWithAuth = async () => new Response('{}');`, 'utf8');
 
 const { extractStockMovements } = await import(pathToFileURL(path.join(tempDir, 'inventory.mjs')).href);
 
