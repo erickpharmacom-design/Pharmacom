@@ -54,7 +54,6 @@ const SUPPLIER_TEXT_FIELDS = [
 const clientSchema = fieldsSchema(CLIENT_TEXT_FIELDS, { seller_id: optionalId });
 const supplierSchema = fieldsSchema(SUPPLIER_TEXT_FIELDS);
 
-
 const sendDbError = (reply: FastifyReply, error: unknown) =>
   sendGenericDbError(reply, error, { foreignKey: 'Tipo de contato ou vendedor inválido.' });
 

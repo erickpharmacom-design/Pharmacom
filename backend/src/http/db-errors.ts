@@ -16,6 +16,10 @@ export const sendDbError = (
     const internal = /service_role|\b[a-z_]+\.[a-z_]+\b/i.test(message);
     return reply.code(400).send({ success: false, message: internal ? GENERIC : message });
   }
+  if (code === '42883') {
+    // Função chamada sem um parâmetro obrigatório (o cliente não enviou o campo).
+    return reply.code(400).send({ success: false, message: 'Dados incompletos. Preencha todos os campos obrigatórios.' });
+  }
   if (code === '23505') {
     return reply.code(409).send({ success: false, message: 'Já existe um cadastro com esses dados.' });
   }

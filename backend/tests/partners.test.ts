@@ -166,3 +166,28 @@ test('corpo que não é objeto responde 400', async () => {
   assert.deepEqual(calls, []);
   await app.close();
 });
+
+test('p_user_id vem da sessão, não do navegador', async () => {
+  const { app, calls } = await appWith();
+  await app.inject(post('create_partner_cash_payment', { p_agreement_id: '1', p_partner_id: '2', p_account_id: '3', p_amount: '10.00', p_user_id: 'outro-usuario' }));
+  await app.inject(post('create_partner_with_products', { p_name: 'X' }));
+  assert.equal(calls[0][1].p_user_id, 'user-1');
+  assert.equal(calls[1][1].p_user_id, 'user-1');
+  await app.close();
+});
+
+test('rotas sem p_user_id na assinatura não recebem o campo', async () => {
+  const { app, calls } = await appWith();
+  await app.inject(post('create_athlete_lead', { p_athlete_id: '1', p_phone: '1' }));
+  assert.equal('p_user_id' in calls[0][1], false);
+  await app.close();
+});
+
+test('campo obrigatório faltando (42883) responde 400', async () => {
+  const error = Object.assign(new Error('function contacts.delete_athlete() does not exist'), { code: '42883' });
+  const { app } = await appWith(makePartnersRepo({}, error));
+  const res = await app.inject(post('delete_athlete', {}));
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.json(), { success: false, message: 'Dados incompletos. Preencha todos os campos obrigatórios.' });
+  await app.close();
+});

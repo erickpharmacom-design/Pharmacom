@@ -66,6 +66,7 @@ export async function buildApp({
       : false,
     bodyLimit: 10 * 1024,
   });
+  app.decorateRequest('sessionUserId', null);
 
   await app.register(cors, {
     origin: config.allowedOrigins,
@@ -106,7 +107,7 @@ export async function buildApp({
 
   const sessions = createSessionValidator(repo);
   // Cache único: uma gravação em uma área pode limpar dados de outra (ex.: parceiro → tela Início).
-  const cache = createTtlCache();
+  const cache = createTtlCache({ maxEntries: 300 });
   await app.register(authRoutes, { prefix: '/website/users', repo, clientId: config.clientId, sessions });
   await app.register(dashboardRoutes, {
     prefix: '/website',
@@ -124,7 +125,8 @@ export async function buildApp({
       cep: cepClient,
       clientId: config.clientId,
       sessions,
-      cache,
+      // CEP tem cache próprio (24 h, nada invalida): não disputa espaço com os dados das telas.
+      cache: createTtlCache(),
     });
   }
 

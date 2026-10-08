@@ -3,7 +3,7 @@ import type { SessionValidator } from '../auth/session-validator.js';
 import type { TtlCache } from '../cache/ttl-cache.js';
 import { sendDbError } from '../http/db-errors.js';
 import { requireClientId, requireSession } from '../http/guards.js';
-import type { PartnerFunctionName, PartnersRepository } from './partners.repository.js';
+import { PARTNER_FUNCTIONS, type PartnerFunctionName, type PartnersRepository } from './partners.repository.js';
 
 export interface PartnersRoutesOptions {
   repo: PartnersRepository;
@@ -79,9 +79,12 @@ export const partnersRoutes: FastifyPluginAsync<PartnersRoutesOptions> = async (
       },
       async (request, reply) => {
         const body = request.body ?? {};
+        const args = spec.mapBody ? spec.mapBody(body) : { ...body };
+        // Quem registra pagamento/estoque é o usuário da sessão, não o id que o navegador mandou.
+        if ('p_user_id' in PARTNER_FUNCTIONS[spec.fn].params) args.p_user_id = request.sessionUserId ?? '';
         let result: unknown;
         try {
-          result = await repo.call(spec.fn, spec.mapBody ? spec.mapBody(body) : body);
+          result = await repo.call(spec.fn, args);
         } catch (error) {
           return sendDbError(reply, error);
         }

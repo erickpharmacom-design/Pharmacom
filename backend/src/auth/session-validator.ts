@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import type { AuthRepository } from './auth.repository.js';
 
 export interface SessionValidator {
-  validate(accessToken: string): Promise<boolean>;
+  /** Id do usuário dono da sessão; null se o token for inválido ou expirado. */
+  validate(accessToken: string): Promise<string | null>;
   forget(accessToken: string): void;
 }
 
@@ -15,7 +16,7 @@ export function createSessionValidator(
   repo: Pick<AuthRepository, 'validate'>,
   { ttlMs = 60_000, maxEntries = 1_000, now = Date.now } = {},
 ): SessionValidator {
-  const validUntil = new Map<string, number>();
+  const sessions = new Map<string, { userId: string; validUntil: number }>();
   // Logout que acontece enquanto uma validação ainda espera o banco não pode
   // deixar aquela validação gravar o token como válido depois.
   const forgottenAt = new Map<string, number>();
@@ -23,25 +24,28 @@ export function createSessionValidator(
   return {
     async validate(accessToken) {
       const key = hashToken(accessToken);
-      const until = validUntil.get(key);
-      if (until !== undefined && until > now()) return true;
-      validUntil.delete(key);
+      const cached = sessions.get(key);
+      if (cached && cached.validUntil > now()) return cached.userId;
+      sessions.delete(key);
 
       const startedAt = now();
       const session = await repo.validate(accessToken);
-      if (!session) return false;
-      if ((forgottenAt.get(key) ?? -Infinity) >= startedAt) return true;
+      if (!session) return null;
+      if ((forgottenAt.get(key) ?? -Infinity) >= startedAt) return session.userId;
 
-      validUntil.set(key, Math.min(now() + ttlMs, Date.parse(session.expiresAt)));
-      if (validUntil.size > maxEntries) {
-        validUntil.delete(validUntil.keys().next().value as string);
+      sessions.set(key, {
+        userId: session.userId,
+        validUntil: Math.min(now() + ttlMs, Date.parse(session.expiresAt)),
+      });
+      if (sessions.size > maxEntries) {
+        sessions.delete(sessions.keys().next().value as string);
       }
-      return true;
+      return session.userId;
     },
 
     forget(accessToken) {
       const key = hashToken(accessToken);
-      validUntil.delete(key);
+      sessions.delete(key);
       forgottenAt.set(key, now());
       for (const [forgottenKey, at] of forgottenAt) {
         if (at < now() - ttlMs) forgottenAt.delete(forgottenKey);

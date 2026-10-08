@@ -22,9 +22,9 @@ test('sessão válida fica em cache durante o TTL', async () => {
   const { tokens, repo } = recordingRepo();
   const validator = createSessionValidator(repo, { ttlMs: 60_000, now: time.now });
 
-  assert.equal(await validator.validate('tok'), true);
+  assert.equal(await validator.validate('tok'), 'u-1');
   time.advance(59_000);
-  assert.equal(await validator.validate('tok'), true);
+  assert.equal(await validator.validate('tok'), 'u-1');
   assert.deepEqual(tokens, ['tok']);
 });
 
@@ -43,8 +43,8 @@ test('não guarda sessão inválida', async () => {
   const { tokens, repo } = recordingRepo(null);
   const validator = createSessionValidator(repo);
 
-  assert.equal(await validator.validate('tok'), false);
-  assert.equal(await validator.validate('tok'), false);
+  assert.equal(await validator.validate('tok'), null);
+  assert.equal(await validator.validate('tok'), null);
   assert.equal(tokens.length, 2);
 });
 
