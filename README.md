@@ -39,6 +39,7 @@ Rotas (mesmo contrato da Hyperflow):
 | Ações da tela Início | `POST /website/contacts/get_athlete_acquisition_sales`, `/contacts/get_client_sale_orders`, `/contacts/get_sale_partner_link_context`, `/contacts/link_sale_to_partner_manual` (grava), `/orders/toggle_label_printed` (grava), `/orders/get_label` (Melhor Envio: frente = etiqueta, verso = DACE; precisa de `MELHOR_ENVIO_TOKEN`) — sem cache; gravações limpam o cache relacionado | `VITE_DASHBOARD_API_URL` |
 | Clientes / Fornecedores / Vendedores | `POST /website/clients/get_clients`, `/clients/create_client`, `/clients/create_or_update_client`, `/clients/deactivate_client`, `/clients/get-address-by-cep` (ViaCEP, cache 24 h), `/suppliers/get_suppliers`, `/suppliers/create_supplier`, `/suppliers/create_or_update_supplier`, `/suppliers/deactivate_supplier`, `/sellers/get_sellers` | `VITE_CONTACTS_API_URL` |
 | Atletas / Parceiros | `POST /website/contacts/get_active_athletes`, `create_athlete`, `update_athlete`, `delete_athlete`, `create_partner_with_products`, `update_partner_with_products`, `get_athlete_leads`, `create_athlete_lead`, `update_athlete_lead`, `delete_athlete_lead`, `get_partner_financial_summary`, `get_partner_payment_accounts`, `get_partner_payment_history`, `get_partner_payment_products`, `create_partner_cash_payment`, `create_partner_product_payment` | `VITE_PARTNERS_API_URL` |
+| Produtos / Catálogo | `POST /website/catalog/list_products`, `search_products`, `update_product`, `delete_product`, `update_minimum_stock_service_role`, `list_active_brands`, `deactivate_brand_service_role`, `get_product_groups`, `create_product_group` (pendentes: `create-product`, `create_brand`) | `VITE_CATALOG_API_URL` |
 | Saúde | `GET /health` | — |
 
 As rotas da tela Início exigem `Authorization: Bearer` válido e têm cache em memória
@@ -74,7 +75,7 @@ curl https://pharmacom-hub-api.fly.dev/health   # {"ok":true}
 
 Configure os secrets do Melhor Envio **antes** de ligar `VITE_DASHBOARD_API_URL` (senão a impressão de etiquetas responde 503).
 Depois, na Vercel: `VITE_AUTH_API_URL` e `VITE_DASHBOARD_API_URL` = `https://pharmacom-hub-api.fly.dev` e redeploy (cada grupo liga/desliga sozinho).
-**Rollback:** remover a variável do grupo (`VITE_AUTH_API_URL` , `VITE_DASHBOARD_API_URL`, `VITE_CONTACTS_API_URL` ou `VITE_PARTNERS_API_URL`) na Vercel e redeploy; aquele grupo volta para a Hyperflow.
+**Rollback:** remover a variável do grupo (`VITE_AUTH_API_URL` , `VITE_DASHBOARD_API_URL`, `VITE_CONTACTS_API_URL`, `VITE_PARTNERS_API_URL` ou `VITE_CATALOG_API_URL`) na Vercel e redeploy; aquele grupo volta para a Hyperflow.
 
 ## Segredos
 

@@ -13,6 +13,7 @@ export const authWebsiteHost = resolveWebsiteHost(getEnv('VITE_AUTH_API_URL'), w
 export const usesOwnDashboardApi = Boolean(getEnv('VITE_DASHBOARD_API_URL')?.trim());
 export const contactsWebsiteHost = resolveWebsiteHost(getEnv('VITE_CONTACTS_API_URL'), websiteBackendHost);
 export const partnersWebsiteHost = resolveWebsiteHost(getEnv('VITE_PARTNERS_API_URL'), websiteBackendHost);
+export const catalogWebsiteHost = resolveWebsiteHost(getEnv('VITE_CATALOG_API_URL'), websiteBackendHost);
 export const dashboardWebsiteHost = resolveWebsiteHost(
   getEnv('VITE_DASHBOARD_API_URL'),
   websiteBackendHost
