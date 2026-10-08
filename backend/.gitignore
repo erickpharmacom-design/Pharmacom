@@ -1,0 +1,35 @@
+# Dependências e build
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Env files: nunca versionar segredos. Apenas o .env.example entra no git.
+.env
+.env.*
+!.env.example
+
+# Backups do banco (dados reais de clientes/vendas): nunca versionar
+backups/
+
+# Supabase CLI (estado local / credenciais)
+supabase/.temp/
+supabase/.branches/
+
+# Certificados: só o CA público do Supabase é versionado
+certs/*
+!certs/supabase-ca.crt
+*.pem
+*.key
+
+# Logs e cobertura
+logs/
+*.log
+npm-debug.log*
+coverage/
+
+# Fly.io / SO / editor
+.fly/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
