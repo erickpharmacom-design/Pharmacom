@@ -4,44 +4,44 @@ import {
   getAccessToken,
   getErrorMessage,
   notifyUnauthorized,
-  websiteBackendHost
+  partnersWebsiteHost
 } from '@/lib/api';
 import type { PartnerProfileType } from '@/services/athletes.service';
 
 const DEFAULT_GET_PARTNER_PAYMENT_PRODUCTS_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_partner_payment_products';
-const GET_PARTNER_PAYMENT_PRODUCTS_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/contacts/get_partner_payment_products`
+const GET_PARTNER_PAYMENT_PRODUCTS_ENDPOINT = partnersWebsiteHost
+  ? `${partnersWebsiteHost}/contacts/get_partner_payment_products`
   : DEFAULT_GET_PARTNER_PAYMENT_PRODUCTS_ENDPOINT;
 
 const DEFAULT_GET_PARTNER_PAYMENT_ACCOUNTS_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_partner_payment_accounts';
-const GET_PARTNER_PAYMENT_ACCOUNTS_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/contacts/get_partner_payment_accounts`
+const GET_PARTNER_PAYMENT_ACCOUNTS_ENDPOINT = partnersWebsiteHost
+  ? `${partnersWebsiteHost}/contacts/get_partner_payment_accounts`
   : DEFAULT_GET_PARTNER_PAYMENT_ACCOUNTS_ENDPOINT;
 
 const DEFAULT_GET_PARTNER_FINANCIAL_SUMMARY_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_partner_financial_summary';
-const GET_PARTNER_FINANCIAL_SUMMARY_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/contacts/get_partner_financial_summary`
+const GET_PARTNER_FINANCIAL_SUMMARY_ENDPOINT = partnersWebsiteHost
+  ? `${partnersWebsiteHost}/contacts/get_partner_financial_summary`
   : DEFAULT_GET_PARTNER_FINANCIAL_SUMMARY_ENDPOINT;
 
 const DEFAULT_GET_PARTNER_PAYMENT_HISTORY_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_partner_payment_history';
-const GET_PARTNER_PAYMENT_HISTORY_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/contacts/get_partner_payment_history`
+const GET_PARTNER_PAYMENT_HISTORY_ENDPOINT = partnersWebsiteHost
+  ? `${partnersWebsiteHost}/contacts/get_partner_payment_history`
   : DEFAULT_GET_PARTNER_PAYMENT_HISTORY_ENDPOINT;
 
 const DEFAULT_CREATE_PARTNER_PRODUCT_PAYMENT_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/create_partner_product_payment';
-const CREATE_PARTNER_PRODUCT_PAYMENT_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/contacts/create_partner_product_payment`
+const CREATE_PARTNER_PRODUCT_PAYMENT_ENDPOINT = partnersWebsiteHost
+  ? `${partnersWebsiteHost}/contacts/create_partner_product_payment`
   : DEFAULT_CREATE_PARTNER_PRODUCT_PAYMENT_ENDPOINT;
 
 const DEFAULT_CREATE_PARTNER_CASH_PAYMENT_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/create_partner_cash_payment';
-const CREATE_PARTNER_CASH_PAYMENT_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/contacts/create_partner_cash_payment`
+const CREATE_PARTNER_CASH_PAYMENT_ENDPOINT = partnersWebsiteHost
+  ? `${partnersWebsiteHost}/contacts/create_partner_cash_payment`
   : DEFAULT_CREATE_PARTNER_CASH_PAYMENT_ENDPOINT;
 
 export type PartnerPaymentType = 'product' | 'cash';

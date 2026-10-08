@@ -24,6 +24,7 @@ await fs.writeFile(
   `export const backendClientId = 'test-client';
    export const websiteBackendHost = '';
    export const dashboardWebsiteHost = '';
+   export const partnersWebsiteHost = '';
    export const usesOwnDashboardApi = false;
    export const getAccessToken = () => 'test-token';
    export const getErrorMessage = (data) => data?.message || '';
