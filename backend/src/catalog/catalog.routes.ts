@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { SessionValidator } from '../auth/session-validator.js';
 import type { TtlCache } from '../cache/ttl-cache.js';
-import { sendDbError } from '../http/db-errors.js';
+import { safeDbMessage, sendDbError } from '../http/db-errors.js';
 import { requireClientId, requireSession } from '../http/guards.js';
 import { id, optionalId, READ_RATE_LIMIT, toId, WRITE_RATE_LIMIT } from '../http/route-schemas.js';
 import type { CatalogRepository } from './catalog.repository.js';
@@ -19,6 +19,24 @@ const text = { type: ['string', 'null'], maxLength: 2000 };
 const number = { type: ['number', 'null'] };
 const boolean = { type: ['boolean', 'null'] };
 const integer = { type: ['integer', 'null'] };
+// Campos de orders.register_manual_sale que o fluxo da Hyperflow repassava (fora products).
+const MANUAL_SALE_FIELDS = [
+  'header_client_id',
+  'client_id',
+  'user_id',
+  'user_phone',
+  'catalog_id',
+  'include_insurance',
+  'insurance_base_value',
+  'insurance_value',
+  'insurance_rate',
+  'include_discount',
+  'discount_type',
+  'discount_value',
+  'idempotency_key',
+];
+// A função converte e valida cada campo (texto vazio = ausente).
+const scalar = { type: ['string', 'number', 'boolean', 'null'], maxLength: 200 };
 
 export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
   app,
@@ -267,6 +285,107 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
       } catch (error) {
         return sendDbError(reply, error);
       }
+    },
+  );
+
+  // ── Cadastro de produto e venda manual (mesmos passos dos fluxos da Hyperflow) ──
+
+  // O fluxo da Hyperflow só repassa estes 6 campos; os demais do formulário são ignorados por ele também.
+  app.post<{
+    Body: { code: string; name: string; supplier_id: number | string; group_id: number | string; cost_price: number; margin_percent: number };
+  }>(
+    '/catalog/create-product',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['code', 'name', 'supplier_id', 'group_id', 'cost_price', 'margin_percent'],
+          properties: {
+            code: { type: 'string', minLength: 1, maxLength: 200 },
+            name: { type: 'string', minLength: 1, maxLength: 500 },
+            supplier_id: id,
+            group_id: id,
+            cost_price: { type: 'number', minimum: 0 },
+            margin_percent: { type: 'number' },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const body = request.body;
+      let row: unknown;
+      try {
+        row = await repo.createProduct({
+          name: body.name.trim(),
+          code: body.code.trim(),
+          supplierId: String(body.supplier_id),
+          groupId: String(body.group_id),
+          costPrice: body.cost_price,
+          marginPercent: body.margin_percent,
+        });
+      } catch (error) {
+        return sendDbError(reply, error, { foreignKey: 'Fornecedor ou grupo não encontrado.' });
+      }
+      productsChanged();
+      return { success: true, message: 'Produtos criados com sucesso', payload: [row] };
+    },
+  );
+
+  app.post<{ Body: { payload: Record<string, unknown> & { products: Array<{ id: unknown; quantity: unknown }> } } }>(
+    '/orders/register_manual_sale',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['payload'],
+          properties: {
+            payload: {
+              type: 'object',
+              required: ['products'],
+              properties: {
+                ...Object.fromEntries(MANUAL_SALE_FIELDS.map((name) => [name, scalar])),
+                products: {
+                  type: 'array',
+                  maxItems: 200,
+                  items: {
+                    type: 'object',
+                    required: ['id', 'quantity'],
+                    properties: { id: scalar, quantity: scalar },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const input = request.body.payload;
+      // Só os campos que o fluxo da Hyperflow repassava. Diferença proposital: ele mandava só
+      // products[0]; aqui vão todos os produtos (a função percorre a lista inteira).
+      const payload: Record<string, unknown> = Object.fromEntries(
+        MANUAL_SALE_FIELDS.filter((name) => input[name] !== undefined).map((name) => [name, input[name]]),
+      );
+      payload.products = input.products.map((product) => ({ id: product.id, quantity: product.quantity }));
+
+      let result: { sale_order_id?: unknown; message?: unknown; code?: unknown } | null;
+      try {
+        result = (await repo.registerManualSale(payload)) as typeof result;
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+      // A função não lança: em erro devolve { message, code } (a Hyperflow tratava isso como sucesso).
+      if (!result || result.sale_order_id == null) {
+        const message = typeof result?.message === 'string' && result.message ? safeDbMessage(result.message) : 'Falha ao criar';
+        return reply.code(400).send({ success: false, message, code: result?.code ?? null });
+      }
+      // Venda nova baixa estoque e entra nos números da tela Início.
+      for (const prefix of ['products:', 'sales:', 'orders-sellers:', 'sellers:', 'scoreboard:', 'crm:']) {
+        cache.invalidate(prefix);
+      }
+      return { success: true, message: 'Venda criada com sucesso', payload: [result] };
     },
   );
 

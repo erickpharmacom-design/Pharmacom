@@ -6,6 +6,11 @@ export const isRaisedException = (error: unknown) =>
 
 const GENERIC = 'Não foi possível salvar. Revise os dados e tente novamente.';
 
+// Mensagens de regra em português passam; as que expõem detalhes internos (schema.tabela,
+// constraint, chave de serviço) viram a genérica.
+export const safeDbMessage = (message: string) =>
+  /service_role|\b[a-z_]+\.[a-z_]+\b|constraint|violates|relation "/i.test(message) ? GENERIC : message;
+
 // Erros do banco que o usuário consegue resolver viram 4xx com mensagem legível;
 // o resto sobe para o tratador global (500 genérico).
 export const sendDbError = (
@@ -15,10 +20,7 @@ export const sendDbError = (
 ) => {
   const code = String((error as { code?: unknown } | null)?.code ?? '');
   if (code === 'P0001') {
-    // Mensagens de regra em português passam; as que expõem detalhes internos não.
-    const message = (error as Error).message;
-    const internal = /service_role|\b[a-z_]+\.[a-z_]+\b/i.test(message);
-    return reply.code(400).send({ success: false, message: internal ? GENERIC : message });
+    return reply.code(400).send({ success: false, message: safeDbMessage((error as Error).message) });
   }
   if (code === '42883') {
     // Função chamada sem um parâmetro obrigatório (o cliente não enviou o campo).

@@ -29,6 +29,15 @@ export const PRODUCT_UPDATE_FIELDS: Array<[string, FieldType]> = [
   ['replenishment_notes', 'text'],
 ];
 
+export interface NewProduct {
+  name: string;
+  code: string;
+  supplierId: string;
+  groupId: string;
+  costPrice: number;
+  marginPercent: number;
+}
+
 export interface ProductListFilter {
   search: string | null;
   groupId: string | null;
@@ -50,6 +59,8 @@ export interface CatalogRepository {
   updateMinimumStock(productId: string, minimumStock: number): Promise<void>;
   getMetaProducts(search: string | null): Promise<unknown>;
   createBrand(input: { name: string; description: string | null; logoUrl: string | null; isActive: boolean }): Promise<unknown>;
+  createProduct(input: NewProduct): Promise<unknown>;
+  registerManualSale(payload: Record<string, unknown>): Promise<unknown>;
 }
 
 const cast = (type: FieldType) => (type === 'text' ? '' : `::${type}`);
@@ -120,5 +131,16 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepos
         'select to_jsonb(t) as result from catalog.create_brand(p_name => $1, p_description => $2, p_logo_url => $3, p_is_active => $4::boolean) t',
         [name, description, logoUrl, isActive],
       ),
+
+    // Igual ao fluxo da Hyperflow: só os 6 campos que a função aceita (preço de venda calculado nela).
+    createProduct: ({ name, code, supplierId, groupId, costPrice, marginPercent }) =>
+      result(
+        'select to_jsonb(t) as result from catalog.create_product(p_name => $1, p_code => $2, p_supplier_id => $3::bigint, p_group_id => $4::bigint, p_cost_price => $5::numeric, p_margin_percent => $6::numeric) t',
+        [name, code, supplierId, groupId, costPrice, marginPercent],
+      ),
+
+    // Valida cliente, vendedor, estoque, seguro e desconto; em erro devolve { message, code } sem lançar.
+    registerManualSale: (payload) =>
+      result('select orders.register_manual_sale($1::jsonb) as result', [JSON.stringify(payload)]),
   };
 }

@@ -80,3 +80,14 @@ test('getMetaProducts e createBrand chamam as funções existentes', async () =>
   assert.equal(db.calls[1].sql, 'select to_jsonb(t) as result from catalog.create_brand(p_name => $1, p_description => $2, p_logo_url => $3, p_is_active => $4::boolean) t');
   assert.deepEqual(db.calls[1].params, ['Landerlan', null, null, true]);
 });
+
+test('createProduct e registerManualSale chamam as funções dos fluxos', async () => {
+  const db = fakeDb(() => [{ result: { id: 1 } }]);
+  const repo = createPgCatalogRepository(db as never);
+  await repo.createProduct({ name: 'X', code: 'P1', supplierId: '1', groupId: '4', costPrice: 10, marginPercent: 50 });
+  await repo.registerManualSale({ client_id: 7, products: [{ id: '5', quantity: 2 }] });
+  assert.equal(db.calls[0].sql, 'select to_jsonb(t) as result from catalog.create_product(p_name => $1, p_code => $2, p_supplier_id => $3::bigint, p_group_id => $4::bigint, p_cost_price => $5::numeric, p_margin_percent => $6::numeric) t');
+  assert.deepEqual(db.calls[0].params, ['X', 'P1', '1', '4', 10, 50]);
+  assert.equal(db.calls[1].sql, 'select orders.register_manual_sale($1::jsonb) as result');
+  assert.deepEqual(db.calls[1].params, ['{"client_id":7,"products":[{"id":"5","quantity":2}]}']);
+});

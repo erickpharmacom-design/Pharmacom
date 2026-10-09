@@ -24,6 +24,8 @@ function makeCatalogRepo(overrides: Partial<CatalogRepository> = {}) {
     updateMinimumStock: track('updateMinimumStock', undefined) as CatalogRepository['updateMinimumStock'],
     getMetaProducts: track('getMetaProducts', [{ product_id: 1, title: 'Dianabol', stock: 3 }]),
     createBrand: track('createBrand', { id: 8, name: 'Landerlan' }),
+    createProduct: track('createProduct', { id: 30, code: 'P30' }),
+    registerManualSale: track('registerManualSale', { sale_order_id: 500, status: 'paid' }),
     ...overrides,
   };
   return { repo, calls };
@@ -209,5 +211,97 @@ test('marca repetida volta 400 com a mensagem do banco (o front aceita "já exis
   const res = await app.inject(post('create_brand', { name: 'Landerlan' }));
   assert.equal(res.statusCode, 400);
   assert.deepEqual(res.json(), { success: false, message: 'Já existe uma marca com esse nome' });
+  await app.close();
+});
+
+const NEW_PRODUCT = {
+  code: ' P30 ', name: ' Dianabol ', description: 'x', brand_id: 3, image_url: 'https://x/y.png', cost_price: 10,
+  sale_price: 30, margin_percent: 66.67, minimum_stock: 2, group_id: 4, supplier_id: '1', is_active: true,
+};
+
+test('create-product repassa só os 6 campos do fluxo da Hyperflow', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('create-product', NEW_PRODUCT));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), { success: true, message: 'Produtos criados com sucesso', payload: [{ id: 30, code: 'P30' }] });
+  assert.deepEqual(calls, [['createProduct', [{ name: 'Dianabol', code: 'P30', supplierId: '1', groupId: '4', costPrice: 10, marginPercent: 66.67 }]]]);
+  await app.close();
+});
+
+test('create-product sem campo obrigatório ou com fornecedor inexistente vira 400', async () => {
+  const { app } = await appWith();
+  const { group_id: _omit, ...withoutGroup } = NEW_PRODUCT;
+  assert.equal((await app.inject(post('create-product', withoutGroup))).statusCode, 400);
+  await app.close();
+  const error = Object.assign(new Error('fk'), { code: '23503' });
+  const failing = await appWith(makeCatalogRepo({ createProduct: async () => { throw error; } }));
+  const res = await failing.app.inject(post('create-product', NEW_PRODUCT));
+  assert.deepEqual(res.json(), { success: false, message: 'Fornecedor ou grupo não encontrado.' });
+  await failing.app.close();
+});
+
+const SALE = {
+  payload: {
+    user_phone: '5566999990000', catalog_id: '955507900848313', include_insurance: true, include_discount: false,
+    insurance_base_value: 100, insurance_value: 15, insurance_rate: 15, idempotency_key: 'k-1', header_client_id: 7, client_id: 7,
+    user_id: 'seller-user', seller_id: 2, seller_name: 'Erick', send_products_to_client: false, shipping_value: 0,
+    products: [{ id: '5', quantity: 2, title: 'ignorado' }, { id: '6', quantity: 1 }],
+  },
+};
+
+const salePost = (payload: unknown) => ({ method: 'POST' as const, url: '/website/orders/register_manual_sale', headers: AUTH_HEADERS, payload: payload as object });
+
+test('register_manual_sale manda todos os produtos e só os campos do fluxo', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(salePost(SALE));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), { success: true, message: 'Venda criada com sucesso', payload: [{ sale_order_id: 500, status: 'paid' }] });
+  assert.deepEqual(calls, [[
+    'registerManualSale',
+    [{
+      header_client_id: 7, client_id: 7, user_id: 'seller-user', user_phone: '5566999990000', catalog_id: '955507900848313',
+      include_insurance: true, insurance_base_value: 100, insurance_value: 15, insurance_rate: 15, include_discount: false,
+      idempotency_key: 'k-1', products: [{ id: '5', quantity: 2 }, { id: '6', quantity: 1 }],
+    }],
+  ]]);
+  await app.close();
+});
+
+test('register_manual_sale: erro devolvido pela função (sem lançar) vira 400, não sucesso', async () => {
+  const { app } = await appWith(makeCatalogRepo({
+    registerManualSale: async () => ({ message: 'Estoque insuficiente para o produto 5.', code: 'OUT_OF_STOCK' }),
+  }));
+  const res = await app.inject(salePost(SALE));
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.json(), { success: false, message: 'Estoque insuficiente para o produto 5.', code: 'OUT_OF_STOCK' });
+  await app.close();
+});
+
+test('register_manual_sale não repassa mensagem com detalhe interno do banco', async () => {
+  const { app } = await appWith(makeCatalogRepo({
+    registerManualSale: async () => ({ message: 'duplicate key value violates unique constraint "sale_orders_pkey"', code: 'VALIDATION_ERROR' }),
+  }));
+  const res = await app.inject(salePost(SALE));
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.json().message, 'Não foi possível salvar. Revise os dados e tente novamente.');
+  await app.close();
+});
+
+test('venda manual limpa os caches de produtos e da tela Início', async () => {
+  const { app, calls } = await appWith();
+  const list = post('list_products', { p_limit: 100 });
+  await app.inject(list);
+  await app.inject(salePost(SALE));
+  await app.inject(list);
+  assert.equal(calls.filter(([name]) => name === 'listProducts').length, 2);
+  await app.close();
+});
+
+test('register_manual_sale exige payload com produtos', async () => {
+  const { app, calls } = await appWith();
+  assert.equal((await app.inject(salePost({}))).statusCode, 400);
+  assert.equal((await app.inject(salePost({ payload: { client_id: 7 } }))).statusCode, 400);
+  assert.equal((await app.inject(salePost({ payload: { products: [{ id: '5' }] } }))).statusCode, 400);
+  assert.deepEqual(calls, []);
   await app.close();
 });
