@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { logout as apiLogout } from '@/services/auth.service';
+import { getFirstName } from '@/utils/format';
 
 const AppLayout = () => {
   const navigate = useNavigate();
@@ -69,7 +70,7 @@ const AppLayout = () => {
       <MobileMoreSheet
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
-        userLabel={(tokens.userName && tokens.userName.trim()) || 'Usuário'}
+        userLabel={getFirstName((tokens.userName && tokens.userName.trim()) || 'Usuário')}
         onLogout={() => void handleLogout()}
         logoutLoading={logoutLoading}
       />

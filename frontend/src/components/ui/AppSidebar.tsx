@@ -8,6 +8,7 @@ import ThemeToggle from './ThemeToggle';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/lib/theme';
 import { logout as apiLogout } from '@/services/auth.service';
+import { getFirstName } from '@/utils/format';
 
 // Rótulos só aparecem com o menu aberto (passar o mouse ou navegar pelo teclado).
 const revealCls = 'whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover/side:opacity-100 group-focus-within/side:opacity-100';
@@ -121,7 +122,7 @@ const AppSidebar = () => {
           >
             {userInitial}
           </div>
-          <p className={clsx('min-w-0 flex-1 truncate text-[13px] text-text-secondary', revealCls)}>{userLabel}</p>
+          <p className={clsx('min-w-0 flex-1 truncate text-[13px] text-text-secondary', revealCls)}>{getFirstName(userLabel)}</p>
           <button
             type="button"
             onClick={() => void handleLogout()}
