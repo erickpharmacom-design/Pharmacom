@@ -219,15 +219,6 @@ const NEW_PRODUCT = {
   sale_price: 30, margin_percent: 66.67, minimum_stock: 2, group_id: 4, supplier_id: '1', is_active: true,
 };
 
-test('create-product repassa só os 6 campos do fluxo da Hyperflow', async () => {
-  const { app, calls } = await appWith();
-  const res = await app.inject(post('create-product', NEW_PRODUCT));
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.json(), { success: true, message: 'Produtos criados com sucesso', payload: [{ id: 30, code: 'P30' }] });
-  assert.deepEqual(calls, [['createProduct', [{ name: 'Dianabol', code: 'P30', supplierId: '1', groupId: '4', costPrice: 10, marginPercent: 66.67 }]]]);
-  await app.close();
-});
-
 test('create-product sem campo obrigatório ou com fornecedor inexistente vira 400', async () => {
   const { app } = await appWith();
   const { group_id: _omit, ...withoutGroup } = NEW_PRODUCT;
@@ -303,5 +294,29 @@ test('register_manual_sale exige payload com produtos', async () => {
   assert.equal((await app.inject(salePost({ payload: { client_id: 7 } }))).statusCode, 400);
   assert.equal((await app.inject(salePost({ payload: { products: [{ id: '5' }] } }))).statusCode, 400);
   assert.deepEqual(calls, []);
+  await app.close();
+});
+
+test('create-product repassa o formulário inteiro (não só os 6 campos)', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('create-product', { ...NEW_PRODUCT, replenishment_interval_days: 30, campo_estranho: 'x' }));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), { success: true, message: 'Produtos criados com sucesso', payload: [{ id: 30, code: 'P30' }] });
+  assert.deepEqual(calls, [[
+    'createProduct',
+    [{
+      code: 'P30', name: 'Dianabol', description: 'x', brand_id: '3', image_url: 'https://x/y.png', cost_price: 10, sale_price: 30,
+      margin_percent: 66.67, minimum_stock: 2, group_id: '4', supplier_id: '1', is_active: true, replenishment_interval_days: 30,
+    }],
+  ]]);
+  await app.close();
+});
+
+test('create-product com código repetido vira 409', async () => {
+  const error = Object.assign(new Error('duplicate key value violates unique constraint "products_code_key"'), { code: '23505' });
+  const { app } = await appWith(makeCatalogRepo({ createProduct: async () => { throw error; } }));
+  const res = await app.inject(post('create-product', NEW_PRODUCT));
+  assert.equal(res.statusCode, 409);
+  assert.deepEqual(res.json(), { success: false, message: 'Já existe um cadastro com esses dados.' });
   await app.close();
 });

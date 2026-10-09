@@ -29,14 +29,15 @@ export const PRODUCT_UPDATE_FIELDS: Array<[string, FieldType]> = [
   ['replenishment_notes', 'text'],
 ];
 
-export interface NewProduct {
+/** Campos do formulário de cadastro: os mesmos de update_product1, sem o id. */
+export type NewProduct = Record<string, unknown> & {
   name: string;
   code: string;
-  supplierId: string;
-  groupId: string;
-  costPrice: number;
-  marginPercent: number;
-}
+  supplier_id: string;
+  group_id: string;
+  cost_price: number;
+  margin_percent: number;
+};
 
 export interface ProductListFilter {
   search: string | null;
@@ -66,8 +67,13 @@ export interface CatalogRepository {
 const cast = (type: FieldType) => (type === 'text' ? '' : `::${type}`);
 const LIST = (call: string) => `select coalesce(jsonb_agg(t), '[]'::jsonb) as result from ${call} t`;
 
+// update_product1 não tem padrões: todos os 23 campos vão (null quando ausentes ou vazios).
+const UPDATE_PRODUCT_CALL = `catalog.update_product1(${PRODUCT_UPDATE_FIELDS.map(([name, type], i) => `${name} => $${i + 1}${cast(type)}`).join(', ')})`;
+const updateProductParams = (fields: Record<string, unknown>) =>
+  PRODUCT_UPDATE_FIELDS.map(([name]) => (fields[name] === undefined || fields[name] === '' ? null : fields[name]));
+
 // Só chama funções existentes do schema catalog.
-export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepository {
+export function createPgCatalogRepository(db: Pick<Pool, 'query' | 'connect'>): CatalogRepository {
   const result = async (sql: string, params: unknown[]) => {
     const { rows } = await db.query(sql, params);
     return rows[0]?.result ?? null;
@@ -85,14 +91,7 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepos
     searchProducts: (search, limit) =>
       list(LIST('catalog.search_products(p_search => $1, p_limit => $2)'), [search, limit]),
 
-    // update_product1 não tem padrões: todos os 23 campos vão (null quando ausentes).
-    updateProduct: (fields) =>
-      list(
-        LIST(
-          `catalog.update_product1(${PRODUCT_UPDATE_FIELDS.map(([name, type], i) => `${name} => $${i + 1}${cast(type)}`).join(', ')})`,
-        ),
-        PRODUCT_UPDATE_FIELDS.map(([name]) => (fields[name] === undefined || fields[name] === '' ? null : fields[name])),
-      ),
+    updateProduct: (fields) => list(LIST(UPDATE_PRODUCT_CALL), updateProductParams(fields)),
 
     softDeleteProduct: (productId) =>
       result('select to_jsonb(t) as result from catalog.soft_delete_product(p_product_id => $1::bigint) t', [productId]),
@@ -132,12 +131,30 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepos
         [name, description, logoUrl, isActive],
       ),
 
-    // Igual ao fluxo da Hyperflow: só os 6 campos que a função aceita (preço de venda calculado nela).
-    createProduct: ({ name, code, supplierId, groupId, costPrice, marginPercent }) =>
-      result(
-        'select to_jsonb(t) as result from catalog.create_product(p_name => $1, p_code => $2, p_supplier_id => $3::bigint, p_group_id => $4::bigint, p_cost_price => $5::numeric, p_margin_percent => $6::numeric) t',
-        [name, code, supplierId, groupId, costPrice, marginPercent],
-      ),
+    // create_product só aceita 6 campos (e calcula o preço de venda por markup); em seguida
+    // update_product1 grava o formulário inteiro, como na edição. Uma transação: se qualquer
+    // passo falhar (ex.: código ou código de barras repetido), o produto não é criado.
+    async createProduct(fields) {
+      const client = await db.connect();
+      try {
+        await client.query('begin');
+        const { rows } = await client.query(
+          'select t.id from catalog.create_product(p_name => $1, p_code => $2, p_supplier_id => $3::bigint, p_group_id => $4::bigint, p_cost_price => $5::numeric, p_margin_percent => $6::numeric) t',
+          [fields.name, fields.code, fields.supplier_id, fields.group_id, fields.cost_price, fields.margin_percent],
+        );
+        const updated = await client.query(
+          `select to_jsonb(t) as result from ${UPDATE_PRODUCT_CALL} t`,
+          updateProductParams({ ...fields, id: rows[0].id }),
+        );
+        await client.query('commit');
+        return updated.rows[0]?.result ?? null;
+      } catch (error) {
+        await client.query('rollback').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
 
     // Valida cliente, vendedor, estoque, seguro e desconto; em erro devolve { message, code } sem lançar.
     registerManualSale: (payload) =>

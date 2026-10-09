@@ -38,6 +38,32 @@ const MANUAL_SALE_FIELDS = [
 // A função converte e valida cada campo (texto vazio = ausente).
 const scalar = { type: ['string', 'number', 'boolean', 'null'], maxLength: 200 };
 
+// Campos do formulário de produto (parâmetros de update_product1), usados no cadastro e na edição.
+const PRODUCT_FIELDS = {
+  code: text,
+  name: text,
+  supplier_id: optionalId,
+  group_id: optionalId,
+  cost_price: number,
+  sale_price: number,
+  margin_percent: number,
+  description: text,
+  brand_id: optionalId,
+  barcode: text,
+  product_type: text,
+  unit_type: text,
+  is_service: boolean,
+  minimum_stock: number,
+  notes: text,
+  image_url: text,
+  is_active: boolean,
+  replenishment_interval_days: integer,
+  replenishment_cadence_label: text,
+  replenishment_reminder_lead_days: integer,
+  replenishment_is_recurring: boolean,
+  replenishment_notes: text,
+};
+
 export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
   app,
   { repo, clientId, sessions, cache },
@@ -118,31 +144,7 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
         body: {
           type: 'object',
           required: ['id'],
-          properties: {
-            id,
-            code: text,
-            name: text,
-            supplier_id: optionalId,
-            group_id: optionalId,
-            cost_price: number,
-            sale_price: number,
-            margin_percent: number,
-            description: text,
-            brand_id: optionalId,
-            barcode: text,
-            product_type: text,
-            unit_type: text,
-            is_service: boolean,
-            minimum_stock: number,
-            notes: text,
-            image_url: text,
-            is_active: boolean,
-            replenishment_interval_days: integer,
-            replenishment_cadence_label: text,
-            replenishment_reminder_lead_days: integer,
-            replenishment_is_recurring: boolean,
-            replenishment_notes: text,
-          },
+          properties: { id, ...PRODUCT_FIELDS },
         },
       },
     },
@@ -290,9 +292,16 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
 
   // ── Cadastro de produto e venda manual (mesmos passos dos fluxos da Hyperflow) ──
 
-  // O fluxo da Hyperflow só repassa estes 6 campos; os demais do formulário são ignorados por ele também.
+  // Grava o formulário inteiro (o fluxo da Hyperflow salvava só 6 campos e calculava o preço de venda).
   app.post<{
-    Body: { code: string; name: string; supplier_id: number | string; group_id: number | string; cost_price: number; margin_percent: number };
+    Body: Record<string, unknown> & {
+      code: string;
+      name: string;
+      supplier_id: number | string;
+      group_id: number | string;
+      cost_price: number;
+      margin_percent: number;
+    };
   }>(
     '/catalog/create-product',
     {
@@ -302,6 +311,7 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
           type: 'object',
           required: ['code', 'name', 'supplier_id', 'group_id', 'cost_price', 'margin_percent'],
           properties: {
+            ...PRODUCT_FIELDS,
             code: { type: 'string', minLength: 1, maxLength: 200 },
             name: { type: 'string', minLength: 1, maxLength: 500 },
             supplier_id: id,
@@ -314,15 +324,19 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
     },
     async (request, reply) => {
       const body = request.body;
+      const fields: Record<string, unknown> = Object.fromEntries(
+        Object.keys(PRODUCT_FIELDS).filter((name) => body[name] !== undefined).map((name) => [name, body[name]]),
+      );
       let row: unknown;
       try {
         row = await repo.createProduct({
+          ...fields,
           name: body.name.trim(),
           code: body.code.trim(),
-          supplierId: String(body.supplier_id),
-          groupId: String(body.group_id),
-          costPrice: body.cost_price,
-          marginPercent: body.margin_percent,
+          supplier_id: String(body.supplier_id),
+          group_id: String(body.group_id),
+          cost_price: body.cost_price,
+          margin_percent: body.margin_percent,
         });
       } catch (error) {
         return sendDbError(reply, error, { foreignKey: 'Fornecedor ou grupo não encontrado.' });

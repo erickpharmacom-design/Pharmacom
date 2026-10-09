@@ -789,7 +789,12 @@ const ProductsPage = () => {
           group_id: groupId,
           notes: form.notes.trim() || null,
           image_url: form.imageUrl.trim() || null,
-          is_active: form.isActive
+          is_active: form.isActive,
+          replenishment_interval_days: form.replenishmentIntervalDays.trim() ? Number(form.replenishmentIntervalDays) : null,
+          replenishment_cadence_label: form.replenishmentCadenceLabel.trim() || null,
+          replenishment_reminder_lead_days: form.replenishmentReminderLeadDays.trim() ? Number(form.replenishmentReminderLeadDays) : null,
+          replenishment_is_recurring: form.replenishmentIsRecurring,
+          replenishment_notes: form.replenishmentNotes.trim() || null
         });
       }
       if (editingProductId) {
