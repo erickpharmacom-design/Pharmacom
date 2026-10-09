@@ -141,9 +141,9 @@ const LoginPage = () => {
           <h1 className="sr-only">Entrar no Pharmacom Hub</h1>
 
           <form className="mt-12" onSubmit={handleSubmit}>
-            <div className="space-y-5">
+            <div className="space-y-3">
               <label className="block">
-                <span className="mb-2 block text-[13px] text-text-secondary">E-mail</span>
+                <span className="sr-only">E-mail</span>
                 <input
                   type="email"
                   required
@@ -151,18 +151,19 @@ const LoginPage = () => {
                   autoFocus
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  placeholder="nome@pharmacom.com"
+                  placeholder="Seu e-mail"
                   className={fieldCls}
                 />
               </label>
 
               <label className="block">
-                <span className="mb-2 block text-[13px] text-text-secondary">Senha</span>
+                <span className="sr-only">Senha</span>
                 <span className="relative block">
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
                     autoComplete="current-password"
+                    placeholder="Sua senha"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     className={clsx(fieldCls, 'pr-11')}
