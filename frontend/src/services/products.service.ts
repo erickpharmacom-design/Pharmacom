@@ -21,8 +21,8 @@ export const getSuppliers = async (): Promise<Supplier[]> =>
 
 const DEFAULT_CREATE_PRODUCT_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/create-product';
-const CREATE_PRODUCT_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/catalog/create-product`
+const CREATE_PRODUCT_ENDPOINT = catalogWebsiteHost
+  ? `${catalogWebsiteHost}/catalog/create-product`
   : DEFAULT_CREATE_PRODUCT_ENDPOINT;
 const DEFAULT_UPDATE_PRODUCT_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/update_product';
