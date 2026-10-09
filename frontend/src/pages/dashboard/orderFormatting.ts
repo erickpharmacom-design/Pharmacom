@@ -20,19 +20,33 @@ const TRACKING_STATUS_LABEL: Record<string, string> = {
   paused: 'Pausado',
 };
 
-const TRACKING_STATUS_STYLE: Record<string, string> = {
-  pending:     'bg-amber-500/10 text-amber-300/80 ring-amber-500/20',
-  released:    'bg-blue-500/15 text-blue-200/90 ring-blue-500/30',
-  tracking_available: 'bg-blue-500/15 text-blue-200/90 ring-blue-500/30',
-  generated:   'bg-violet-500/10 text-violet-300/80 ring-violet-500/20',
-  posted:      'bg-orange-500/10 text-orange-300/80 ring-orange-500/20',
-  received:    'bg-sky-500/10 text-sky-300/80 ring-sky-500/20',
-  delivered:   'bg-emerald-500/10 text-emerald-300/80 ring-emerald-500/20',
-  cancelled:   'bg-rose-500/10 text-rose-300/80 ring-rose-500/20',
-  canceled:    'bg-rose-500/10 text-rose-300/80 ring-rose-500/20',
-  undelivered: 'bg-rose-500/10 text-rose-300/80 ring-rose-500/20',
-  suspended:   'bg-yellow-500/10 text-yellow-300/80 ring-yellow-500/20',
-  paused:      'bg-slate-500/10 text-slate-300/70 ring-slate-500/20',
+/** Cor do status (texto + ponto, sem caixa): azul = em andamento, verde = entregue, âmbar = atenção, vermelho = problema. */
+export interface TrackingTone {
+  text: string;
+  dot: string;
+}
+
+const TONE = {
+  progress: { text: 'text-primary', dot: 'bg-primary' },
+  ok: { text: 'text-ok', dot: 'bg-ok' },
+  warn: { text: 'text-warn', dot: 'bg-warn' },
+  danger: { text: 'text-danger', dot: 'bg-danger' },
+  neutral: { text: 'text-text-secondary', dot: 'bg-text-muted' },
+} satisfies Record<string, TrackingTone>;
+
+const TRACKING_STATUS_TONE: Record<string, TrackingTone> = {
+  pending: TONE.warn,
+  released: TONE.progress,
+  tracking_available: TONE.progress,
+  generated: TONE.progress,
+  posted: TONE.warn,
+  received: TONE.progress,
+  delivered: TONE.ok,
+  cancelled: TONE.danger,
+  canceled: TONE.danger,
+  undelivered: TONE.danger,
+  suspended: TONE.warn,
+  paused: TONE.neutral,
 };
 
 const normalizeTrackingStatus = (status: string | null | undefined) => String(status ?? '').trim().toLowerCase();
@@ -44,7 +58,7 @@ export const getTrackingStatusInfo = (status: string | null | undefined) => {
 
   return {
     label: TRACKING_STATUS_LABEL[mappedStatus] ?? String(status ?? ''),
-    style: TRACKING_STATUS_STYLE[mappedStatus] ?? 'bg-white/5 text-text-secondary/60 ring-white/10',
+    tone: TRACKING_STATUS_TONE[mappedStatus] ?? TONE.neutral,
   };
 };
 

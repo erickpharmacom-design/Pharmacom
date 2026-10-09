@@ -85,17 +85,9 @@ const DATE_PRESETS: { id: DatePreset; label: string; getRange: () => { start: Da
 
 // ─── Status de rastreio: texto colorido com ponto (sem caixa) ─────────────────
 
-const trackingTone = (style: string) => {
-  if (style.includes('emerald')) return { text: 'text-ok', dot: 'bg-ok' };
-  if (style.includes('rose')) return { text: 'text-danger', dot: 'bg-danger' };
-  if (/amber|yellow|orange/.test(style)) return { text: 'text-warn', dot: 'bg-warn' };
-  if (/blue|sky|violet/.test(style)) return { text: 'text-primary', dot: 'bg-primary' };
-  return { text: 'text-text-secondary', dot: 'bg-text-muted' };
-};
-
 const TrackingStatus = ({ status }: { status: string }) => {
   const info = getTrackingStatusInfo(status);
-  const tone = trackingTone(info.style);
+  const tone = info.tone;
   return (
     <span className={clsx('inline-flex items-center gap-1.5 text-[12.5px]', tone.text)}>
       <span className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', tone.dot)} aria-hidden="true" />

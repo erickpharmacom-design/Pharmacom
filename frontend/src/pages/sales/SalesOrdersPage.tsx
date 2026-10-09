@@ -380,7 +380,7 @@ const SalesOrdersPage = () => {
 
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Impressão da etiqueta">
-              <span className="mr-1 text-[13px] text-text-muted">Impressão</span>
+              <span className="mr-1 hidden text-[13px] text-text-muted sm:inline">Impressão</span>
               {(['all', 'not_printed', 'printed'] as PrintFilter[]).map((f) => (
                 <button
                   key={f}

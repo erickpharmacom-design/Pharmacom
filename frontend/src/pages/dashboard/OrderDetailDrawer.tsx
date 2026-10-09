@@ -12,15 +12,6 @@ interface OrderDetailDrawerProps {
   onClose: () => void;
 }
 
-// Cor do status de rastreio a partir do estilo antigo (só texto + ponto, sem caixa).
-const trackingTone = (style: string) => {
-  if (style.includes('emerald')) return { text: 'text-ok', dot: 'bg-ok' };
-  if (style.includes('rose')) return { text: 'text-danger', dot: 'bg-danger' };
-  if (/amber|yellow|orange/.test(style)) return { text: 'text-warn', dot: 'bg-warn' };
-  if (/blue|sky|violet/.test(style)) return { text: 'text-primary', dot: 'bg-primary' };
-  return { text: 'text-text-secondary', dot: 'bg-text-muted' };
-};
-
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="py-5">
     <h4 className="text-[13px] text-text-secondary">{title}</h4>
@@ -49,7 +40,7 @@ const OrderDetailDrawer = ({ order, onClose }: OrderDetailDrawerProps) => {
   if (!order) return null;
 
   const trackingInfo = order.order_tracking_status ? getTrackingStatusInfo(order.order_tracking_status) : null;
-  const tone = trackingInfo ? trackingTone(trackingInfo.style) : null;
+  const tone = trackingInfo ? trackingInfo.tone : null;
 
   const copyTracking = () => {
     if (!order.order_tracking_code) return;

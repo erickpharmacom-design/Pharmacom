@@ -31,12 +31,13 @@ const AthleteAcquisitionSalesList = ({ sales }: AthleteAcquisitionSalesListProps
                     {sale.clientName || 'Cliente não identificado'}
                   </p>
                   {sale.clientPhone && (
-                    <span className="shrink-0 text-[12.5px] tabular-nums text-text-muted">
+                    <span className="hidden shrink-0 text-[12.5px] tabular-nums text-text-muted sm:inline">
                       {formatPhoneBR(sale.clientPhone)}
                     </span>
                   )}
                 </div>
-                <p className="mt-0.5 truncate text-[13px] tabular-nums text-text-secondary">
+                <p className="mt-0.5 text-[13px] tabular-nums text-text-secondary sm:truncate">
+                  {sale.clientPhone && <span className="block text-text-muted sm:hidden">{formatPhoneBR(sale.clientPhone)}</span>}
                   Pedido #{sale.saleOrderId}
                   {sale.saleDate && ` · ${isoToDateInputBR(sale.saleDate)}`}
                   {' · '}

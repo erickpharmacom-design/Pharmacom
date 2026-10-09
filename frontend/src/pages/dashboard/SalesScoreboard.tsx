@@ -395,7 +395,7 @@ const SettingsPopover = ({ sections, onToggle }: {
                   <span
                     className={clsx(
                       'flex h-4 w-4 shrink-0 items-center justify-center rounded transition-colors',
-                      on ? 'bg-primary text-[#04121F]' : 'ring-1 ring-inset ring-white/20'
+                      on ? 'bg-primary text-background' : 'ring-1 ring-inset ring-white/20'
                     )}
                   >
                     {on && <Check className="h-3 w-3" strokeWidth={3} />}

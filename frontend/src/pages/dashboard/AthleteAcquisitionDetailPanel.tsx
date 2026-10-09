@@ -62,8 +62,8 @@ const AthleteAcquisitionDetailPanel = ({
       >
         <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-6">
           <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
-              <h3 className="truncate text-lg font-semibold text-text-primary">Conversões de {athlete.athleteName}</h3>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 className="min-w-0 text-lg font-semibold leading-snug text-text-primary sm:truncate">Conversões de {athlete.athleteName}</h3>
               <PartnerTypeBadge profileType={athlete.profileType} />
             </div>
             <p className="mt-1 text-[13px] tabular-nums text-text-secondary">
