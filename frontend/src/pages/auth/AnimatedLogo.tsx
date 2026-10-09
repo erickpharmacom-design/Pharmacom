@@ -48,11 +48,11 @@ const AnimatedLogo = ({ className }: AnimatedLogoProps) => {
   return (
     <svg
       ref={svgRef}
-      width="520"
-      height="140"
-      viewBox="0 0 520 140"
+      width="488"
+      height="96"
+      viewBox="16 28 488 96"
       fill="none"
-      preserveAspectRatio="xMidYMid meet"
+      preserveAspectRatio="xMinYMid meet"
       className={className}
       role="img"
       aria-label="Pharmacom Labs"

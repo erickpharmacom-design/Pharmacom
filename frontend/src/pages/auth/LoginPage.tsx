@@ -1,8 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Eye, EyeOff, LoaderCircle } from 'lucide-react';
+import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import clsx from 'clsx';
 import { useNavigate } from 'react-router-dom';
-import { animate } from 'animejs';
 import { login } from '@/services/auth.service';
 import loginTransitionVideo from '@/assets/video/pharmacom-labs-logo-animation.mp4';
 import mobileLoginTransitionVideo from '@/assets/video/pharmacom-labs-logo-animation-mobile.mp4';
@@ -72,7 +71,6 @@ const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [videoErrored, setVideoErrored] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(() => window.matchMedia(MOBILE_VIEWPORT_QUERY).matches);
-  const submitButtonRef = useRef<HTMLButtonElement>(null);
   const transitionVideoRef = useRef<HTMLVideoElement>(null);
   const transitionVideoSource = isMobileViewport ? mobileLoginTransitionVideo : loginTransitionVideo;
 
@@ -90,18 +88,6 @@ const LoginPage = () => {
     setError(null);
     setFeedback(null);
     setLoading(true);
-
-    const prefersReducedMotionForSubmit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!prefersReducedMotionForSubmit && submitButtonRef.current) {
-      animate(submitButtonRef.current, {
-        scale: [1, 0.94, 1.03, 1],
-        duration: 420,
-        ease: 'outElastic(1, .6)',
-        onComplete: () => {
-          if (submitButtonRef.current) submitButtonRef.current.style.transform = '';
-        }
-      });
-    }
 
     try {
       const result = await login(email, password);
@@ -140,80 +126,86 @@ const LoginPage = () => {
   };
 
   const fieldCls =
-    'h-11 w-full rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
+    'h-11 w-full rounded-lg bg-white/[0.045] px-3.5 text-[15px] text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
 
+  // Uma coluna só, alinhada à esquerda: logo, título, campos e botão no mesmo eixo.
+  // O bloco fica um pouco acima do centro (centro óptico) em vez de no centro matemático.
   return (
     <div className="login-view flex min-h-[100dvh] flex-col bg-background font-sans text-text-primary selection:bg-primary/30">
-      <main className="flex flex-1 items-center justify-center px-4 py-12 pb-[calc(3rem+env(safe-area-inset-bottom))]">
-        <div className="w-full max-w-[360px]">
-          <div className="flex flex-col items-center text-center">
-            <AnimatedLogo className="h-auto w-[220px] object-contain sm:w-[240px]" />
-            <h1 className="mt-6 text-xl font-semibold text-text-primary">Entrar no Hub</h1>
-            <p className="mt-1 text-sm text-text-secondary">Gestão inteligente de catálogo e estoque</p>
-          </div>
+      <main className="flex flex-1 items-center justify-center px-6 pb-[max(14vh,3rem)] pt-12">
+        <div className="w-full max-w-[340px]">
+          <AnimatedLogo className="h-auto w-[136px]" />
 
-          <form className="mt-8 space-y-4" onSubmit={handleSubmit}>
-            <label className="block space-y-1.5">
-              <span className="block text-[13px] text-text-secondary">E-mail corporativo</span>
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="usuario@pharmacom.com"
-                className={fieldCls}
-              />
-            </label>
+          <h1 className="mt-12 text-[1.625rem] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+            Acessar o Hub
+          </h1>
+          <p className="mt-2 text-sm text-text-secondary">Entre com seu e-mail e senha.</p>
 
-            <label className="block space-y-1.5">
-              <span className="block text-[13px] text-text-secondary">Senha</span>
-              <span className="relative block">
+          <form className="mt-8" onSubmit={handleSubmit}>
+            <div className="space-y-5">
+              <label className="block">
+                <span className="mb-2 block text-[13px] text-text-secondary">E-mail</span>
                 <input
-                  type={showPassword ? 'text' : 'password'}
+                  type="email"
                   required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Sua senha"
-                  className={clsx(fieldCls, 'pr-11')}
+                  autoComplete="email"
+                  autoFocus
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="nome@pharmacom.com"
+                  className={fieldCls}
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((current) => !current)}
-                  className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-text-secondary transition-colors hover:text-text-primary"
-                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </span>
-            </label>
+              </label>
 
-            {error && (
-              <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">
+              <label className="block">
+                <span className="mb-2 block text-[13px] text-text-secondary">Senha</span>
+                <span className="relative block">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    className={clsx(fieldCls, 'pr-11')}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((current) => !current)}
+                    className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-text-muted transition-colors hover:text-text-primary"
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </span>
+              </label>
+            </div>
+
+            {error ? (
+              <p className="mt-4 text-sm text-danger" role="alert">
                 {error}
               </p>
-            )}
-            {feedback && (
-              <p className="rounded-lg bg-ok/10 px-3 py-2 text-sm text-ok" role="status">
+            ) : null}
+            {feedback && !error ? (
+              <p className="mt-4 text-sm text-text-secondary" role="status">
                 {feedback}
               </p>
-            )}
+            ) : null}
 
             <button
-              ref={submitButtonRef}
               type="submit"
               disabled={loading}
               className={clsx(
-                'mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-medium text-[#04121F] transition-colors hover:bg-[#4DBAFF] active:bg-primary-dark',
-                loading && 'cursor-wait opacity-80'
+                'mt-8 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary text-[15px] font-medium text-[#04121F] transition-colors hover:bg-[#4DBAFF] active:bg-primary-dark',
+                loading && 'cursor-wait'
               )}
             >
-              Entrar
               {loading ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <>
+                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  Entrando…
+                </>
               ) : (
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                'Entrar'
               )}
             </button>
           </form>
