@@ -4,6 +4,8 @@ import type { AuthRepository } from './auth.repository.js';
 export interface SessionValidator {
   /** Id do usuário dono da sessão; null se o token for inválido ou expirado. */
   validate(accessToken: string): Promise<string | null>;
+  /** Usuário da sessão se ela já está no cache; não vai ao banco. */
+  peek(accessToken: string): string | null;
   forget(accessToken: string): void;
 }
 
@@ -41,6 +43,11 @@ export function createSessionValidator(
         sessions.delete(sessions.keys().next().value as string);
       }
       return session.userId;
+    },
+
+    peek(accessToken) {
+      const cached = sessions.get(hashToken(accessToken));
+      return cached && cached.validUntil > now() ? cached.userId : null;
     },
 
     forget(accessToken) {

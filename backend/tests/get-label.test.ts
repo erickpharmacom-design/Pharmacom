@@ -109,6 +109,8 @@ test('exige login e sale_order_id válido', async () => {
 
 test('etiqueta tem limite de 60 por minuto (cada uma chama o Melhor Envio 2 vezes)', async () => {
   const { app } = await appWith();
+  // A 1ª requisição põe a sessão no cache e conta pelo IP; as seguintes contam pelo usuário.
+  await app.inject(LABEL);
   for (let i = 0; i < 60; i += 1) {
     assert.equal((await app.inject(LABEL)).statusCode, 200);
   }

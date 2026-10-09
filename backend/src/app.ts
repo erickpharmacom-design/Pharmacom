@@ -11,6 +11,7 @@ import { catalogRoutes } from './catalog/catalog.routes.js';
 import type { CepClient } from './cep/viacep.client.js';
 import { createViaCepClient } from './cep/viacep.client.js';
 import { clientIp } from './client-ip.js';
+import { bearerToken } from './http/guards.js';
 import type { ContactsRepository } from './contacts/contacts.repository.js';
 import { contactsRoutes } from './contacts/contacts.routes.js';
 import type { DashboardRepository } from './dashboard/dashboard.repository.js';
@@ -24,6 +25,8 @@ import { partnersRoutes } from './partners/partners.routes.js';
 export interface AppConfig {
   allowedOrigins: string[];
   clientId: string;
+  /** Confiar no header Fly-Client-IP (só rodando atrás do proxy do Fly). Padrão: false. */
+  trustFlyClientIp?: boolean;
 }
 
 export interface BuildAppOptions {
@@ -86,9 +89,19 @@ export async function buildApp({
     maxAge: 600,
   });
 
+  const trustFly = config.trustFlyClientIp ?? false;
+  const sessions = createSessionValidator(repo);
+
   await app.register(rateLimit, {
     global: false,
-    keyGenerator: clientIp,
+    // Com sessão já validada (no cache), o limite é por usuário: um escritório inteiro atrás
+    // do mesmo IP não divide a cota. Sem ela (login, token novo ou inválido), vale o IP.
+    // peek não vai ao banco: token inventado não gera consulta extra.
+    keyGenerator: (request) => {
+      const token = bearerToken(request.headers.authorization);
+      const userId = token ? sessions.peek(token) : null;
+      return userId ? `user:${userId}` : `ip:${clientIp(request, trustFly)}`;
+    },
     // statusCode é obrigatório: o objeto retornado é lançado como erro.
     errorResponseBuilder: () => ({ statusCode: 429, success: false, message: TOO_MANY_REQUESTS }),
   });
@@ -115,10 +128,9 @@ export async function buildApp({
     }
   });
 
-  const sessions = createSessionValidator(repo);
   // Cache único: uma gravação em uma área pode limpar dados de outra (ex.: parceiro → tela Início).
   const cache = createTtlCache({ maxEntries: 300 });
-  await app.register(authRoutes, { prefix: '/website/users', repo, clientId: config.clientId, sessions });
+  await app.register(authRoutes, { prefix: '/website/users', repo, clientId: config.clientId, sessions, trustFly });
   await app.register(dashboardRoutes, {
     prefix: '/website',
     repo: dashboardRepo,

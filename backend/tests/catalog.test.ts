@@ -113,14 +113,14 @@ test('marcas: lista e desativa', async () => {
   await app.close();
 });
 
-test('grupos: lista com client_id do corpo e cria', async () => {
+test('grupos: lista (client_id do front é aceito e ignorado) e cria', async () => {
   const { app, calls } = await appWith();
   assert.deepEqual((await app.inject(post('get_product_groups', { client_id: 1, limit: 50, page: 2 }))).json(), [{ id: 4, name: 'Orais' }]);
   const res = await app.inject(post('create_product_group', { name: 'Orais', description: null, is_active: true }));
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.json().product_group, { id: 9 });
   assert.deepEqual(calls, [
-    ['getProductGroups', [{ clientId: '1', limit: 50, page: 2 }]],
+    ['getProductGroups', [{ limit: 50, page: 2 }]],
     ['createProductGroup', [{ name: 'Orais', description: null, isActive: true }]],
   ]);
   await app.close();
@@ -163,5 +163,14 @@ test('rotas de catálogo exigem login e validam ids', async () => {
   assert.equal((await app.inject(post('update_minimum_stock_service_role', { product_id: 5, minimum_stock: -1 }))).statusCode, 400);
   assert.equal((await app.inject(post('update_product', { ...PRODUCT, id: null }))).statusCode, 400);
   assert.deepEqual(calls, []);
+  await app.close();
+});
+
+test('grupo duplicado barrado pelo banco vira 409, não 500', async () => {
+  const error = Object.assign(new Error('duplicate key'), { code: '23505' });
+  const { app } = await appWith(makeCatalogRepo({ createProductGroup: async () => { throw error; } }));
+  const res = await app.inject(post('create_product_group', { name: 'Orais' }));
+  assert.equal(res.statusCode, 409);
+  assert.deepEqual(res.json(), { success: false, message: 'Já existe um cadastro com esses dados.' });
   await app.close();
 });

@@ -3,6 +3,7 @@ import type { SessionValidator } from '../auth/session-validator.js';
 import type { TtlCache } from '../cache/ttl-cache.js';
 import { sendDbError } from '../http/db-errors.js';
 import { requireClientId, requireSession } from '../http/guards.js';
+import { id, optionalId, READ_RATE_LIMIT, toId, WRITE_RATE_LIMIT } from '../http/route-schemas.js';
 import type { CatalogRepository } from './catalog.repository.js';
 
 export interface CatalogRoutesOptions {
@@ -12,27 +13,20 @@ export interface CatalogRoutesOptions {
   cache: TtlCache;
 }
 
-const READ_RATE_LIMIT = { rateLimit: { max: 120, timeWindow: '1 minute' } };
-const WRITE_RATE_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } };
 const PRODUCTS_TTL_MS = 60_000;
 
-// Ordem importa (coerceTypes usa a primeira opção que aceitar): null/'' antes de número.
-const digits = { type: 'string', pattern: '^\\d{1,18}$' };
-const id = { anyOf: [digits, { type: 'integer', minimum: 1 }] };
-const optionalId = { anyOf: [{ type: 'null' }, { type: 'string', maxLength: 0 }, digits, { type: 'integer', minimum: 1 }] };
 const text = { type: ['string', 'null'], maxLength: 2000 };
 const number = { type: ['number', 'null'] };
 const boolean = { type: ['boolean', 'null'] };
 const integer = { type: ['integer', 'null'] };
-
-const toId = (value: unknown) => (value == null || value === '' ? null : String(value));
 
 export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
   app,
   { repo, clientId, sessions, cache },
 ) => {
   app.addHook('onRequest', requireClientId(clientId));
-  app.addHook('onRequest', requireSession(sessions));
+  // preValidation (e não onRequest): o rate-limit roda antes, então token inválido também é contado.
+  app.addHook('preValidation', requireSession(sessions));
 
   // Produtos mudaram: a próxima listagem consulta o banco de novo.
   const productsChanged = () => cache.invalidate('products:');
@@ -223,7 +217,8 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
 
   // ── Grupos ──────────────────────────────────────────────────────────────────
 
-  app.post<{ Body: { client_id?: number | string; limit?: number; page?: number } }>(
+  // O front ainda manda client_id: 1, mas a função ignora esse parâmetro (base de um cliente só).
+  app.post<{ Body: { limit?: number; page?: number } }>(
     '/catalog/get_product_groups',
     {
       config: READ_RATE_LIMIT,
@@ -231,19 +226,13 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
         body: {
           type: 'object',
           properties: {
-            client_id: id,
             limit: { type: 'integer', minimum: 1, maximum: 500 },
             page: { type: 'integer', minimum: 1 },
           },
         },
       },
     },
-    async (request) =>
-      repo.getProductGroups({
-        clientId: String(request.body?.client_id ?? 1),
-        limit: request.body?.limit ?? 50,
-        page: request.body?.page ?? 1,
-      }),
+    async (request) => repo.getProductGroups({ limit: request.body?.limit ?? 50, page: request.body?.page ?? 1 }),
   );
 
   app.post<{ Body: { name: string; description?: string | null; is_active?: boolean | null } }>(
@@ -259,11 +248,16 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
       },
     },
     async (request, reply) => {
-      const result = (await repo.createProductGroup({
-        name: request.body.name,
-        description: request.body.description ?? null,
-        isActive: request.body.is_active ?? true,
-      })) as { success?: boolean; message?: string; product_group?: unknown } | null;
+      let result: { success?: boolean; message?: string; product_group?: unknown } | null;
+      try {
+        result = (await repo.createProductGroup({
+          name: request.body.name,
+          description: request.body.description ?? null,
+          isActive: request.body.is_active ?? true,
+        })) as typeof result;
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
       // O front só checa o status HTTP: recusa (ex.: nome repetido) precisa virar 400.
       if (!result || result.success === false) {
         return reply

@@ -45,7 +45,7 @@ export interface CatalogRepository {
   softDeleteProduct(productId: string): Promise<unknown>;
   listActiveBrands(limit: number, page: number): Promise<unknown>;
   deactivateBrand(brandId: string): Promise<unknown>;
-  getProductGroups(input: { clientId: string; limit: number; page: number }): Promise<unknown>;
+  getProductGroups(input: { limit: number; page: number }): Promise<unknown>;
   createProductGroup(input: { name: string; description: string | null; isActive: boolean }): Promise<unknown>;
   updateMinimumStock(productId: string, minimumStock: number): Promise<void>;
 }
@@ -90,12 +90,9 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepos
     deactivateBrand: (brandId) =>
       result('select catalog.deactivate_brand_service_role($1::jsonb) as result', [JSON.stringify({ id: brandId })]),
 
-    getProductGroups: ({ clientId, limit, page }) =>
-      list(LIST('catalog.get_product_groups(p_client_id => $1::bigint, p_limit => $2, p_page => $3)'), [
-        clientId,
-        limit,
-        page,
-      ]),
+    // Versão sem p_client_id (a outra sobrecarga é idêntica e ignora o parâmetro).
+    getProductGroups: ({ limit, page }) =>
+      list(LIST('catalog.get_product_groups(p_limit => $1, p_page => $2)'), [limit, page]),
 
     createProductGroup: ({ name, description, isActive }) =>
       result('select catalog.create_product_group(p_name => $1, p_description => $2, p_is_active => $3::boolean) as result', [

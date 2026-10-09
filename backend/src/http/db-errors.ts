@@ -1,5 +1,9 @@
 import type { FastifyReply } from 'fastify';
 
+// RAISE EXCEPTION sem SQLSTATE explícito chega como P0001.
+export const isRaisedException = (error: unknown) =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P0001';
+
 const GENERIC = 'Não foi possível salvar. Revise os dados e tente novamente.';
 
 // Erros do banco que o usuário consegue resolver viram 4xx com mensagem legível;

@@ -51,6 +51,15 @@ requisições iguais simultâneas compartilhando uma única consulta.
 - `supabase/migrations/` — migrations do Supabase CLI
 - `sql/` — funções RPC aplicadas manualmente
 
+**Rate limit:** leituras 120/min, gravações 60/min, login/refresh/logout 10/min. Nas rotas
+autenticadas a cota é **por usuário** (sessão já validada), então vários usuários atrás do mesmo
+IP não dividem o limite; sem sessão conhecida (login, token novo ou inválido) vale o IP. O header
+`Fly-Client-IP` só é usado quando `FLY_APP_NAME` existe (o Fly define sozinho); fora do Fly vale o
+IP da conexão, para ninguém forjar o header.
+
+**Banco:** pool de 10 conexões e `statement_timeout` de 5 s. Medido em 2026-10-08: as funções da
+tela Início e do estoque levam menos de 0,5 s mesmo com 7 anos de período.
+
 > **Pendência conhecida:** a função do banco `sessions_hub.refresh_session` falha
 > em toda chamada (`column reference "expires_at" is ambiguous`), então a sessão
 > não é renovada e o usuário volta ao login quando o token de 2 h expira — igual
@@ -83,3 +92,7 @@ Depois, na Vercel: `VITE_AUTH_API_URL` e `VITE_DASHBOARD_API_URL` = `https://pha
 Nenhum `.env` é versionado (ver `.gitignore`); apenas os `.env.example`.
 Credenciais do banco ficam só em `backend/.env`, fora do alcance do Vite —
 nunca use prefixo `VITE_` para elas, pois tudo com esse prefixo vai para o bundle público.
+
+A listagem de estoque usava um `client_id`/`client_secret` fixos da Hyperflow no código do
+front (sem login). Eles foram removidos: a listagem agora vai com `Authorization` + `client_id`
+como as demais rotas. Esse par continua no histórico do git, então **revogue-o na Hyperflow**.

@@ -52,13 +52,13 @@ test('marcas: lista ativa e desativação recebendo o JSON', async () => {
   assert.deepEqual(db.calls[1].params, ['{"id":"7"}']);
 });
 
-test('grupos: lista com p_client_id e criação', async () => {
+test('grupos: lista sem p_client_id (ignorado pela função) e criação', async () => {
   const db = fakeDb(() => [{ result: [] }]);
   const repo = createPgCatalogRepository(db as never);
-  await repo.getProductGroups({ clientId: '1', limit: 50, page: 2 });
+  await repo.getProductGroups({ limit: 50, page: 2 });
   await repo.createProductGroup({ name: 'Orais', description: null, isActive: true });
-  assert.equal(db.calls[0].sql, "select coalesce(jsonb_agg(t), '[]'::jsonb) as result from catalog.get_product_groups(p_client_id => $1::bigint, p_limit => $2, p_page => $3) t");
-  assert.deepEqual(db.calls[0].params, ['1', 50, 2]);
+  assert.equal(db.calls[0].sql, "select coalesce(jsonb_agg(t), '[]'::jsonb) as result from catalog.get_product_groups(p_limit => $1, p_page => $2) t");
+  assert.deepEqual(db.calls[0].params, [50, 2]);
   assert.equal(db.calls[1].sql, 'select catalog.create_product_group(p_name => $1, p_description => $2, p_is_active => $3::boolean) as result');
   assert.deepEqual(db.calls[1].params, ['Orais', null, true]);
 });

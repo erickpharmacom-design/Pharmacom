@@ -191,3 +191,27 @@ test('campo obrigatório faltando (42883) responde 400', async () => {
   assert.deepEqual(res.json(), { success: false, message: 'Dados incompletos. Preencha todos os campos obrigatórios.' });
   await app.close();
 });
+
+test('gravações que movimentam estoque limpam a listagem de produtos', async () => {
+  for (const [route, expected] of [
+    ['create_partner_product_payment', 2],
+    ['create_partner_with_products', 2],
+    ['update_partner_with_products', 2],
+    ['create_partner_cash_payment', 1],
+  ] as const) {
+    let listCalls = 0;
+    const app = await buildApp({
+      config: { allowedOrigins: [ORIGIN], clientId: CLIENT_ID },
+      repo: makeRepo(),
+      dashboardRepo: makeDashboardRepo().repo,
+      partnersRepo: makePartnersRepo({ [ROUTES.find(([r]) => r === route)![1]]: { success: true } }).repo,
+      catalogRepo: { listProducts: async () => { listCalls += 1; return []; } } as never,
+    });
+    const list = { method: 'POST' as const, url: '/website/catalog/list_products', headers: AUTH_HEADERS, payload: {} };
+    await app.inject(list);
+    await app.inject(post(route, {}));
+    await app.inject(list);
+    assert.equal(listCalls, expected, route);
+    await app.close();
+  }
+});

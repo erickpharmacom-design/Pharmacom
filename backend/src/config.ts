@@ -3,6 +3,8 @@ export interface Config {
   databaseUrl: string;
   allowedOrigins: string[];
   clientId: string;
+  /** true só rodando no Fly (FLY_APP_NAME definida): aí o header Fly-Client-IP é confiável. */
+  trustFlyClientIp: boolean;
   /** null = integração desligada (rota de etiqueta responde 503). */
   melhorEnvio: { token: string; email: string; baseUrl: string } | null;
 }
@@ -31,6 +33,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port,
     databaseUrl: env.DB_URL!.trim(),
     clientId: env.CLIENT_ID!.trim(),
+    trustFlyClientIp: Boolean(env.FLY_APP_NAME?.trim()),
     allowedOrigins: env
       .ALLOWED_ORIGINS!.split(',')
       .map((origin) => origin.trim().replace(/\/+$/, ''))
