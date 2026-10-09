@@ -1,11 +1,12 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, Search, X } from 'lucide-react';
+﻿import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import clsx from 'clsx';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { ChevronDown, MoreHorizontal, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
-import SectionCard from '@/components/ui/SectionCard';
-import DataTable from '@/components/ui/DataTable';
+import Button from '@/components/ui/Button';
+import SearchInput from '@/components/ui/SearchInput';
 import ModalShell from '@/components/ui/ModalShell';
-import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import RefreshButton from '@/components/ui/RefreshButton';
 import {
@@ -86,10 +87,102 @@ const emptyFormState: SupplierFormState = {
   updatedAt: ''
 };
 
-const modalLabelClassName =
-  'text-[11px] font-semibold tracking-[0.08em] text-[#b8c3d2] uppercase';
+// Campos do formulário: superfície sutil, sem borda; rótulos em frase normal.
+const modalLabelClassName = 'text-[13px] text-text-secondary';
 const modalInputClassName =
-  'w-full bg-[#0f1824] border border-[#2a3a4f] rounded-lg py-3 px-4 text-sm text-[#eef3f9] placeholder:text-[#8190a5] focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/70';
+  'h-10 w-full min-w-0 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
+const readOnlyInputClassName =
+  'h-10 w-full min-w-0 cursor-default rounded-lg bg-white/[0.025] px-3 text-sm text-text-secondary focus:outline-none';
+const selectClassName = `${modalInputClassName} appearance-none pr-9`;
+const textareaClassName =
+  'min-h-28 w-full min-w-0 resize-y rounded-lg bg-white/[0.045] px-3 py-2.5 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
+const fieldHintClassName = 'text-[12.5px] text-text-muted';
+const sectionTitleClassName = 'text-[15px] font-semibold text-text-primary';
+const formSectionClassName = 'space-y-4 border-t border-line pt-6';
+
+// Desktop: colunas alinhadas sob um cabeçalho discreto. Celular: razão social como título e detalhes abaixo.
+const SUPPLIER_GRID =
+  'md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,13rem)_minmax(0,10rem)_5rem_2.25rem] md:items-center md:gap-6';
+
+interface FieldProps {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}
+
+const Field = ({ label, children, className }: FieldProps) => (
+  <label className={clsx('flex min-w-0 flex-col gap-1.5', className)}>
+    <span className={modalLabelClassName}>{label}</span>
+    {children}
+  </label>
+);
+
+const StatusText = ({ active }: { active: boolean }) => (
+  <span className={clsx('inline-flex items-center gap-1.5 text-[13px]', active ? 'text-ok' : 'text-danger')}>
+    <span className={clsx('h-1.5 w-1.5 rounded-full', active ? 'bg-ok' : 'bg-danger')} aria-hidden="true" />
+    {active ? 'Ativo' : 'Inativo'}
+  </span>
+);
+
+const menuItemClassName =
+  'flex h-9 cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm outline-none';
+
+const RowMenu = ({ label, onEdit, onDelete }: { label: string; onEdit: () => void; onDelete: () => void }) => (
+  <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Trigger asChild>
+      <button
+        type="button"
+        onClick={(event) => event.stopPropagation()}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-white/[0.06] hover:text-text-primary data-[state=open]:bg-white/[0.06] data-[state=open]:text-text-primary"
+        aria-label={`Ações de ${label}`}
+      >
+        <MoreHorizontal className="h-[18px] w-[18px]" />
+      </button>
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Portal>
+      <DropdownMenu.Content
+        align="end"
+        sideOffset={4}
+        onClick={(event) => event.stopPropagation()}
+        className="z-50 min-w-[11rem] rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]"
+      >
+        <DropdownMenu.Item className={clsx(menuItemClassName, 'text-text-primary data-[highlighted]:bg-white/[0.07]')} onSelect={onEdit}>
+          <Pencil className="h-4 w-4 text-text-secondary" /> Editar
+        </DropdownMenu.Item>
+        <DropdownMenu.Separator className="my-1 h-px bg-line" />
+        <DropdownMenu.Item
+          className={clsx(menuItemClassName, 'text-danger data-[highlighted]:bg-danger/10')}
+          onSelect={onDelete}
+        >
+          <Trash2 className="h-4 w-4" /> Excluir
+        </DropdownMenu.Item>
+      </DropdownMenu.Content>
+    </DropdownMenu.Portal>
+  </DropdownMenu.Root>
+);
+
+const SuppliersListSkeleton = () => (
+  <div className="space-y-3" aria-busy="true" aria-label="Carregando fornecedores...">
+    <div className="flex items-center gap-2">
+      <div className="h-10 w-full animate-pulse rounded-lg bg-white/[0.045] sm:w-[22rem]" />
+      <div className="h-10 w-10 shrink-0 animate-pulse rounded-lg bg-white/[0.03]" />
+    </div>
+    <div className="h-3.5 w-48 animate-pulse rounded bg-white/[0.06]" />
+    <div className="pt-3">
+      {Array.from({ length: 6 }, (_, index) => (
+        <div key={index} className="flex items-center gap-3 border-b border-line py-4">
+          <span className="flex flex-1 flex-col gap-2">
+            <span className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.06] md:w-1/4" />
+            <span className="h-3 w-1/3 animate-pulse rounded bg-white/[0.04] md:w-1/6" />
+          </span>
+          <span className="hidden h-3.5 w-28 animate-pulse rounded bg-white/[0.04] md:block" />
+          <span className="hidden h-3.5 w-24 animate-pulse rounded bg-white/[0.04] md:block" />
+          <span className="h-8 w-8 animate-pulse rounded-lg bg-white/[0.03]" />
+        </div>
+      ))}
+    </div>
+  </div>
+);
 const SUPPLIERS_BATCH_SIZE = 20;
 const emptyCepLookupState: CepLookupState = {
   loading: false,
@@ -511,43 +604,38 @@ const SuppliersPage = () => {
     })();
   };
 
+  const isSearching = Boolean(searchQuery.trim());
+  const listSummary = isSearching
+    ? `${filteredCount} ${filteredCount === 1 ? 'correspondência' : 'correspondências'} · ${totalCount} fornecedores ativos`
+    : `Mostrando ${visibleSuppliers.length} de ${totalCount} fornecedores ativos`;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Fornecedores"
         description="Parceiros de abastecimento"
         action={
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="px-4 py-2 rounded-xl bg-primary text-background font-semibold hover:bg-primary-dark transition inline-flex items-center gap-2"
-          >
+          <Button variant="primary" onClick={openCreateModal} className="w-full sm:w-auto">
             <Plus className="h-4 w-4" />
             Adicionar fornecedor
-          </button>
+          </Button>
         }
       />
 
-      <SectionCard>
-        {loading ? (
-          <ListPageSkeleton loadingLabel="Carregando fornecedores..." />
-        ) : loadingError ? (
-          <p className="text-sm text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
-            {loadingError}
-          </p>
-        ) : (
-          <>
-            <div className="mb-4 flex items-center gap-2">
-              <div className="relative w-full md:max-w-md">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Pesquisar fornecedor, fantasia, contato, telefone..."
-                  className="w-full rounded-lg border border-[#2a3a4f] bg-[#0f1824] py-2.5 pl-10 pr-3 text-sm text-[#eef3f9] placeholder:text-[#8190a5] focus:outline-none focus:ring-2 focus:ring-primary/35 focus:border-primary/70"
-                />
-              </div>
+      {loading ? (
+        <SuppliersListSkeleton />
+      ) : loadingError ? (
+        <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{loadingError}</p>
+      ) : (
+        <>
+          <div className="space-y-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <SearchInput
+                placeholder="Buscar por nome, contato, telefone ou cidade"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                aria-label="Buscar fornecedores"
+              />
               <RefreshButton
                 loading={refreshing}
                 onClick={() => {
@@ -556,125 +644,102 @@ const SuppliersPage = () => {
                 label="Atualizar fornecedores"
               />
             </div>
-
-            <DataTable
-              data={visibleSuppliers}
-              loading={refreshing}
-              stickyHeader
-              fixedLayout
-              maxBodyHeight="min(66dvh, 40rem)"
-              minTableWidth="920px"
-              scrollRegionLabel="Tabela de fornecedores"
-              columns={[
-                {
-                  key: 'companyName',
-                  header: 'Razão social',
-                  width: '22%',
-                  render: (row) => <span className="block truncate text-[1.03rem] font-semibold text-[#f2f7ff]">{row.companyName || row.name}</span>
-                },
-                {
-                  key: 'tradeName',
-                  header: 'Fantasia',
-                  width: '14%',
-                  render: (row) => <span className="block truncate text-[0.98rem] text-[#dde8f9]">{row.tradeName || '-'}</span>
-                },
-                {
-                  key: 'contactName',
-                  header: 'Contato',
-                  width: '15%',
-                  render: (row) => <span className="block truncate text-[0.98rem] text-[#dde8f9]">{row.contactName || row.contact}</span>
-                },
-                {
-                  key: 'phone',
-                  header: 'Telefone',
-                  width: '16%',
-                  render: (row) => <span className="whitespace-nowrap font-mono text-[0.98rem] text-[#dce8f8]">{formatPhoneBR(row.phone)}</span>
-                },
-                {
-                  key: 'city',
-                  header: 'Cidade',
-                  width: '17%',
-                  render: (row) => (
-                    <span className="flex min-w-0 items-center gap-2 text-[0.98rem] text-[#e7effc]">
-                      <span className="truncate">{row.city || '-'}</span>
-                      <span className="inline-flex min-w-[44px] items-center justify-center rounded-full border border-primary/35 bg-primary/12 px-2 py-0.5 text-[12px] font-semibold uppercase tracking-[0.05em] text-[#bfe1ff]">
-                        {row.state || '-'}
-                      </span>
-                    </span>
-                  )
-                },
-                {
-                  key: 'isActive',
-                  header: 'Status',
-                  width: '92px',
-                  render: (row) => (
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                        row.isActive
-                          ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
-                          : 'border-rose-400/45 bg-rose-500/15 text-rose-200'
-                      }`}
-                    >
-                      {row.isActive ? 'Ativo' : 'Inativo'}
-                    </span>
-                  )
-                },
-                {
-                  key: 'actions',
-                  header: 'Ações',
-                  width: '136px',
-                  align: 'right',
-                  render: (row) => (
-                    <div className="flex min-w-[88px] items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(row)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
-                        aria-label={`Editar ${row.companyName || row.name}`}
-                        title="Editar fornecedor"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSupplierToDelete(row)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-rose-400/70 hover:bg-rose-500/10 hover:text-rose-300"
-                        aria-label={`Excluir ${row.companyName || row.name}`}
-                        title="Excluir fornecedor"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  )
-                }
-              ]}
-            />
-
-            {!visibleSuppliers.length && (
-              <p className="text-sm text-text-secondary mt-4">
-                Nenhum fornecedor encontrado para a pesquisa.
+            {!!supplierList.length && (
+              <p className="text-[13px] text-text-secondary" aria-live="polite">
+                {refreshing ? 'Atualizando fornecedores…' : listSummary}
               </p>
             )}
+          </div>
 
-            {!!supplierList.length && (
-              <div className="mt-4 flex flex-col gap-2">
-                <p className="text-xs text-text-secondary">
-                  Mostrando {visibleSuppliers.length} fornecedores. Total ativos: {totalCount}.
-                  {searchQuery.trim() ? ` Correspondências: ${filteredCount}.` : ''}
-                </p>
-                {hasMoreVisibleSuppliers && !searchQuery.trim() && (
-                  <p className="text-xs text-text-secondary">
-                    Role a página para carregar mais 20 fornecedores.
-                  </p>
-                )}
-                {loadingMore && (
-                  <p className="text-xs text-primary">Carregando mais fornecedores...</p>
-                )}
+          {visibleSuppliers.length ? (
+            <div className={clsx('min-w-0 transition-opacity', refreshing && 'opacity-60')} aria-busy={refreshing}>
+              <div
+                className={clsx('hidden border-b border-line pb-2.5 text-[12.5px] text-text-secondary', SUPPLIER_GRID)}
+                role="presentation"
+              >
+                <span>Fornecedor</span>
+                <span>Contato</span>
+                <span>Cidade</span>
+                <span>Status</span>
+                <span />
               </div>
-            )}
-          </>
-        )}
-      </SectionCard>
+              <ul>
+                {visibleSuppliers.map((row) => {
+                  const companyName = row.companyName || row.name;
+                  const tradeName = row.tradeName && row.tradeName !== companyName ? row.tradeName : '';
+                  const contactName = row.contactName || row.contact;
+                  const phone = formatPhoneBR(row.phone);
+                  const place = [row.city, row.state].filter(Boolean).join(', ');
+
+                  return (
+                    <li
+                      key={row.id}
+                      onClick={() => openEditModal(row)}
+                      className={clsx(
+                        'flex cursor-pointer items-center gap-3 border-b border-line py-3.5 transition-colors last:border-b-0 md:hover:bg-white/[0.025]',
+                        SUPPLIER_GRID
+                      )}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openEditModal(row);
+                          }}
+                          className="block max-w-full truncate text-left text-[15px] font-medium text-text-primary"
+                        >
+                          {companyName}
+                        </button>
+                        {tradeName ? (
+                          <p className="mt-0.5 truncate text-[13px] text-text-secondary">{tradeName}</p>
+                        ) : null}
+                        {/* Celular: contato, telefone e cidade abaixo do nome. */}
+                        <p className="mt-0.5 truncate text-[13px] text-text-secondary md:hidden">
+                          {[contactName, phone].filter(Boolean).join(' · ') || '-'}
+                        </p>
+                        <p className="mt-0.5 truncate text-[13px] text-text-muted md:hidden">{place || 'Sem cidade'}</p>
+                      </div>
+
+                      <div className="hidden min-w-0 md:block">
+                        <p className="truncate text-sm text-text-primary">{contactName || '-'}</p>
+                        {phone ? <p className="mt-0.5 truncate text-[13px] tabular-nums text-text-secondary">{phone}</p> : null}
+                      </div>
+                      <span className="hidden min-w-0 items-baseline gap-1.5 text-sm text-text-secondary md:flex">
+                        <span className="truncate">{row.city || '-'}</span>
+                        {row.state ? <span className="shrink-0 text-[12.5px] text-text-muted">{row.state}</span> : null}
+                      </span>
+
+                      <div className="flex shrink-0 items-center justify-end gap-1 md:contents">
+                        <StatusText active={row.isActive ?? true} />
+                        <div className="flex justify-end">
+                          <RowMenu
+                            label={companyName}
+                            onEdit={() => openEditModal(row)}
+                            onDelete={() => setSupplierToDelete(row)}
+                          />
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : (
+            <p className="border-t border-line py-12 text-center text-sm text-text-secondary">
+              {isSearching
+                ? 'Nenhum fornecedor encontrado para a pesquisa. Tente outro nome, contato ou telefone.'
+                : 'Nenhum fornecedor cadastrado ainda. Use “Adicionar fornecedor” para começar.'}
+            </p>
+          )}
+
+          {!!supplierList.length && (loadingMore || (hasMoreVisibleSuppliers && !isSearching)) && (
+            <p className="text-center text-[13px] text-text-secondary">
+              {loadingMore ? 'Carregando mais fornecedores...' : 'Role a página para carregar mais 20 fornecedores.'}
+            </p>
+          )}
+        </>
+      )}
 
       <ModalShell
         open={isEditorOpen}
@@ -683,52 +748,46 @@ const SuppliersPage = () => {
         size="desktop-form"
       >
         <form
-          className="space-y-6"
+          className="space-y-8"
           onSubmit={(event) => {
             event.preventDefault();
             void handleSaveSupplier();
           }}
         >
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className="space-y-2">
-              <label className={modalLabelClassName}>Tipo de contato</label>
-              <input
-                type="text"
-                value="Fornecedor"
-                readOnly
-                className={`${modalInputClassName} opacity-85 cursor-default`}
-              />
-            </div>
-            <div className="space-y-2">
-              <label className={modalLabelClassName}>Status</label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Tipo de contato">
+              <input type="text" value="Fornecedor" readOnly className={readOnlyInputClassName} />
+            </Field>
+            <Field label="Status">
               <input
                 type="text"
                 value={formState.isActive ? 'Ativo' : 'Inativo'}
                 readOnly
-                className={`${modalInputClassName} opacity-85 cursor-default`}
+                className={readOnlyInputClassName}
               />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <label className={modalLabelClassName}>Origem do contato</label>
-              <select
-                value={formState.contactSource}
-                onChange={(event) => updateFormField('contactSource', event.target.value)}
-                className={`${modalInputClassName} pharma-select pharma-select-native`}
-              >
-                {contactSourceOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
+            </Field>
+            <Field label="Origem do contato" className="sm:col-span-2">
+              <div className="relative">
+                <select
+                  value={formState.contactSource}
+                  onChange={(event) => updateFormField('contactSource', event.target.value)}
+                  className={selectClassName}
+                >
+                  {contactSourceOptions.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
+              </div>
+            </Field>
           </div>
 
-          <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-[#e7eef8]">Dados da empresa</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              <div className="space-y-2 xl:col-span-2">
-                <label className={modalLabelClassName}>Razão social</label>
+          <section className={formSectionClassName}>
+            <h4 className={sectionTitleClassName}>Dados da empresa</h4>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Razão social" className="sm:col-span-2">
                 <input
                   type="text"
                   value={formState.companyName}
@@ -736,9 +795,8 @@ const SuppliersPage = () => {
                   className={modalInputClassName}
                   placeholder="Nome jurídico da empresa"
                 />
-              </div>
-              <div className="space-y-2">
-                <label className={modalLabelClassName}>Nome fantasia</label>
+              </Field>
+              <Field label="Nome fantasia">
                 <input
                   type="text"
                   value={formState.tradeName}
@@ -746,9 +804,8 @@ const SuppliersPage = () => {
                   className={modalInputClassName}
                   placeholder="Nome comercial"
                 />
-              </div>
-              <div className="space-y-2">
-                <label className={modalLabelClassName}>Documento</label>
+              </Field>
+              <Field label="CNPJ">
                 <input
                   type="text"
                   value={formState.document}
@@ -760,9 +817,8 @@ const SuppliersPage = () => {
                   inputMode="numeric"
                   maxLength={18}
                 />
-              </div>
-              <div className="space-y-2 xl:col-span-2">
-                <label className={modalLabelClassName}>E-mail</label>
+              </Field>
+              <Field label="E-mail" className="sm:col-span-2">
                 <input
                   type="email"
                   value={formState.email}
@@ -770,18 +826,14 @@ const SuppliersPage = () => {
                   className={modalInputClassName}
                   placeholder="contato@empresa.com.br"
                 />
-              </div>
+              </Field>
             </div>
-          </div>
+          </section>
 
-          <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-[#e7eef8]">Contato</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className={modalLabelClassName}>Nome do contato</label>
-                <p className="invisible min-h-5 text-xs leading-5" aria-hidden="true">
-                  Espaço reservado para orientação.
-                </p>
+          <section className={formSectionClassName}>
+            <h4 className={sectionTitleClassName}>Contato</h4>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Field label="Nome do contato">
                 <input
                   type="text"
                   value={formState.contactName}
@@ -789,12 +841,8 @@ const SuppliersPage = () => {
                   className={modalInputClassName}
                   placeholder="Pessoa responsável"
                 />
-              </div>
-              <div className="space-y-2">
-                <label className={modalLabelClassName}>Telefone com DDI e DDD</label>
-                <p className="min-h-5 text-xs leading-5 text-[#8fa5bb]" aria-live="polite">
-                  {getPhoneInputFeedback(formState.phone) || 'DDI e DDD informados corretamente.'}
-                </p>
+              </Field>
+              <Field label="Telefone com DDI e DDD">
                 <input
                   type="text"
                   value={formState.phone}
@@ -805,15 +853,17 @@ const SuppliersPage = () => {
                   className={modalInputClassName}
                   placeholder="+55 (00) 00000-0000"
                 />
-              </div>
+                <p className={fieldHintClassName} aria-live="polite">
+                  {getPhoneInputFeedback(formState.phone) || 'DDI e DDD informados corretamente.'}
+                </p>
+              </Field>
             </div>
-          </div>
+          </section>
 
-          <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-[#e7eef8]">Endereço</h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <label className={modalLabelClassName}>CEP</label>
+          <section className={formSectionClassName}>
+            <h4 className={sectionTitleClassName}>Endereço</h4>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
+              <Field label="CEP" className="lg:col-span-2">
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
@@ -835,72 +885,64 @@ const SuppliersPage = () => {
                     maxLength={9}
                     placeholder="00000-000"
                   />
-                  <button
-                    type="button"
+                  <Button
+                    iconOnly
                     onClick={() => {
                       void lookupAddressByCep(formState.zipCode);
                     }}
                     disabled={cepLookup.loading || getZipCodeDigits(formState.zipCode).length !== 8}
-                    className="flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-lg border border-[#47637f] text-[#d8e2ee] transition-colors hover:bg-white/5 hover:border-[#6f93b7] disabled:cursor-not-allowed disabled:opacity-50"
                     aria-label="Consultar CEP do fornecedor"
+                    title="Buscar endereço pelo CEP"
                   >
-                    <Search className="h-4 w-4" />
-                  </button>
+                    {cepLookup.loading ? <ButtonSpinner /> : <Search className="h-4 w-4" />}
+                  </Button>
                 </div>
                 {cepLookup.loading && (
-                  <p className="text-xs text-primary">Buscando endereço pelo CEP...</p>
+                  <p className="text-[12.5px] text-text-secondary">Buscando endereço pelo CEP...</p>
                 )}
-                {cepLookup.error && (
-                  <p className="text-xs text-rose-300">{cepLookup.error}</p>
-                )}
-              </div>
-              <div className="space-y-2 xl:col-span-2">
-                <label className={modalLabelClassName}>Rua</label>
+                {cepLookup.error && <p className="text-[12.5px] text-danger">{cepLookup.error}</p>}
+              </Field>
+              <Field label="Rua" className="lg:col-span-4">
                 <input
                   type="text"
                   value={formState.street}
                   onChange={(event) => updateFormField('street', event.target.value)}
                   className={modalInputClassName}
                 />
-              </div>
-              <div className="space-y-2">
-                <label className={modalLabelClassName}>Número</label>
+              </Field>
+              <Field label="Número" className="lg:col-span-1">
                 <input
                   type="text"
                   value={formState.number}
                   onChange={(event) => updateFormField('number', event.target.value)}
                   className={modalInputClassName}
                 />
-              </div>
-              <div className="space-y-2">
-                <label className={modalLabelClassName}>Complemento</label>
+              </Field>
+              <Field label="Complemento" className="lg:col-span-2">
                 <input
                   type="text"
                   value={formState.complement}
                   onChange={(event) => updateFormField('complement', event.target.value)}
                   className={modalInputClassName}
                 />
-              </div>
-              <div className="space-y-2">
-                <label className={modalLabelClassName}>Bairro</label>
+              </Field>
+              <Field label="Bairro" className="lg:col-span-3">
                 <input
                   type="text"
                   value={formState.neighborhood}
                   onChange={(event) => updateFormField('neighborhood', event.target.value)}
                   className={modalInputClassName}
                 />
-              </div>
-              <div className="space-y-2">
-                <label className={modalLabelClassName}>Cidade</label>
+              </Field>
+              <Field label="Cidade" className="lg:col-span-5">
                 <input
                   type="text"
                   value={formState.city}
                   onChange={(event) => updateFormField('city', event.target.value)}
                   className={modalInputClassName}
                 />
-              </div>
-              <div className="space-y-2">
-                <label className={modalLabelClassName}>UF</label>
+              </Field>
+              <Field label="UF" className="lg:col-span-1">
                 <input
                   type="text"
                   value={formState.state}
@@ -909,62 +951,57 @@ const SuppliersPage = () => {
                   className={modalInputClassName}
                   placeholder="SP"
                 />
-              </div>
+              </Field>
             </div>
-          </div>
+          </section>
 
-          <div className="space-y-2">
-            <label className={modalLabelClassName}>Notas</label>
-            <textarea
-              value={formState.notes}
-              onChange={(event) => updateFormField('notes', event.target.value)}
-              className={`${modalInputClassName} min-h-28 resize-y`}
-              placeholder="Observações sobre este fornecedor"
-            />
-          </div>
+          <section className={formSectionClassName}>
+            <h4 className={sectionTitleClassName}>Observações</h4>
+            <Field label="Notas">
+              <textarea
+                value={formState.notes}
+                onChange={(event) => updateFormField('notes', event.target.value)}
+                className={textareaClassName}
+                placeholder="Observações sobre este fornecedor"
+              />
+            </Field>
+          </section>
 
           {(formState.createdAt || formState.updatedAt) && (
-            <div className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-text-secondary">
-              <p>Criado em: {formatDateField(formState.createdAt)}</p>
-              <p>Atualizado em: {formatDateField(formState.updatedAt)}</p>
-            </div>
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-text-muted">
+              <span>Criado em {formatDateField(formState.createdAt)}</span>
+              <span>Atualizado em {formatDateField(formState.updatedAt)}</span>
+            </p>
           )}
 
           {formError && (
             <p
-              className={`text-sm rounded-lg px-3 py-2 border ${
+              className={clsx(
+                'rounded-lg px-3 py-2 text-sm',
                 formError.toLowerCase().includes('já existe') ||
-                formError.toLowerCase().includes('ja existe')
-                  ? 'text-emerald-200 bg-emerald-500/10 border-emerald-500/30'
-                  : 'text-rose-300 bg-rose-500/10 border-rose-500/30'
-              }`}
+                  formError.toLowerCase().includes('ja existe')
+                  ? 'bg-ok/10 text-ok'
+                  : 'bg-danger/10 text-danger'
+              )}
             >
               {formError}
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={closeEditorModal}
-              className="px-4 py-2 rounded-lg border border-[#47637f] text-[#d8e2ee] hover:bg-white/5 hover:border-[#6f93b7] transition-colors"
-            >
+          <div className="flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-end">
+            <Button variant="ghost" onClick={closeEditorModal} className="w-full sm:w-auto">
               Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={savingSupplier}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-background font-semibold hover:bg-primary-dark transition-colors disabled:cursor-not-allowed disabled:opacity-70"
-            >
+            </Button>
+            <Button type="submit" variant="primary" disabled={savingSupplier} className="w-full sm:w-auto">
               {savingSupplier ? (
                 <>
-                  <ButtonSpinner className="text-background" />
+                  <ButtonSpinner />
                   Salvando...
                 </>
               ) : (
-                'Salvar'
+                'Salvar fornecedor'
               )}
-            </button>
+            </Button>
           </div>
         </form>
       </ModalShell>
@@ -980,36 +1017,34 @@ const SuppliersPage = () => {
       >
         <p className="text-sm text-text-secondary">
           Tem certeza que deseja inativar o fornecedor{' '}
-          <span className="text-white font-medium">
+          <span className="font-medium text-text-primary">
             {supplierToDelete?.companyName || supplierToDelete?.name}
           </span>
           ?
         </p>
 
         {deleteSupplierError && (
-          <p className="mt-4 text-sm text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg px-3 py-2">
-            {deleteSupplierError}
-          </p>
+          <p className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{deleteSupplierError}</p>
         )}
 
-        <div className="flex items-center justify-end gap-3 mt-6">
-          <button
-            type="button"
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button
+            variant="ghost"
             onClick={() => {
               if (deletingSupplier) return;
               setSupplierToDelete(null);
               setDeleteSupplierError(null);
             }}
             disabled={deletingSupplier}
-            className="px-4 py-2 rounded-lg border border-white/15 text-text-secondary hover:text-white hover:border-white/30 transition-colors"
+            className="w-full sm:w-auto"
           >
             Cancelar
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="danger"
             onClick={handleDeleteSupplier}
             disabled={deletingSupplier}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-500/90 text-white font-semibold hover:bg-rose-500 transition-colors disabled:cursor-not-allowed disabled:opacity-80"
+            className="w-full bg-danger/10 hover:bg-danger/20 sm:w-auto"
           >
             {deletingSupplier ? (
               <>
@@ -1019,7 +1054,7 @@ const SuppliersPage = () => {
             ) : (
               'Excluir fornecedor'
             )}
-          </button>
+          </Button>
         </div>
       </ModalShell>
     </div>

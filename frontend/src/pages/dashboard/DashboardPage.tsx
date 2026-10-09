@@ -1,12 +1,9 @@
 import { useCallback, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import clsx from 'clsx';
 import { Check, CheckCircle2, ChevronDown, Circle, Copy, Printer, Search, ShieldCheck, UserRoundCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import PageHeader from '@/components/ui/PageHeader';
-import StatCard from '@/components/ui/StatCard';
-import SectionCard from '@/components/ui/SectionCard';
-import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
-import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import RefreshButton from '@/components/ui/RefreshButton';
 import { DatePickerButton, toIsoDate, formatDateRange } from '@/components/ui/DateRangePicker';
 import { formatCurrency, formatPhoneBR } from '@/utils/format';
@@ -86,7 +83,42 @@ const DATE_PRESETS: { id: DatePreset; label: string; getRange: () => { start: Da
   { id: 'custom', label: 'Período', getRange: () => ({ start: getMonthStart(), end: new Date() }) },
 ];
 
+// ─── Status de rastreio: texto colorido com ponto (sem caixa) ─────────────────
+
+const trackingTone = (style: string) => {
+  if (style.includes('emerald')) return { text: 'text-ok', dot: 'bg-ok' };
+  if (style.includes('rose')) return { text: 'text-danger', dot: 'bg-danger' };
+  if (/amber|yellow|orange/.test(style)) return { text: 'text-warn', dot: 'bg-warn' };
+  if (/blue|sky|violet/.test(style)) return { text: 'text-primary', dot: 'bg-primary' };
+  return { text: 'text-text-secondary', dot: 'bg-text-muted' };
+};
+
+const TrackingStatus = ({ status }: { status: string }) => {
+  const info = getTrackingStatusInfo(status);
+  const tone = trackingTone(info.style);
+  return (
+    <span className={clsx('inline-flex items-center gap-1.5 text-[12.5px]', tone.text)}>
+      <span className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', tone.dot)} aria-hidden="true" />
+      {info.label}
+    </span>
+  );
+};
+
+// ─── KPI (número sem caixa) ───────────────────────────────────────────────────
+
+const Kpi = ({ label, value, helper }: { label: string; value: string | number; helper?: string }) => (
+  <div className="min-w-0 md:border-l md:border-line md:pl-6 md:first:border-l-0 md:first:pl-0">
+    <p className="text-[13px] text-text-secondary">{label}</p>
+    <p className="mt-1 truncate text-2xl font-semibold tabular-nums text-text-primary">{value}</p>
+    {helper && <p className="mt-0.5 truncate text-[12.5px] text-text-muted">{helper}</p>}
+  </div>
+);
+
 // ─── Order row ────────────────────────────────────────────────────────────────
+
+// Desktop largo: colunas alinhadas. Abaixo de xl: linha empilhada (nome primeiro).
+const ORDER_GRID =
+  'xl:grid xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_6.5rem_6rem_7rem_5rem_minmax(0,1fr)_4.75rem] xl:items-start xl:gap-x-4';
 
 interface OrderRowProps {
   order: SaleOrderRecord;
@@ -97,9 +129,10 @@ interface OrderRowProps {
   onOpenDetail: () => void;
 }
 
+const iconBtn =
+  'flex h-9 w-9 items-center justify-center rounded-lg transition-colors disabled:opacity-40';
+
 const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted, onOpenDetail }: OrderRowProps) => {
-  const firstProduct = order.products[0];
-  const extraCount = Math.max(0, order.products.length - 1);
   const [copied, setCopied] = useState(false);
   const printed = !!order.label_printed_at;
 
@@ -125,305 +158,180 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted, onO
     || order.insurance_value > 0
     || order.payment_fee_value > 0;
   const finalAmount = order.total_amount;
+  const deliveryLabel = (order.shipping_value ?? 0) > 0 || order.order_tracking_status
+    ? 'Frete (Melhor Envio)'
+    : 'Entrega presencial';
+
+  const products = order.products.length > 0 ? (
+    <div className="space-y-0.5">
+      {order.products.map((product, i) => (
+        <p key={i} className="truncate text-[13px] leading-snug text-text-secondary">
+          {product.brand && <span className="text-text-muted">{product.brand} · </span>}
+          <span>{product.name}</span>
+          {product.quantity > 1 && (
+            <span className="ml-1.5 tabular-nums text-text-muted">×{product.quantity}</span>
+          )}
+        </p>
+      ))}
+    </div>
+  ) : (
+    <span className="text-[13px] text-text-muted">—</span>
+  );
+
+  const tracking = (
+    <div className="min-w-0 space-y-1">
+      {order.order_tracking_code ? (
+        <div className="flex min-w-0 items-center gap-1">
+          <span className="truncate font-mono text-[12px] text-text-primary">{order.order_tracking_code}</span>
+          <button
+            type="button"
+            onClick={copyTracking}
+            title="Copiar código"
+            aria-label="Copiar código de rastreio"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-white/[0.06] hover:text-text-primary"
+          >
+            {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
+          </button>
+        </div>
+      ) : (
+        <p className="text-[12.5px] text-text-secondary">{deliveryLabel}</p>
+      )}
+      {order.order_tracking_status && <TrackingStatus status={order.order_tracking_status} />}
+      <p
+        className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-text-secondary"
+        title={`Vendedor responsável: ${order.seller_name ?? 'Não informado'}`}
+      >
+        <UserRoundCheck className="h-3.5 w-3.5 shrink-0 text-text-muted" aria-hidden="true" />
+        <span className="truncate">{order.seller_name ?? 'Não informado'}</span>
+      </p>
+    </div>
+  );
+
+  const actions = (
+    <div className="flex items-center justify-end gap-0.5">
+      <button
+        type="button"
+        onClick={handlePrintClick}
+        disabled={isPrinting}
+        title="Imprimir etiqueta"
+        aria-label="Imprimir etiqueta"
+        className={clsx(iconBtn, 'text-text-secondary hover:bg-white/[0.06] hover:text-text-primary')}
+      >
+        <Printer className={clsx('h-4 w-4', isPrinting && 'animate-pulse')} />
+      </button>
+      <button
+        type="button"
+        onClick={handleTogglePrintedClick}
+        disabled={isToggling}
+        title={printed ? 'Marcar como não impresso' : 'Marcar como impresso'}
+        aria-label={printed ? 'Marcar como não impresso' : 'Marcar como impresso'}
+        aria-pressed={printed}
+        className={clsx(
+          iconBtn,
+          printed ? 'text-ok hover:bg-ok/10' : 'text-text-secondary hover:bg-white/[0.06] hover:text-text-primary'
+        )}
+      >
+        {printed ? <CheckCircle2 className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+
+  const clientCell = (
+    <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <p className="truncate text-[15px] font-medium text-text-primary">{order.client_name}</p>
+        {order.include_insurance && (
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-ok" aria-label="Com seguro" />
+        )}
+      </div>
+      <p className="mt-0.5 truncate text-[13px] tabular-nums text-text-secondary">{formatPhoneBR(order.client_phone)}</p>
+    </div>
+  );
+
+  const additions = hasAdditions ? (
+    <div className="mt-0.5 space-y-0.5 text-[12px] tabular-nums text-text-muted">
+      {order.shipping_value > 0 && <p title="Frete">+ {formatCurrency(order.shipping_value)} frete</p>}
+      {order.insurance_value > 0 && <p title="Seguro">+ {formatCurrency(order.insurance_value)} seguro</p>}
+      {order.payment_fee_value > 0 && <p title="Taxa de pagamento">+ {formatCurrency(order.payment_fee_value)} taxa</p>}
+    </div>
+  ) : null;
+
+  const discountText = order.discount > 0 ? `− ${formatCurrency(order.discount)}` : formatCurrency(0);
 
   return (
-    <>
-      {/* Desktop */}
-      <div
-        onClick={onOpenDetail}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            onOpenDetail();
-          }
-        }}
-        className="hidden cursor-pointer md:grid grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] items-start gap-x-3 border-b border-white/[0.04] px-5 py-3 last:border-b-0 transition-colors hover:bg-white/[0.015]"
-      >
-
-        {/* Cliente */}
-        <div className="min-w-0 pt-px">
-          <div className="flex items-center gap-1.5">
-            <p className="truncate text-[13px] font-medium text-[#dce8f8]">{order.client_name}</p>
-            {order.include_insurance && (
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" aria-label="Com seguro" />
-            )}
-          </div>
-          <p className="mt-0.5 text-[11px] text-text-secondary/55">{formatPhoneBR(order.client_phone)}</p>
+    <li
+      onClick={onOpenDetail}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onOpenDetail();
+        }
+      }}
+      className={clsx(
+        'cursor-pointer border-b border-line py-4 transition-colors last:border-b-0 focus:outline-none focus-visible:bg-white/[0.025] xl:py-3.5 xl:hover:bg-white/[0.025]',
+        ORDER_GRID
+      )}
+    >
+      {/* Desktop largo: uma célula por coluna */}
+      <div className="hidden xl:contents">
+        {clientCell}
+        {products}
+        <div className="text-right">
+          <p className="text-sm tabular-nums text-text-primary">{formatCurrency(order.subtotal)}</p>
+          {additions}
         </div>
-
-        {/* Produtos */}
-        <div className="min-w-0 pt-px">
-          {order.products.length > 0 ? (
-            <div className="space-y-0.5">
-              {order.products.map((product, i) => (
-                <p key={i} className="truncate text-[13px] leading-snug text-[#c4d6ec]">
-                  {product.brand && (
-                    <span>[ {product.brand} ] - </span>
-                  )}
-                  <span>{product.name}</span>
-                  {product.quantity > 1 && (
-                    <span className="ml-1.5 text-[11px] text-text-secondary/50">×{product.quantity}</span>
-                  )}
-                </p>
-              ))}
-            </div>
-          ) : (
-            <span className="text-[13px] text-text-secondary/30">—</span>
-          )}
+        <p className={clsx('text-right text-sm tabular-nums', order.discount > 0 ? 'text-text-primary' : 'text-text-muted')}>
+          {discountText}
+        </p>
+        <p className="text-right text-[15px] font-semibold tabular-nums text-text-primary">{formatCurrency(finalAmount)}</p>
+        <div className="text-right">
+          <p className="text-[13px] tabular-nums text-text-secondary">{order.paid_at ? formatDateOnly(order.paid_at) : '—'}</p>
+          <p className="mt-0.5 text-[12px] text-text-muted">{PAYMENT_LABEL[order.payment_type] ?? order.payment_type}</p>
         </div>
-
-        {/* Total */}
-        <div className="pt-px text-right">
-          <p className="text-[14px] font-semibold tabular-nums text-white">
-            {formatCurrency(order.subtotal)}
-          </p>
-          {hasAdditions && (
-            <div className="mt-0.5 space-y-0.5 text-[10px] tabular-nums text-text-secondary/45">
-              {order.shipping_value > 0 && <p title="Frete">+ {formatCurrency(order.shipping_value)}</p>}
-              {order.insurance_value > 0 && <p title="Seguro">+ {formatCurrency(order.insurance_value)}</p>}
-              {order.payment_fee_value > 0 && <p title="Taxa de pagamento">+ {formatCurrency(order.payment_fee_value)}</p>}
-            </div>
-          )}
-        </div>
-
-        {/* Desconto */}
-        <div className="pt-px text-right">
-          <p className={`text-[14px] font-semibold tabular-nums ${order.discount > 0 ? 'text-violet-300' : 'text-text-secondary/35'}`}>
-            {order.discount > 0 ? `− ${formatCurrency(order.discount)}` : formatCurrency(0)}
-          </p>
-        </div>
-
-        {/* Valor final */}
-        <div className="pt-px text-right">
-          <p className="text-[14px] font-bold tabular-nums text-primary">
-            {formatCurrency(finalAmount)}
-          </p>
-        </div>
-
-        {/* Data + Pagamento */}
-        <div className="pt-px text-right">
-          <p className="text-[12px] text-[#6a8099]">
-            {order.paid_at ? formatDateOnly(order.paid_at) : '—'}
-          </p>
-          <p className="mt-0.5 text-[10px] text-text-secondary/40">
-            {PAYMENT_LABEL[order.payment_type] ?? order.payment_type}
-          </p>
-        </div>
-
-        {/* Rastreio */}
-        <div className="min-w-0 pt-px">
-          {order.order_tracking_code ? (
-            <div className="flex items-center gap-1.5">
-              <span className="truncate font-mono text-[11px] font-medium text-[#5a9ec8]">
-                {order.order_tracking_code}
-              </span>
-              <button
-                type="button"
-                onClick={copyTracking}
-                title="Copiar código"
-                className="shrink-0 text-[#3a6a8a] transition hover:text-[#8ac8f0] active:scale-95"
-              >
-                {copied
-                  ? <Check className="h-3 w-3 text-emerald-400" />
-                  : <Copy className="h-3 w-3" />}
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-1">
-              {(order.shipping_value ?? 0) > 0 || order.order_tracking_status ? (
-                <p className="text-[11px] font-medium text-text-secondary/45">Frete (Melhor Envio)</p>
-              ) : (
-                <p className="text-[11px] font-medium text-text-secondary/45">Entrega presencial</p>
-              )}
-              <span className="text-[12px] text-text-secondary/20">—</span>
-            </div>
-          )}
-          {order.order_tracking_status && (() => {
-            const statusInfo = getTrackingStatusInfo(order.order_tracking_status);
-            return (
-              <span className={`mt-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${statusInfo.style}`}>
-                {statusInfo.label}
-              </span>
-            );
-          })()}
-          <div
-            className="mt-1.5 flex min-w-0 items-center gap-1.5 border-t border-white/[0.05] pt-1.5"
-            title={`Vendedor responsável: ${order.seller_name ?? 'Não informado'}`}
-          >
-            <UserRoundCheck className="h-3 w-3 shrink-0 text-sky-300/55" aria-hidden="true" />
-            <span className="truncate text-[10px] font-medium text-sky-100/60">
-              {order.seller_name ?? 'Não informado'}
-            </span>
-          </div>
-        </div>
-
-        {/* Ações */}
-        <div className="flex items-center justify-end gap-0.5 pt-px">
-          <button
-            type="button"
-            onClick={handlePrintClick}
-            disabled={isPrinting}
-            title="Imprimir etiqueta"
-            className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary/50 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-30 active:scale-95"
-          >
-            <Printer className={`h-3.5 w-3.5 ${isPrinting ? 'animate-pulse' : ''}`} />
-          </button>
-          <button
-            type="button"
-            onClick={handleTogglePrintedClick}
-            disabled={isToggling}
-            title={printed ? 'Marcar como não impresso' : 'Marcar como impresso'}
-            className={`flex h-7 w-7 items-center justify-center rounded-md transition disabled:opacity-30 active:scale-95 ${
-              printed
-                ? 'text-emerald-400/70 hover:bg-emerald-500/[0.07]'
-                : 'text-text-secondary/50 hover:bg-white/[0.07] hover:text-white'
-            }`}
-          >
-            {printed ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Circle className="h-3.5 w-3.5" />}
-          </button>
-        </div>
+        {tracking}
+        {actions}
       </div>
 
-      {/* Mobile card */}
-      <div
-        onClick={onOpenDetail}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault();
-            onOpenDetail();
-          }
-        }}
-        className="cursor-pointer border-b border-white/[0.04] px-4 py-3.5 last:border-b-0 md:hidden"
-      >
+      {/* Celular e telas médias: nome e valor final primeiro */}
+      <div className="xl:hidden">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <p className="truncate text-[13px] font-medium text-[#dce8f8]">{order.client_name}</p>
-              {order.include_insurance && (
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-400/80" aria-label="Com seguro" />
-              )}
-            </div>
-            <p className="text-[11px] text-text-secondary/55">{formatPhoneBR(order.client_phone)}</p>
-          </div>
+          {clientCell}
           <div className="shrink-0 text-right">
-            <p className="mt-0.5 text-[10px] text-text-secondary/40">
-              {order.paid_at ? formatDateOnly(order.paid_at) : '—'}
+            <p className="text-[15px] font-semibold tabular-nums text-text-primary">{formatCurrency(finalAmount)}</p>
+            <p className="mt-0.5 text-[12.5px] tabular-nums text-text-secondary">
+              {order.paid_at ? formatDateOnly(order.paid_at) : '—'} · {PAYMENT_LABEL[order.payment_type] ?? order.payment_type}
             </p>
           </div>
         </div>
 
-        {order.products.length > 0 && (
-          <div className="mt-2 space-y-0.5">
-            {order.products.map((product, i) => (
-              <p key={i} className="truncate text-[12px] leading-snug text-[#b4c8e0]">
-                {product.brand && (
-                  <span>[ {product.brand} ] - </span>
-                )}
-                {product.name}
-                {product.quantity > 1 && (
-                  <span className="ml-1 text-text-secondary/50">×{product.quantity}</span>
-                )}
-              </p>
-            ))}
-          </div>
-        )}
+        <div className="mt-2">{products}</div>
 
-        <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-white/[0.05] bg-white/[0.015] p-2.5">
-          <div className="min-w-0">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">Total</p>
-            <p className="mt-1 text-[12px] font-semibold tabular-nums text-white">{formatCurrency(order.subtotal)}</p>
-            {hasAdditions && (
-              <div className="mt-0.5 text-[9px] tabular-nums text-text-secondary/45">
-                {order.shipping_value > 0 && <p>+ {formatCurrency(order.shipping_value)}</p>}
-                {order.insurance_value > 0 && <p>+ {formatCurrency(order.insurance_value)}</p>}
-                {order.payment_fee_value > 0 && <p>+ {formatCurrency(order.payment_fee_value)}</p>}
-              </div>
-            )}
-          </div>
-          <div className="min-w-0 text-right">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">Desconto</p>
-            <p className={`mt-1 text-[12px] font-semibold tabular-nums ${order.discount > 0 ? 'text-violet-300' : 'text-text-secondary/35'}`}>
-              {order.discount > 0 ? `− ${formatCurrency(order.discount)}` : formatCurrency(0)}
-            </p>
-          </div>
-          <div className="min-w-0 text-right">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">Valor final</p>
-            <p className="mt-1 text-[12px] font-bold tabular-nums text-primary">{formatCurrency(finalAmount)}</p>
-          </div>
-        </div>
+        <p className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px] tabular-nums text-text-muted">
+          <span>Total {formatCurrency(order.subtotal)}</span>
+          {order.discount > 0 && <span>Desconto {discountText}</span>}
+          {order.shipping_value > 0 && <span>Frete + {formatCurrency(order.shipping_value)}</span>}
+          {order.insurance_value > 0 && <span>Seguro + {formatCurrency(order.insurance_value)}</span>}
+          {order.payment_fee_value > 0 && <span>Taxa + {formatCurrency(order.payment_fee_value)}</span>}
+        </p>
 
-        <div className="mt-2.5 flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            {order.order_tracking_code && (
-              <>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-[11px] font-medium text-[#5a9ec8]">
-                    {order.order_tracking_code}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={copyTracking}
-                    className="text-[#3a6a8a] transition hover:text-[#8ac8f0] active:scale-95"
-                    aria-label="Copiar código de rastreio"
-                  >
-                    {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                  </button>
-                </div>
-                {order.order_tracking_status && (() => {
-                  const statusInfo = getTrackingStatusInfo(order.order_tracking_status);
-                  return (
-                    <span className={`mt-0.5 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${statusInfo.style}`}>
-                      {statusInfo.label}
-                    </span>
-                  );
-                })()}
-              </>
-            )}
-            <div
-              className={`${order.order_tracking_code ? 'mt-1.5' : ''} flex min-w-0 items-center gap-1.5`}
-              title={`Vendedor responsável: ${order.seller_name ?? 'Não informado'}`}
-            >
-              <UserRoundCheck className="h-3.5 w-3.5 shrink-0 text-sky-300/60" aria-hidden="true" />
-              <p className="truncate text-[11px] font-medium text-sky-100/65">
-                <span className="text-text-secondary/45">Vendedor: </span>
-                {order.seller_name ?? 'Não informado'}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={handlePrintClick}
-              disabled={isPrinting}
-              title="Imprimir etiqueta"
-              className="flex h-7 w-7 items-center justify-center rounded-md text-text-secondary/50 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-30"
-            >
-              <Printer className={`h-3.5 w-3.5 ${isPrinting ? 'animate-pulse' : ''}`} />
-            </button>
-            <button
-              type="button"
-              onClick={handleTogglePrintedClick}
-              disabled={isToggling}
-              title={printed ? 'Marcar como não impresso' : 'Marcar como impresso'}
-              className={`flex h-7 w-7 items-center justify-center rounded-md transition disabled:opacity-30 ${
-                printed ? 'text-emerald-400/70' : 'text-text-secondary/50 hover:bg-white/[0.07] hover:text-white'
-              }`}
-            >
-              {printed ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Circle className="h-3.5 w-3.5" />}
-            </button>
-          </div>
+        <div className="mt-2 flex items-end justify-between gap-3">
+          {tracking}
+          {actions}
         </div>
       </div>
-    </>
+    </li>
   );
 };
 
 // ─── Dashboard page ───────────────────────────────────────────────────────────
+
+const segmentCls = (active: boolean) =>
+  clsx(
+    'h-8 shrink-0 whitespace-nowrap rounded-md px-3 text-[13px] transition-colors',
+    active ? 'bg-white/[0.08] font-medium text-text-primary' : 'text-text-secondary hover:text-text-primary'
+  );
 
 const DashboardPage = () => {
   const [datePreset, setDatePreset] = useState<DatePreset>('month');
@@ -551,262 +459,243 @@ const DashboardPage = () => {
       : formatDateRange(start, end);
   }, [startDate, endDate]);
 
-  const refreshAction = (
-    <RefreshButton
-      onClick={() => void refreshOrders()}
-      loading={refreshing}
-      label="Atualizar"
-      compact
-    />
+  const insightSections = (
+    <div className="border-b border-line">
+      <SalesScoreboard />
+      <TopSellersCard />
+      <AthletePerformanceSection />
+      <CrmIndicators />
+    </div>
   );
 
   if (loading) {
     return (
-      <div className="space-y-5 lg:space-y-6">
+      <div className="space-y-8">
         <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} compact />
-        <SalesScoreboard />
-        <TopSellersCard />
-        <AthletePerformanceSection />
-        <CrmIndicators />
-        <SectionCard>
-          <ListPageSkeleton loadingLabel="Carregando dashboard..." />
-        </SectionCard>
+        {insightSections}
+        <div aria-busy="true" aria-label="Carregando pedidos">
+          {Array.from({ length: 5 }, (_, index) => (
+            <div key={index} className="flex items-center gap-3 border-b border-line py-4">
+              <span className="flex flex-1 flex-col gap-2">
+                <span className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.06]" />
+                <span className="h-3 w-1/3 animate-pulse rounded bg-white/[0.04]" />
+              </span>
+              <span className="h-3.5 w-20 animate-pulse rounded bg-white/[0.06]" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
 
+  const listHeader = (
+    <div
+      className={clsx('hidden border-b border-line pb-2.5 text-[12.5px] text-text-secondary', ORDER_GRID)}
+      role="presentation"
+    >
+      <span>Cliente</span>
+      <span>Produtos</span>
+      <span className="text-right">Total</span>
+      <span className="text-right">Desconto</span>
+      <span className="text-right">Valor final</span>
+      <span className="text-right">Data</span>
+      <span>Entrega e vendedor</span>
+      <span />
+    </div>
+  );
+
   return (
-    <div className="space-y-5 lg:space-y-6">
+    <div className="space-y-8">
       <PageHeader
         title="Início"
         description={`Vendas de ${dateRangeLabel}`}
         compact
       />
 
-      <SalesScoreboard />
+      {insightSections}
 
-      <TopSellersCard />
-
-      <AthletePerformanceSection />
-
-      <CrmIndicators />
-
-      {error && (
-        <div className="rounded-xl border border-rose-400/30 bg-rose-500/[0.07] px-4 py-3 text-sm text-rose-200/90">
-          {error}
-        </div>
-      )}
-
-      {/* KPI cards */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
-        <StatCard
-          label="Total faturado"
-          value={formatCurrency(totalRevenue)}
-          helper={`${paidOrders.length} pago${paidOrders.length !== 1 ? 's' : ''} · ${formatCurrency(paidRevenue)}`}
-          mobileCompact
-        />
-        <StatCard
-          label="Pedidos"
-          value={orders.length}
-          helper="No período selecionado"
-          mobileCompact
-        />
-        <StatCard
-          label="Ticket médio"
-          value={formatCurrency(avgTicket)}
-          helper="Valor médio por pedido"
-          mobileCompact
-        />
-        <StatCard
-          label="Itens vendidos"
-          value={totalItems}
-          helper="Unidades no período"
-          mobileCompact
-        />
-      </div>
-
-      {/* Orders section */}
-      <section className="overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.025]">
-
-        {/* Controls */}
-        <div className="border-b border-white/[0.05] px-5 py-4 space-y-3">
-
-          {/* Row 1: title + search */}
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-[15px] font-semibold text-white">Pedidos do período</h2>
-              {orders.length > 0 && (
-                <p className="mt-0.5 text-[11px] text-text-secondary/55">
-                  {filteredOrders.length !== orders.length
-                    ? `${filteredOrders.length} de ${orders.length} pedido${orders.length !== 1 ? 's' : ''}`
-                    : `${orders.length} pedido${orders.length !== 1 ? 's' : ''}`}
-                  {' · '}{formatCurrency(totalShipping)} em fretes
-                  {' · '}{totalUnitsSold} {totalUnitsSold === 1 ? 'item' : 'itens'}
-                </p>
+      {/* Pedidos do período */}
+      <section className="min-w-0 space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-[15px] font-semibold text-text-primary">Pedidos do período</h2>
+            {orders.length > 0 && (
+              <p className="mt-0.5 text-[13px] tabular-nums text-text-secondary">
+                {filteredOrders.length !== orders.length
+                  ? `${filteredOrders.length} de ${orders.length} pedido${orders.length !== 1 ? 's' : ''}`
+                  : `${orders.length} pedido${orders.length !== 1 ? 's' : ''}`}
+                {' · '}{formatCurrency(totalShipping)} em fretes
+                {' · '}{totalUnitsSold} {totalUnitsSold === 1 ? 'item' : 'itens'}
+              </p>
+            )}
+          </div>
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
+            <label className="group flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-lg bg-white/[0.045] px-3 transition-colors focus-within:bg-white/[0.07] focus-within:ring-1 focus-within:ring-primary/60 sm:w-72 sm:flex-none">
+              <Search className="h-4 w-4 shrink-0 text-text-secondary transition-colors group-focus-within:text-primary" aria-hidden="true" />
+              <input
+                className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
+                placeholder="Buscar cliente, produto ou rastreio"
+                aria-label="Buscar pedidos"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Limpar busca"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-text-secondary transition-colors hover:text-text-primary"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               )}
-            </div>
-            <div className="flex w-full items-center gap-2 sm:w-auto">
-              <div className="group flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.03] px-3 py-1.5 transition focus-within:border-primary/35 sm:w-52">
-                <Search className="h-3.5 w-3.5 shrink-0 text-text-secondary/45 transition group-focus-within:text-primary" />
-                <input
-                  className="min-w-0 flex-1 bg-transparent text-[13px] text-[#eef5ff] outline-none placeholder:text-text-secondary/35"
-                  placeholder="Buscar..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                {search && (
-                  <button type="button" onClick={() => setSearch('')} className="shrink-0 text-text-secondary/45 transition hover:text-white">
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-              {refreshAction}
-            </div>
+            </label>
+            <RefreshButton
+              onClick={() => void refreshOrders()}
+              loading={refreshing}
+              label="Atualizar"
+            />
           </div>
-
-          {/* Row 2: date segments + print filter */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="max-w-full overflow-x-auto overscroll-x-contain">
-              <div className="flex w-max gap-0 rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5">
-              {DATE_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => setDatePreset(preset.id)}
-                  className={`whitespace-nowrap rounded-[5px] px-2.5 py-[5px] text-[11px] font-medium transition ${
-                    datePreset === preset.id
-                      ? 'bg-white/[0.09] text-white shadow-sm'
-                      : 'text-text-secondary/55 hover:text-white/80'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-              </div>
-            </div>
-
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <button
-                  type="button"
-                  className="group inline-flex min-w-[136px] items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-[#0c1825] px-3 py-[6px] text-[11px] text-text-secondary/65 outline-none transition hover:border-white/[0.15] hover:bg-white/[0.04] hover:text-white data-[state=open]:border-primary/30 data-[state=open]:bg-white/[0.05] data-[state=open]:text-white"
-                >
-                  <span>{PRINT_FILTER_OPTIONS.find((option) => option.value === printFilter)?.label}</span>
-                  <ChevronDown className="h-3.5 w-3.5 text-text-secondary/45 transition-transform duration-150 group-data-[state=open]:rotate-180" />
-                </button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content
-                  align="start"
-                  sideOffset={6}
-                  className="z-[1000] min-w-[160px] overflow-hidden rounded-xl border border-white/[0.1] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/60"
-                >
-                  <DropdownMenu.RadioGroup
-                    value={printFilter}
-                    onValueChange={(value) => setPrintFilter(value as PrintFilter)}
-                  >
-                    {PRINT_FILTER_OPTIONS.map((option) => (
-                      <DropdownMenu.RadioItem
-                        key={option.value}
-                        value={option.value}
-                        className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-[12px] text-[#9db2c8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/10 data-[state=checked]:text-[#9dd3fa]"
-                      >
-                        <span>{option.label}</span>
-                        <span className="flex h-4 w-4 items-center justify-center">
-                          <DropdownMenu.ItemIndicator>
-                            <Check className="h-3.5 w-3.5" />
-                          </DropdownMenu.ItemIndicator>
-                        </span>
-                      </DropdownMenu.RadioItem>
-                    ))}
-                  </DropdownMenu.RadioGroup>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-          </div>
-
-          {/* Custom date range */}
-          {datePreset === 'custom' && (
-            <div className="flex flex-wrap items-center gap-2">
-              <DatePickerButton
-                label="De"
-                value={customStart}
-                max={customEnd}
-                rangeStart={customStart}
-                rangeEnd={customEnd}
-                onChange={setCustomStart}
-              />
-              <span className="text-[#2a4a68]">→</span>
-              <DatePickerButton
-                label="Até"
-                value={customEnd}
-                min={customStart}
-                max={toIsoDate(new Date())}
-                rangeStart={customStart}
-                rangeEnd={customEnd}
-                onChange={setCustomEnd}
-              />
-            </div>
-          )}
         </div>
 
-        {refreshing ? (
-          <div aria-label="Atualizando pedidos" aria-busy="true">
-            <div className="hidden md:grid grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] gap-x-3 border-b border-white/[0.04] px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/30">
-              <span>Cliente</span>
-              <span>Produtos</span>
-              <span className="text-right">Total</span>
-              <span className="text-right">Desconto</span>
-              <span className="text-right">Valor final</span>
-              <span className="text-right">Data</span>
-              <span>Entrega / vendedor</span>
-              <span />
-            </div>
-            {Array.from({ length: Math.min(Math.max(filteredOrders.length, 4), 7) }, (_, index) => (
-              <div
-                key={`order-loading-${index}`}
-                className="grid animate-pulse grid-cols-2 gap-3 border-b border-white/[0.04] px-5 py-4 md:grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] md:gap-x-3"
-                aria-hidden="true"
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="-mx-4 flex min-w-0 items-center gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden" role="radiogroup" aria-label="Período dos pedidos">
+            {DATE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                role="radio"
+                aria-checked={datePreset === preset.id}
+                onClick={() => setDatePreset(preset.id)}
+                className={segmentCls(datePreset === preset.id)}
               >
-                {Array.from({ length: 8 }, (_, cellIndex) => (
-                  <span
-                    key={cellIndex}
-                    className={`h-3 rounded-full bg-white/[0.07] ${cellIndex % 3 === 0 ? 'w-3/5' : 'w-4/5'}`}
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button
+                type="button"
+                aria-label="Filtrar por etiqueta"
+                className="group inline-flex h-8 items-center gap-2 rounded-md px-2.5 text-[13px] text-text-secondary outline-none transition-colors hover:bg-white/[0.06] hover:text-text-primary data-[state=open]:bg-white/[0.06] data-[state=open]:text-text-primary"
+              >
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Etiqueta: {PRINT_FILTER_OPTIONS.find((option) => option.value === printFilter)?.label.toLowerCase()}</span>
+                <ChevronDown className="h-3.5 w-3.5 transition-transform duration-150 group-data-[state=open]:rotate-180" />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={4}
+                className="z-[1000] min-w-[11rem] rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]"
+              >
+                <DropdownMenu.RadioGroup
+                  value={printFilter}
+                  onValueChange={(value) => setPrintFilter(value as PrintFilter)}
+                >
+                  {PRINT_FILTER_OPTIONS.map((option) => (
+                    <DropdownMenu.RadioItem
+                      key={option.value}
+                      value={option.value}
+                      className="flex h-9 cursor-pointer select-none items-center justify-between gap-3 rounded-md px-2.5 text-sm text-text-primary outline-none data-[highlighted]:bg-white/[0.07]"
+                    >
+                      <span>{option.label}</span>
+                      <span className="flex h-4 w-4 items-center justify-center text-primary">
+                        <DropdownMenu.ItemIndicator>
+                          <Check className="h-4 w-4" />
+                        </DropdownMenu.ItemIndicator>
+                      </span>
+                    </DropdownMenu.RadioItem>
+                  ))}
+                </DropdownMenu.RadioGroup>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        </div>
+
+        {datePreset === 'custom' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <DatePickerButton
+              label="De"
+              value={customStart}
+              max={customEnd}
+              rangeStart={customStart}
+              rangeEnd={customEnd}
+              onChange={setCustomStart}
+            />
+            <span className="text-text-muted" aria-hidden="true">→</span>
+            <DatePickerButton
+              label="Até"
+              value={customEnd}
+              min={customStart}
+              max={toIsoDate(new Date())}
+              rangeStart={customStart}
+              rangeEnd={customEnd}
+              onChange={setCustomEnd}
+            />
+          </div>
+        )}
+
+        {error && (
+          <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>
+        )}
+
+        {/* Indicadores do período: números sem caixa */}
+        <div className="grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-4">
+          <Kpi
+            label="Total faturado"
+            value={formatCurrency(totalRevenue)}
+            helper={`${paidOrders.length} pago${paidOrders.length !== 1 ? 's' : ''} · ${formatCurrency(paidRevenue)}`}
+          />
+          <Kpi label="Pedidos" value={orders.length} helper="No período selecionado" />
+          <Kpi label="Ticket médio" value={formatCurrency(avgTicket)} helper="Valor médio por pedido" />
+          <Kpi label="Itens vendidos" value={totalItems} helper="Unidades no período" />
+        </div>
+
+        <div className="min-w-0">
+          {refreshing ? (
+            <div aria-label="Atualizando pedidos" aria-busy="true">
+              {listHeader}
+              {Array.from({ length: Math.min(Math.max(filteredOrders.length, 4), 7) }, (_, index) => (
+                <div
+                  key={`order-loading-${index}`}
+                  className="flex items-center gap-3 border-b border-line py-4"
+                  aria-hidden="true"
+                >
+                  <span className="flex flex-1 flex-col gap-2">
+                    <span className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.06]" />
+                    <span className="h-3 w-1/3 animate-pulse rounded bg-white/[0.04]" />
+                  </span>
+                  <span className="h-3.5 w-20 animate-pulse rounded bg-white/[0.06]" />
+                </div>
+              ))}
+            </div>
+          ) : filteredOrders.length === 0 ? (
+            <p className="border-t border-line py-12 text-center text-sm text-text-secondary">
+              {search ? 'Nenhum pedido encontrado para esta busca.' : 'Nenhum pedido encontrado no período.'}
+            </p>
+          ) : (
+            <>
+              {listHeader}
+              <ul className="border-t border-line xl:border-t-0">
+                {filteredOrders.map((order) => (
+                  <OrderRow
+                    key={order.sale_order_id}
+                    order={order}
+                    isPrinting={printingIds.has(order.sale_order_id)}
+                    isToggling={togglingIds.has(order.sale_order_id)}
+                    onPrint={() => handlePrint(order.sale_order_id)}
+                    onTogglePrinted={() => handleTogglePrinted(order.sale_order_id, order.label_printed_at)}
+                    onOpenDetail={() => setSelectedOrder(order)}
                   />
                 ))}
-              </div>
-            ))}
-          </div>
-        ) : filteredOrders.length === 0 ? (
-          <p className="px-5 py-12 text-center text-[13px] text-text-secondary/45">
-            {search ? 'Nenhum pedido encontrado para esta busca.' : 'Nenhum pedido encontrado no período.'}
-          </p>
-        ) : (
-          <>
-            {/* Table header */}
-            <div className="hidden md:grid grid-cols-[minmax(140px,180px)_minmax(180px,1fr)_96px_88px_108px_76px_minmax(116px,145px)_60px] gap-x-3 border-b border-white/[0.04] px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/30">
-              <span>Cliente</span>
-              <span>Produtos</span>
-              <span className="text-right">Total</span>
-              <span className="text-right">Desconto</span>
-              <span className="text-right">Valor final</span>
-              <span className="text-right">Data</span>
-              <span>Entrega / vendedor</span>
-              <span />
-            </div>
-            {filteredOrders.map((order) => (
-              <OrderRow
-                key={order.sale_order_id}
-                order={order}
-                isPrinting={printingIds.has(order.sale_order_id)}
-                isToggling={togglingIds.has(order.sale_order_id)}
-                onPrint={() => handlePrint(order.sale_order_id)}
-                onTogglePrinted={() => handleTogglePrinted(order.sale_order_id, order.label_printed_at)}
-                onOpenDetail={() => setSelectedOrder(order)}
-              />
-            ))}
-          </>
-        )}
+              </ul>
+            </>
+          )}
+        </div>
       </section>
 
       <OrderDetailDrawer order={selectedOrder} onClose={() => setSelectedOrder(null)} />

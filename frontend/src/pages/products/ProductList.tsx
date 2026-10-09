@@ -71,7 +71,7 @@ const Thumb = ({ product }: { product: Product }) =>
   );
 
 const menuItemCls =
-  'flex h-9 cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm text-text-primary outline-none data-[highlighted]:bg-white/[0.07]';
+  'flex h-9 cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm outline-none data-[highlighted]:bg-white/[0.07]';
 
 const RowMenu = ({ product, onEdit, onDelete, onAdjustStock }: Pick<ProductListProps, 'onEdit' | 'onDelete' | 'onAdjustStock'> & { product: Product }) => (
   <DropdownMenu.Root modal={false}>
@@ -92,10 +92,10 @@ const RowMenu = ({ product, onEdit, onDelete, onAdjustStock }: Pick<ProductListP
         onClick={(event) => event.stopPropagation()}
         className="z-50 min-w-[11rem] rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]"
       >
-        <DropdownMenu.Item className={menuItemCls} onSelect={() => onEdit(product)}>
+        <DropdownMenu.Item className={clsx(menuItemCls, 'text-text-primary')} onSelect={() => onEdit(product)}>
           <Pencil className="h-4 w-4 text-text-secondary" /> Editar
         </DropdownMenu.Item>
-        <DropdownMenu.Item className={menuItemCls} onSelect={() => onAdjustStock(product)}>
+        <DropdownMenu.Item className={clsx(menuItemCls, 'text-text-primary')} onSelect={() => onAdjustStock(product)}>
           <PackagePlus className="h-4 w-4 text-text-secondary" /> Ajustar estoque
         </DropdownMenu.Item>
         <DropdownMenu.Separator className="my-1 h-px bg-line" />

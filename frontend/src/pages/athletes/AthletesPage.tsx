@@ -10,21 +10,16 @@ import {
   useState
 } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Banknote, Check, ChevronDown, Pencil, Plus, Search, Trophy, Users, Wallet, X } from 'lucide-react';
+import clsx from 'clsx';
+import { Check, ChevronDown, MoreHorizontal, Pencil, Plus, Search, UserMinus, Users, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
-import SectionCard from '@/components/ui/SectionCard';
-import SearchInput from '@/components/ui/SearchInput';
-import RefreshButton from '@/components/ui/RefreshButton';
+import FilterBar from '@/components/ui/FilterBar';
+import Button from '@/components/ui/Button';
 import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
-import DataTable from '@/components/ui/DataTable';
 import ModalShell from '@/components/ui/ModalShell';
-import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
-import ColorTag from '@/components/ui/ColorTag';
-import Tooltip from '@/components/ui/Tooltip';
-import Tabs from '@/components/ui/Tabs';
-import PartnerTypeBadge from '@/components/ui/PartnerTypeBadge';
+import { getPartnerTypeLabel } from '@/components/ui/PartnerTypeBadge';
 import AthleteLeadsModal from '@/pages/athletes/AthleteLeadsModal';
 import PartnerFinancialDrawer from '@/pages/athletes/PartnerFinancialDrawer';
 import { DateField } from '@/components/ui/DateRangePicker';
@@ -55,15 +50,43 @@ type SponsorshipStatus = 'expired' | 'expiring' | 'active' | 'none';
 const EXPIRING_SOON_DAYS = 30;
 const MAX_VISIBLE_BRANDS = 2;
 
-const SPONSORSHIP_STATUS_META: Record<SponsorshipStatus, { label: string; className: string }> = {
-  expired: { label: 'Vencido', className: 'border-rose-400/30 bg-rose-500/10 text-rose-200' },
-  expiring: {
-    label: 'Vence em breve',
-    className: 'border-amber-400/30 bg-amber-500/10 text-amber-200'
-  },
-  active: { label: 'Em dia', className: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' },
-  none: { label: 'Sem vencimento', className: 'border-white/15 bg-white/[0.04] text-[#8fa0b8]' }
+// Status como texto colorido com ponto (sem borda, sem fundo).
+const SPONSORSHIP_STATUS_META: Record<SponsorshipStatus, { label: string; className: string; dotClassName: string }> = {
+  expired: { label: 'Vencido', className: 'text-danger', dotClassName: 'bg-danger' },
+  expiring: { label: 'Vence em breve', className: 'text-warn', dotClassName: 'bg-warn' },
+  active: { label: 'Em dia', className: 'text-ok', dotClassName: 'bg-ok' },
+  none: { label: 'Sem vencimento', className: 'text-text-secondary', dotClassName: 'bg-text-muted' }
 };
+
+const SponsorshipStatusText = ({ status }: { status: SponsorshipStatus }) => {
+  const meta = SPONSORSHIP_STATUS_META[status];
+  return (
+    <span className={clsx('inline-flex items-center gap-1.5 whitespace-nowrap text-[13px]', meta.className)}>
+      <span className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', meta.dotClassName)} aria-hidden="true" />
+      {meta.label}
+    </span>
+  );
+};
+
+const formatBrandsSummary = (brands: string[]) => {
+  if (!brands.length) return '';
+  const visible = brands.slice(0, MAX_VISIBLE_BRANDS).join(', ');
+  const hidden = brands.length - MAX_VISIBLE_BRANDS;
+  return hidden > 0 ? `${visible} +${hidden}` : visible;
+};
+
+const segmentClassName = (active: boolean) =>
+  clsx(
+    'h-8 shrink-0 whitespace-nowrap rounded-md px-3 text-[13px] transition-colors',
+    active ? 'bg-white/[0.08] font-medium text-text-primary' : 'text-text-secondary hover:text-text-primary'
+  );
+
+const menuItemClassName =
+  'flex h-9 cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm text-text-primary outline-none data-[highlighted]:bg-white/[0.07]';
+
+// Desktop: colunas alinhadas sob um cabeçalho discreto. Celular: nome primeiro, status à direita.
+const PARTNER_GRID =
+  'lg:grid lg:grid-cols-[minmax(0,1fr)_8.5rem_8rem_8rem_4.5rem_3.5rem_2.25rem] lg:items-center lg:gap-5';
 
 const STATUS_FILTER_OPTIONS: SelectDropdownOption[] = [
   { value: '', label: 'Todos os status' },
@@ -98,10 +121,17 @@ type AthleteFormState = {
   sponsorshipDueDate: string;
 };
 
-const labelClassName =
-  'text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]';
+const labelClassName = 'block text-[13px] text-text-secondary';
 const inputClassName =
-  'w-full min-w-0 rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
+  'h-10 w-full min-w-0 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
+const triggerClassName =
+  'group relative flex min-h-10 w-full items-center rounded-lg bg-white/[0.045] px-3 py-2 pr-10 text-left text-sm text-text-primary outline-none transition-colors hover:bg-white/[0.07] focus-visible:ring-1 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:ring-1 data-[state=open]:ring-primary/60';
+const menuContentClassName =
+  'z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl bg-surface-raised p-1 shadow-elevated outline-none ring-1 ring-white/[0.06]';
+const menuSearchClassName =
+  'flex h-9 items-center gap-2 rounded-lg bg-white/[0.045] px-2.5 focus-within:ring-1 focus-within:ring-primary/60';
+const checkboxItemClassName =
+  'flex cursor-pointer select-none items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm text-text-primary outline-none transition-colors data-[highlighted]:bg-white/[0.07] data-[state=checked]:text-primary';
 
 const emptyAthleteForm: AthleteFormState = {
   name: '',
@@ -227,13 +257,13 @@ const BrandMultiSelect = ({ value, options, onChange, loading = false }: BrandMu
         <button
           type="button"
           disabled={loading}
-          className="group relative flex min-h-11 w-full items-center rounded-xl border border-white/10 bg-[#0d1724] px-3.5 py-2.5 pr-11 text-left text-sm text-[#edf5ff] outline-none transition hover:border-white/20 disabled:cursor-not-allowed disabled:opacity-55 data-[state=open]:border-primary/60 data-[state=open]:ring-4 data-[state=open]:ring-primary/15"
+          className={triggerClassName}
         >
-          <span className={`min-w-0 flex-1 truncate leading-5 ${display ? 'text-[#edf5ff]' : 'text-[#70839a]'}`}>
-            {loading ? 'Carregando marcas...' : display || 'Selecione uma ou mais marcas'}
+          <span className={`min-w-0 flex-1 truncate leading-5 ${display ? 'text-text-primary' : 'text-text-muted'}`}>
+            {loading ? 'Carregando marcas…' : display || 'Selecione uma ou mais marcas'}
           </span>
-          <span className="pointer-events-none absolute right-3.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center">
-            <ChevronDown className="h-4 w-4 text-[#6f879f] transition-transform duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-primary" />
+          <span className="pointer-events-none absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center">
+            <ChevronDown className="h-4 w-4 text-text-secondary transition-transform duration-200 group-data-[state=open]:rotate-180" />
           </span>
         </button>
       </DropdownMenu.Trigger>
@@ -241,13 +271,13 @@ const BrandMultiSelect = ({ value, options, onChange, loading = false }: BrandMu
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="start"
-          sideOffset={6}
+          sideOffset={4}
           collisionPadding={16}
-          className="z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl border border-[#294158] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/70 outline-none"
+          className={menuContentClassName}
         >
           <div className="p-1 pb-1.5">
-            <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#08121d] px-2.5 py-2 focus-within:border-primary/45">
-              <Search className="h-3.5 w-3.5 shrink-0 text-[#6f879f]" />
+            <div className={menuSearchClassName}>
+              <Search className="h-3.5 w-3.5 shrink-0 text-text-secondary" />
               <input
                 ref={searchRef}
                 value={search}
@@ -256,7 +286,7 @@ const BrandMultiSelect = ({ value, options, onChange, loading = false }: BrandMu
                   if (event.key !== 'Escape') event.stopPropagation();
                 }}
                 placeholder="Buscar marca"
-                className="min-w-0 flex-1 bg-transparent text-xs text-[#edf5ff] outline-none placeholder:text-[#60758b]"
+                className="min-w-0 flex-1 bg-transparent text-[13px] text-text-primary outline-none placeholder:text-text-muted"
               />
             </div>
           </div>
@@ -268,9 +298,9 @@ const BrandMultiSelect = ({ value, options, onChange, loading = false }: BrandMu
                 checked={value.includes(option.value)}
                 onCheckedChange={() => toggleBrand(option.value)}
                 onSelect={(event) => event.preventDefault()}
-                className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm text-[#b9c8d8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/[0.12] data-[state=checked]:text-[#9dd3fa]"
+                className={checkboxItemClassName}
               >
-                <span className="min-w-0 whitespace-normal break-words font-medium leading-5">{option.label}</span>
+                <span className="min-w-0 whitespace-normal break-words leading-5">{option.label}</span>
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full">
                   <DropdownMenu.ItemIndicator>
                     <Check className="h-4 w-4" />
@@ -279,7 +309,7 @@ const BrandMultiSelect = ({ value, options, onChange, loading = false }: BrandMu
               </DropdownMenu.CheckboxItem>
             ))}
             {filteredOptions.length === 0 && (
-              <p className="px-3 py-5 text-center text-xs text-[#7890a8]">Nenhuma marca cadastrada.</p>
+              <p className="px-3 py-5 text-center text-[13px] text-text-secondary">Nenhuma marca cadastrada.</p>
             )}
           </div>
         </DropdownMenu.Content>
@@ -332,13 +362,13 @@ const ProductMultiSelect = ({ value, products, onChange, loading = false }: Prod
         <button
           type="button"
           disabled={loading}
-          className="group relative flex min-h-11 w-full items-center rounded-xl border border-white/10 bg-[#0d1724] px-3.5 py-2.5 pr-11 text-left text-sm text-[#edf5ff] outline-none transition hover:border-white/20 disabled:cursor-not-allowed disabled:opacity-55 data-[state=open]:border-primary/60 data-[state=open]:ring-4 data-[state=open]:ring-primary/15"
+          className={triggerClassName}
         >
-          <span className={`min-w-0 flex-1 truncate leading-5 ${display ? 'text-[#edf5ff]' : 'text-[#70839a]'}`}>
-            {loading ? 'Carregando produtos...' : display || 'Selecione um ou mais produtos'}
+          <span className={`min-w-0 flex-1 truncate leading-5 ${display ? 'text-text-primary' : 'text-text-muted'}`}>
+            {loading ? 'Carregando produtos…' : display || 'Selecione um ou mais produtos'}
           </span>
-          <span className="pointer-events-none absolute right-3.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center">
-            <ChevronDown className="h-4 w-4 text-[#6f879f] transition-transform duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-primary" />
+          <span className="pointer-events-none absolute right-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center">
+            <ChevronDown className="h-4 w-4 text-text-secondary transition-transform duration-200 group-data-[state=open]:rotate-180" />
           </span>
         </button>
       </DropdownMenu.Trigger>
@@ -346,13 +376,13 @@ const ProductMultiSelect = ({ value, products, onChange, loading = false }: Prod
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="start"
-          sideOffset={6}
+          sideOffset={4}
           collisionPadding={16}
-          className="z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl border border-[#294158] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/70 outline-none"
+          className={menuContentClassName}
         >
           <div className="p-1 pb-1.5">
-            <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#08121d] px-2.5 py-2 focus-within:border-primary/45">
-              <Search className="h-3.5 w-3.5 shrink-0 text-[#6f879f]" />
+            <div className={menuSearchClassName}>
+              <Search className="h-3.5 w-3.5 shrink-0 text-text-secondary" />
               <input
                 ref={searchRef}
                 value={search}
@@ -361,7 +391,7 @@ const ProductMultiSelect = ({ value, products, onChange, loading = false }: Prod
                   if (event.key !== 'Escape') event.stopPropagation();
                 }}
                 placeholder="Buscar produto"
-                className="min-w-0 flex-1 bg-transparent text-xs text-[#edf5ff] outline-none placeholder:text-[#60758b]"
+                className="min-w-0 flex-1 bg-transparent text-[13px] text-text-primary outline-none placeholder:text-text-muted"
               />
             </div>
           </div>
@@ -373,11 +403,11 @@ const ProductMultiSelect = ({ value, products, onChange, loading = false }: Prod
                 checked={value.includes(product.productId)}
                 onCheckedChange={() => toggleProduct(product.productId)}
                 onSelect={(event) => event.preventDefault()}
-                className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm text-[#b9c8d8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/[0.12] data-[state=checked]:text-[#9dd3fa]"
+                className={checkboxItemClassName}
               >
                 <span className="min-w-0 whitespace-normal break-words leading-5">
                   <span className="block font-medium">{product.productName || product.shortName}</span>
-                  <span className="block text-xs text-[#7890a8]">{product.brandName}</span>
+                  <span className="block text-[12.5px] text-text-secondary">{product.brandName}</span>
                 </span>
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full">
                   <DropdownMenu.ItemIndicator>
@@ -387,7 +417,7 @@ const ProductMultiSelect = ({ value, products, onChange, loading = false }: Prod
               </DropdownMenu.CheckboxItem>
             ))}
             {filteredProducts.length === 0 && (
-              <p className="px-3 py-5 text-center text-xs text-[#7890a8]">Nenhum produto disponível para as marcas selecionadas.</p>
+              <p className="px-3 py-5 text-center text-[13px] text-text-secondary">Nenhum produto disponível para as marcas selecionadas.</p>
             )}
           </div>
         </DropdownMenu.Content>
@@ -435,7 +465,7 @@ const ProductQuantityInput = ({ product, quantity, onQuantityChange }: ProductQu
       onBlur={() => {
         if (!draftQuantity) setDraftQuantity(String(quantity));
       }}
-      className="h-8 w-16 rounded-lg border border-white/15 bg-[#0d1724] px-2 text-center text-sm text-white outline-none transition focus:border-primary/70 focus:ring-2 focus:ring-primary/20"
+      className="h-9 w-16 rounded-lg bg-white/[0.045] px-2 text-center text-sm tabular-nums text-text-primary outline-none transition-colors hover:bg-white/[0.07] focus:ring-1 focus:ring-primary/60"
       aria-label={`Quantidade de ${product.productName || product.shortName}`}
     />
   );
@@ -445,22 +475,86 @@ const ProductQuantityList = ({ entries, onQuantityChange }: ProductQuantityListP
   if (!entries.length) return null;
 
   return (
-    <div className="space-y-2 rounded-xl border border-white/[0.08] bg-black/[0.12] p-2.5">
+    <ul>
       {entries.map(({ product, quantity }) => (
-        <div key={product.productId} className="flex items-center justify-between gap-3">
+        <li key={product.productId} className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-b-0">
           <div className="min-w-0">
-            <p className="truncate text-xs font-medium text-[#dce9f7]">{product.productName || product.shortName}</p>
-            <p className="text-[11px] text-[#7890a8]">{product.brandName} · Estoque: {product.stockQuantity}</p>
+            <p className="truncate text-sm text-text-primary">{product.productName || product.shortName}</p>
+            <p className="text-[12.5px] text-text-secondary">
+              {product.brandName} · <span className="tabular-nums">{product.stockQuantity}</span> em estoque
+            </p>
           </div>
-          <label className="flex shrink-0 items-center gap-2 text-xs text-[#9fb2ca]">
+          <label className="flex shrink-0 items-center gap-2 text-[13px] text-text-secondary">
             Qtd.
             <ProductQuantityInput product={product} quantity={quantity} onQuantityChange={onQuantityChange} />
           </label>
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 };
+
+interface PartnerRowMenuProps {
+  partner: Athlete;
+  onEdit: (partner: Athlete) => void;
+  onLeads: (partner: Athlete) => void;
+  onFinancial: (partner: Athlete) => void;
+  onDeactivate: (partner: Athlete) => void;
+}
+
+const PartnerRowMenu = ({ partner, onEdit, onLeads, onFinancial, onDeactivate }: PartnerRowMenuProps) => (
+  <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Trigger asChild>
+      <button
+        type="button"
+        onClick={(event) => event.stopPropagation()}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-white/[0.06] hover:text-text-primary data-[state=open]:bg-white/[0.06] data-[state=open]:text-text-primary"
+        aria-label={`Ações de ${partner.name}`}
+      >
+        <MoreHorizontal className="h-[18px] w-[18px]" />
+      </button>
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Portal>
+      <DropdownMenu.Content
+        align="end"
+        sideOffset={4}
+        onClick={(event) => event.stopPropagation()}
+        className="z-50 min-w-[11rem] rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]"
+      >
+        <DropdownMenu.Item className={menuItemClassName} onSelect={() => onEdit(partner)}>
+          <Pencil className="h-4 w-4 text-text-secondary" /> Editar
+        </DropdownMenu.Item>
+        <DropdownMenu.Item className={menuItemClassName} onSelect={() => onLeads(partner)}>
+          <Users className="h-4 w-4 text-text-secondary" /> Leads
+        </DropdownMenu.Item>
+        <DropdownMenu.Item className={menuItemClassName} onSelect={() => onFinancial(partner)}>
+          <Wallet className="h-4 w-4 text-text-secondary" /> Financeiro
+        </DropdownMenu.Item>
+        <DropdownMenu.Separator className="my-1 h-px bg-line" />
+        <DropdownMenu.Item
+          className={clsx(menuItemClassName, 'text-danger data-[highlighted]:bg-danger/10')}
+          onSelect={() => onDeactivate(partner)}
+        >
+          <UserMinus className="h-4 w-4" /> Desativar
+        </DropdownMenu.Item>
+      </DropdownMenu.Content>
+    </DropdownMenu.Portal>
+  </DropdownMenu.Root>
+);
+
+const PartnerListSkeleton = () => (
+  <div aria-busy="true" aria-label="Carregando parceiros">
+    {Array.from({ length: 6 }, (_, index) => (
+      <div key={index} className="flex items-center gap-3 border-b border-line py-4">
+        <span className="flex flex-1 flex-col gap-2">
+          <span className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.06]" />
+          <span className="h-3 w-1/3 animate-pulse rounded bg-white/[0.04]" />
+        </span>
+        <span className="h-3.5 w-20 animate-pulse rounded bg-white/[0.05]" />
+      </div>
+    ))}
+  </div>
+);
 
 const AthletesPage = () => {
   const [athletes, setAthletes] = useState<Athlete[]>([]);
@@ -993,110 +1087,72 @@ const AthletesPage = () => {
   };
 
   const pageAction = (
-    <button
-      type="button"
-      onClick={openCreateEditor}
-      className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark"
-    >
+    <Button variant="primary" onClick={openCreateEditor} className="w-full sm:w-auto">
       <Plus className="h-4 w-4" />
       Novo parceiro
-    </button>
+    </Button>
+  );
+
+  const pageDescription = 'Atletas e influenciadores patrocinados, permutas de produtos e vendas geradas.';
+
+  const openDeactivate = (row: Athlete) => {
+    setDeleteError(null);
+    setAthleteToDelete(row);
+  };
+
+  const kpis = (
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 sm:gap-x-0">
+      <div className="min-w-0 sm:pr-6">
+        <dt className="text-[13px] text-text-secondary">Parceiros ativos</dt>
+        <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{athletes.length}</dd>
+      </div>
+      <div className="min-w-0 sm:order-last sm:border-l sm:border-line sm:px-6">
+        <dt className="text-[13px] text-text-secondary">Leads captados</dt>
+        <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{athleteLeads.length}</dd>
+      </div>
+      <div className="col-span-2 min-w-0 sm:col-span-1 sm:border-l sm:border-line sm:px-6">
+        <dt className="text-[13px] text-text-secondary">Custo total em permutas</dt>
+        <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{formatCurrency(totalBarterCostSum)}</dd>
+      </div>
+    </dl>
   );
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <PageHeader
-          title="Parceiros"
-          description="Gerencie atletas e influenciadores patrocinados, permutas de produtos e vendas geradas."
-          action={pageAction}
-        />
-        <SectionCard>
-          <ListPageSkeleton loadingLabel="Carregando parceiros..." />
-        </SectionCard>
+      <div className="space-y-8">
+        <PageHeader title="Parceiros" description={pageDescription} action={pageAction} />
+        <PartnerListSkeleton />
       </div>
     );
   }
 
+  const profileTypeItems: Array<{ value: '' | PartnerProfileType; label: string; count: number }> = [
+    { value: '', label: 'Todos', count: athletes.length },
+    { value: 'athlete', label: 'Atletas', count: partnerTypeCounts.athleteCount },
+    { value: 'influencer', label: 'Influenciadores', count: partnerTypeCounts.influencerCount }
+  ];
+
   return (
-    <div className="athletes-view space-y-5">
-      <PageHeader
-        title="Parceiros"
-        description="Gerencie atletas e influenciadores patrocinados, permutas de produtos e vendas geradas."
-        action={pageAction}
-      />
+    <div className="athletes-view space-y-8">
+      <PageHeader title="Parceiros" description={pageDescription} action={pageAction} />
 
-      {leadsError ? (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-          {leadsError}
-        </div>
-      ) : null}
+      {leadsError ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{leadsError}</p> : null}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="athletes-kpi-tile flex items-center gap-3 px-4 py-3.5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
-                <Trophy className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Parceiros ativos</p>
-                <p className="mt-0.5 text-lg font-bold text-white tabular-nums">{athletes.length}</p>
-              </div>
-            </div>
-            <div className="athletes-kpi-tile flex items-center gap-3 px-4 py-3.5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
-                <Banknote className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Custo total em permutas</p>
-                <p className="mt-0.5 text-lg font-bold text-white tabular-nums">{formatCurrency(totalBarterCostSum)}</p>
-              </div>
-            </div>
-            <div className="athletes-kpi-tile flex items-center gap-3 px-4 py-3.5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
-                <Users className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7d92ac]">Leads captados</p>
-                <p className="mt-0.5 text-lg font-bold text-white tabular-nums">{athleteLeads.length}</p>
-              </div>
-            </div>
-          </div>
+      {kpis}
 
-          {refreshing ? (
-            <div className="text-xs text-text-secondary">Atualizando parceiros...</div>
-          ) : null}
-          {listError ? (
-            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-              {listError}
-            </div>
-          ) : null}
-
-          <SectionCard className="metallic-border overflow-hidden">
-        <div
-          className="technical-grid pointer-events-none absolute inset-0 opacity-[0.35] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]"
-          aria-hidden="true"
-        />
-        <div className="mb-3 max-w-full overflow-x-auto overscroll-x-contain">
-          <Tabs
-            value={profileTypeFilter}
-            onChange={(value) => setProfileTypeFilter(value as '' | PartnerProfileType)}
-            dense
-            items={[
-              { value: '', label: 'Todos', count: athletes.length },
-              { value: 'athlete', label: 'Atletas', count: partnerTypeCounts.athleteCount },
-              { value: 'influencer', label: 'Influenciadores', count: partnerTypeCounts.influencerCount }
-            ]}
-          />
-        </div>
-
-        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <SearchInput
-              placeholder="Pesquisar parceiro ou marca..."
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-            />
-            <div className="w-full sm:w-56">
+      <section className="space-y-4" aria-label="Lista de parceiros">
+        <div className="space-y-3">
+          <FilterBar
+            searchPlaceholder="Buscar parceiro ou marca"
+            searchValue={searchQuery}
+            onSearchChange={setSearchQuery}
+            refreshing={refreshing}
+            onRefresh={() => {
+              void refreshAthletes();
+            }}
+            refreshLabel="Atualizar parceiros"
+          >
+            <div className="min-w-0 flex-1 sm:w-52 sm:flex-none">
               <SelectDropdown
                 value={brandFilter}
                 options={brandFilterOptions}
@@ -1108,7 +1164,7 @@ const AthletesPage = () => {
                 searchPlaceholder="Buscar marca"
               />
             </div>
-            <div className="w-full sm:w-56">
+            <div className="w-full sm:w-52">
               <SelectDropdown
                 value={statusFilter}
                 options={STATUS_FILTER_OPTIONS}
@@ -1117,269 +1173,202 @@ const AthletesPage = () => {
                 ariaLabel="Filtrar por status do patrocínio"
               />
             </div>
+          </FilterBar>
+
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div
+              className="-mx-1 flex max-w-full items-center gap-1 overflow-x-auto px-1"
+              role="radiogroup"
+              aria-label="Filtrar por tipo de parceiro"
+            >
+              {profileTypeItems.map((item) => (
+                <button
+                  key={item.value || 'all'}
+                  type="button"
+                  role="radio"
+                  aria-checked={profileTypeFilter === item.value}
+                  onClick={() => setProfileTypeFilter(item.value)}
+                  className={segmentClassName(profileTypeFilter === item.value)}
+                >
+                  {item.label}
+                  <span className="ml-1.5 tabular-nums text-text-muted">{item.count}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-[13px] text-text-secondary" aria-live="polite">
+              {refreshing
+                ? 'Atualizando parceiros…'
+                : athletes.length
+                  ? `Mostrando ${filteredAthletes.length} de ${athletes.length} parceiros`
+                  : null}
+            </p>
           </div>
-          <RefreshButton
-            loading={refreshing}
-            onClick={() => {
-              void refreshAthletes();
-            }}
-            label="Atualizar parceiros"
-          />
+
+          {listError ? <p className="text-sm text-danger">{listError}</p> : null}
         </div>
 
-        {refreshing || filteredAthletes.length ? (
-          <div className="athletes-table">
-            <DataTable
-              data={filteredAthletes}
-              loading={refreshing}
-              stickyHeader
-              fixedLayout
-              maxBodyHeight="min(70dvh, 44rem)"
-              minTableWidth="1165px"
-              scrollRegionLabel="Tabela de parceiros"
-              columns={[
-                {
-                  key: 'name',
-                  header: 'Parceiro',
-                  width: '11.5rem',
-                  render: (row) => (
-                    <span className="block truncate text-[1rem] font-semibold text-[#f2f7ff]" title={row.name}>
-                      {row.name}
-                    </span>
-                  )
-                },
-                {
-                  key: 'profileType',
-                  header: 'Tipo',
-                  width: '7.5rem',
-                  align: 'center',
-                  render: (row) => <PartnerTypeBadge profileType={row.profileType} />
-                },
-                {
-                  key: 'brands',
-                  header: 'Marcas entregues',
-                  width: '14.5rem',
-                  align: 'center',
-                  render: (row) => {
-                    if (!row.brands.length) {
-                      return <span className="text-[0.95rem] text-[#cad7e8]">-</span>;
-                    }
+        {refreshing && !filteredAthletes.length ? (
+          <PartnerListSkeleton />
+        ) : filteredAthletes.length ? (
+          <div className={clsx('min-w-0 transition-opacity', refreshing && 'opacity-60')} aria-busy={refreshing}>
+            <div
+              className={clsx('hidden border-b border-line pb-2.5 text-[12.5px] text-text-secondary', PARTNER_GRID)}
+              role="presentation"
+            >
+              <span>Parceiro</span>
+              <span>Vencimento</span>
+              <span className="text-right">Custo da permuta</span>
+              <span className="text-right">Vendas geradas</span>
+              <span className="text-right">Pedidos</span>
+              <span className="text-right">Leads</span>
+              <span />
+            </div>
 
-                    const visibleBrands = row.brands.slice(0, MAX_VISIBLE_BRANDS);
-                    const hiddenBrands = row.brands.slice(MAX_VISIBLE_BRANDS);
+            <ul>
+              {filteredAthletes.map((row) => {
+                const status = getSponsorshipStatus(row.sponsorshipDueDate);
+                const leadsCount = leadCountByAthleteId.get(row.id) ?? 0;
+                const brandsSummary = formatBrandsSummary(row.brands);
 
-                    return (
-                      <div className="flex w-full items-center justify-center gap-1.5">
-                        {visibleBrands.map((brand) => (
-                          <ColorTag key={brand} label={brand} className="min-w-0 shrink truncate" />
-                        ))}
-                        {hiddenBrands.length ? (
-                          <Tooltip content={hiddenBrands.join(', ')}>
-                            <span className="inline-flex shrink-0 cursor-default items-center rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium leading-none text-[#b9c8d8]">
-                              +{hiddenBrands.length}
-                            </span>
-                          </Tooltip>
-                        ) : null}
-                      </div>
-                    );
-                  }
-                },
-                {
-                  key: 'totalBarterCost',
-                  header: 'Custo da permuta',
-                  width: '9.5rem',
-                  align: 'center',
-                  render: (row) => (
-                    <span className="text-[0.95rem] font-medium text-[#dbe7f7] tabular-nums">
-                      {formatCurrency(row.totalBarterCost)}
-                    </span>
-                  )
-                },
-                {
-                  key: 'sponsorshipDueDate',
-                  header: 'Vencimento',
-                  width: '9rem',
-                  align: 'center',
-                  render: (row) => {
-                    const status = getSponsorshipStatus(row.sponsorshipDueDate);
-                    const meta = SPONSORSHIP_STATUS_META[status];
-                    return (
-                      <div className="flex flex-col items-center gap-1">
-                        <span className="text-[0.95rem] text-[#dbe7f7]">
+                return (
+                  <li
+                    key={row.id}
+                    onClick={() => openEditEditor(row)}
+                    className={clsx(
+                      'flex cursor-pointer flex-wrap items-start gap-x-3 gap-y-1.5 border-b border-line py-3.5 transition-colors last:border-b-0 lg:hover:bg-white/[0.025]',
+                      PARTNER_GRID
+                    )}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openEditEditor(row);
+                        }}
+                        className="block max-w-full truncate text-left text-[15px] font-medium text-text-primary"
+                        title={row.name}
+                      >
+                        {row.name}
+                      </button>
+                      <p className="mt-0.5 truncate text-[13px] text-text-secondary" title={row.brands.join(', ')}>
+                        {getPartnerTypeLabel(row.profileType)}
+                        {brandsSummary ? <span className="text-text-muted"> · {brandsSummary}</span> : null}
+                      </p>
+                    </div>
+
+                    {/* Celular: números do parceiro numa linha discreta, com a largura toda. */}
+                    <p className="order-last basis-full text-[12.5px] tabular-nums text-text-muted lg:hidden">
+                      {formatCurrency(row.salesGenerated)} em vendas · {row.ordersGenerated}{' '}
+                      {row.ordersGenerated === 1 ? 'pedido' : 'pedidos'} · {leadsCount} {leadsCount === 1 ? 'lead' : 'leads'}
+                    </p>
+
+                    {/* Celular: status e vencimento à direita. */}
+                    <div className="flex shrink-0 flex-col items-end gap-1 lg:hidden">
+                      <SponsorshipStatusText status={status} />
+                      {row.sponsorshipDueDate ? (
+                        <span className="text-[12.5px] tabular-nums text-text-secondary">
                           {formatDateDisplay(row.sponsorshipDueDate)}
                         </span>
-                        <span
-                          className={`inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-[10px] font-medium ${meta.className}`}
-                        >
-                          {meta.label}
-                        </span>
-                      </div>
-                    );
-                  }
-                },
-                {
-                  key: 'salesGenerated',
-                  header: 'Vendas geradas',
-                  width: '9.5rem',
-                  align: 'center',
-                  render: (row) => (
-                    <span className="text-[0.95rem] font-medium text-emerald-200 tabular-nums">
+                      ) : null}
+                    </div>
+
+                    <div className="hidden min-w-0 flex-col gap-0.5 lg:flex">
+                      {row.sponsorshipDueDate ? (
+                        <span className="text-sm tabular-nums text-text-primary">{formatDateDisplay(row.sponsorshipDueDate)}</span>
+                      ) : null}
+                      <SponsorshipStatusText status={status} />
+                    </div>
+                    <span className="hidden text-right text-sm tabular-nums text-text-secondary lg:block">
+                      {formatCurrency(row.totalBarterCost)}
+                    </span>
+                    <span className="hidden text-right text-[15px] font-medium tabular-nums text-text-primary lg:block">
                       {formatCurrency(row.salesGenerated)}
                     </span>
-                  )
-                },
-                {
-                  key: 'ordersGenerated',
-                  header: 'Pedidos',
-                  width: '6rem',
-                  align: 'center',
-                  render: (row) => (
-                    <span className="text-[0.95rem] text-[#dbe7f7] tabular-nums">{row.ordersGenerated}</span>
-                  )
-                },
-                {
-                  key: 'leadsCount',
-                  header: 'Leads',
-                  width: '4.5rem',
-                  align: 'center',
-                  render: (row) => (
-                    <span className="text-[0.95rem] text-[#dbe7f7] tabular-nums">
-                      {leadCountByAthleteId.get(row.id) ?? 0}
-                    </span>
-                  )
-                },
-                {
-                  key: 'actions',
-                  header: 'Ações',
-                  width: '132px',
-                  align: 'right',
-                  render: (row) => (
-                    <div className="flex items-center justify-end gap-1.5">
-                      <Tooltip content="Editar parceiro">
-                        <button
-                          type="button"
-                          onClick={() => openEditEditor(row)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
-                          aria-label={`Editar ${row.name}`}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                      </Tooltip>
-                      <Tooltip content="Leads">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedAthleteForLeads(row)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
-                          aria-label={`Ver leads de ${row.name}`}
-                        >
-                          <Users className="h-4 w-4" />
-                        </button>
-                      </Tooltip>
-                      <Tooltip content="Financeiro">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedAthleteForPayments(row)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-primary/60 hover:bg-primary/12 hover:text-primary"
-                          aria-label={`Ver financeiro de ${row.name}`}
-                        >
-                          <Wallet className="h-4 w-4" />
-                        </button>
-                      </Tooltip>
-                      <Tooltip content="Desativar parceiro">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeleteError(null);
-                            setAthleteToDelete(row);
-                          }}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors hover:border-rose-400/70 hover:bg-rose-500/10 hover:text-rose-300"
-                          aria-label={`Desativar ${row.name}`}
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </Tooltip>
+                    <span className="hidden text-right text-sm tabular-nums text-text-secondary lg:block">{row.ordersGenerated}</span>
+                    <span className="hidden text-right text-sm tabular-nums text-text-secondary lg:block">{leadsCount}</span>
+
+                    <div className="-mr-1.5 -mt-1 flex justify-end lg:m-0">
+                      <PartnerRowMenu
+                        partner={row}
+                        onEdit={openEditEditor}
+                        onLeads={setSelectedAthleteForLeads}
+                        onFinancial={setSelectedAthleteForPayments}
+                        onDeactivate={openDeactivate}
+                      />
                     </div>
-                  )
-                }
-              ]}
-            />
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-6 py-12 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/12 text-primary">
-              <Trophy className="h-6 w-6" />
-            </div>
-            <div className="space-y-1">
-              <p className="text-base font-semibold text-[#eef5ff]">
-                {athletes.length ? 'Nenhum parceiro encontrado' : 'Nenhum parceiro cadastrado'}
-              </p>
-              <p className="text-sm text-[#8fa0b8]">
-                {athletes.length
-                  ? 'Ajuste a busca ou os filtros aplicados.'
-                  : 'Cadastre um atleta ou influenciador patrocinado para começar.'}
-              </p>
-            </div>
+          <div className="border-t border-line py-12 text-center">
+            <p className="text-[15px] font-medium text-text-primary">
+              {athletes.length ? 'Nenhum parceiro encontrado' : 'Nenhum parceiro cadastrado'}
+            </p>
+            <p className="mt-1 text-sm text-text-secondary">
+              {athletes.length
+                ? 'Ajuste a busca ou os filtros aplicados.'
+                : 'Cadastre um atleta ou influenciador patrocinado para começar.'}
+            </p>
           </div>
         )}
-
-        {!refreshing && athletes.length ? (
-          <p className="mt-4 text-xs text-text-secondary">
-            Mostrando {filteredAthletes.length} de {athletes.length} parceiros.
-          </p>
-        ) : null}
-      </SectionCard>
+      </section>
 
       <ModalShell
         open={isEditorOpen}
         onClose={closeEditor}
         title={editingAthlete ? 'Editar parceiro' : 'Novo parceiro patrocinado'}
-        panelClassName="w-[min(760px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+        panelClassName="w-[min(760px,96vw)]"
       >
         <form onSubmit={handleFormSubmit} className="space-y-6">
-          <p className="text-sm text-[#9fb2ca]">
+          <p className="text-sm text-text-secondary">
             Cadastre um parceiro patrocinado (atleta ou influenciador) e as marcas entregues em permuta.
           </p>
 
-          {formError ? (
-            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-              {formError}
-            </div>
-          ) : null}
+          {formError ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{formError}</p> : null}
 
           <div className="space-y-2">
             <span className={labelClassName}>Tipo de parceiro</span>
             {editingAthlete ? (
-              <div className="flex items-center gap-2">
-                <PartnerTypeBadge profileType={formState.profileType} />
-              </div>
+              <p className="text-sm text-text-primary">{getPartnerTypeLabel(formState.profileType)}</p>
             ) : (
-              <div className="max-w-full overflow-x-auto overscroll-x-contain">
-                <Tabs
-                  value={formState.profileType}
-                  onChange={(value) => updateFormField('profileType', value as PartnerProfileType)}
-                  dense
-                  items={[
+              <div className="flex items-center gap-1" role="radiogroup" aria-label="Tipo de parceiro">
+                {(
+                  [
                     { value: 'athlete', label: 'Atleta' },
                     { value: 'influencer', label: 'Influenciador' }
-                  ]}
-                />
+                  ] as const
+                ).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={formState.profileType === option.value}
+                    onClick={() => updateFormField('profileType', option.value)}
+                    className={segmentClassName(formState.profileType === option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
               </div>
             )}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-2">
+          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+            <label className="space-y-1.5">
               <span className={labelClassName}>Nome do parceiro</span>
               <input
                 className={inputClassName}
                 value={formState.name}
                 onChange={(event) => updateFormField('name', event.target.value)}
-                placeholder="Ex: João Silva"
+                placeholder="Ex.: João Silva"
               />
             </label>
 
-            <label className="space-y-2">
-              <span className={labelClassName}>Marca(s) do produto entregue</span>
+            <label className="space-y-1.5">
+              <span className={labelClassName}>Marcas do produto entregue</span>
               <BrandMultiSelect
                 value={formState.brands}
                 options={brandOptions}
@@ -1389,8 +1378,8 @@ const AthletesPage = () => {
             </label>
 
             {!editingAthlete && formState.brands.length ? (
-              <div className="space-y-2 sm:col-span-2">
-                <span className={labelClassName}>Produto(s) que o parceiro receberá</span>
+              <div className="space-y-1.5 sm:col-span-2">
+                <span className={labelClassName}>Produtos que o parceiro receberá</span>
                 <ProductMultiSelect
                   value={formState.productIds}
                   products={productsForSelectedBrands}
@@ -1398,53 +1387,53 @@ const AthletesPage = () => {
                   loading={productsLoading}
                 />
                 {productsError ? (
-                  <p className="text-xs text-rose-200">{productsError}</p>
+                  <p className="text-[13px] text-danger">{productsError}</p>
                 ) : selectedProducts.length ? (
                   <>
                     <ProductQuantityList entries={selectedProductEntries} onQuantityChange={updateProductQuantity} />
-                    <p className="text-xs text-[#8fa0b8]">
+                    <p className="text-[13px] text-text-secondary">
                       {selectedProducts.length} {selectedProducts.length === 1 ? 'produto selecionado' : 'produtos selecionados'}
-                      {' · '}custo: {formatCurrency(selectedProductsCost)}
+                      {' · '}custo: <span className="tabular-nums">{formatCurrency(selectedProductsCost)}</span>
                     </p>
                   </>
                 ) : (
-                  <p className="text-xs text-[#8fa0b8]">São exibidos somente os produtos das marcas selecionadas.</p>
+                  <p className="text-[13px] text-text-muted">São exibidos somente os produtos das marcas selecionadas.</p>
                 )}
               </div>
             ) : null}
 
             {editingAthlete ? (
-              <div className="space-y-2 sm:col-span-2">
+              <div className="space-y-1.5 sm:col-span-2">
                 <span className={labelClassName}>Produtos entregues</span>
-                <div className="min-h-11 rounded-xl border border-white/10 bg-[#0d1724] px-3.5 py-2.5">
-                  {deliveredProductsLoading ? (
-                    <p className="text-sm text-[#70839a]">Carregando produtos entregues...</p>
-                  ) : deliveredProductsError ? (
-                    <p className="text-sm text-rose-200">{deliveredProductsError}</p>
-                  ) : deliveredProducts.length ? (
-                    <div className="flex flex-wrap gap-2">
-                      {deliveredProducts.map((product) => (
-                        <span
-                          key={`${product.paymentId}-${product.itemId}`}
-                          className="inline-flex max-w-full items-center rounded-lg border border-primary/25 bg-primary/[0.08] px-2.5 py-1.5 text-xs text-[#d7ecff]"
-                        >
-                          <span className="truncate">
-                            {product.productName || product.shortName} · {product.brandName} · Qtd. {product.quantity}
-                          </span>
+                {deliveredProductsLoading ? (
+                  <p className="text-sm text-text-secondary">Carregando produtos entregues…</p>
+                ) : deliveredProductsError ? (
+                  <p className="text-sm text-danger">{deliveredProductsError}</p>
+                ) : deliveredProducts.length ? (
+                  <ul>
+                    {deliveredProducts.map((product) => (
+                      <li
+                        key={`${product.paymentId}-${product.itemId}`}
+                        className="flex items-center justify-between gap-3 border-b border-line py-2 text-sm last:border-b-0"
+                      >
+                        <span className="min-w-0 truncate text-text-primary">
+                          {product.productName || product.shortName}
+                          <span className="text-text-secondary"> · {product.brandName}</span>
                         </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-[#70839a]">Nenhum produto entregue foi registrado para este parceiro.</p>
-                  )}
-                </div>
-                <p className="text-xs text-[#8fa0b8]">Os itens acima já foram registrados e não serão baixados novamente.</p>
+                        <span className="shrink-0 tabular-nums text-text-secondary">Qtd. {product.quantity}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-text-secondary">Nenhum produto entregue foi registrado para este parceiro.</p>
+                )}
+                <p className="text-[13px] text-text-muted">Os itens acima já foram registrados e não serão baixados novamente.</p>
               </div>
             ) : null}
 
             {editingAthlete && formState.brands.length ? (
-              <div className="space-y-2 sm:col-span-2">
-                <span className={labelClassName}>Adicionar produto(s)</span>
+              <div className="space-y-1.5 sm:col-span-2">
+                <span className={labelClassName}>Adicionar produtos</span>
                 <ProductMultiSelect
                   value={formState.productIds}
                   products={productsForSelectedBrands}
@@ -1452,25 +1441,25 @@ const AthletesPage = () => {
                   loading={productsLoading}
                 />
                 {productsError ? (
-                  <p className="text-xs text-rose-200">{productsError}</p>
+                  <p className="text-[13px] text-danger">{productsError}</p>
                 ) : selectedProducts.length ? (
                   <>
                     <ProductQuantityList entries={selectedProductEntries} onQuantityChange={updateProductQuantity} />
-                    <p className="text-xs text-[#8fa0b8]">
+                    <p className="text-[13px] text-text-secondary">
                       {selectedProducts.length} {selectedProducts.length === 1 ? 'novo produto selecionado' : 'novos produtos selecionados'}
-                      {' · '}custo: {formatCurrency(selectedProductsCost)}
+                      {' · '}custo: <span className="tabular-nums">{formatCurrency(selectedProductsCost)}</span>
                     </p>
                   </>
                 ) : (
-                  <p className="text-xs text-[#8fa0b8]">Selecione os novos produtos que deverão ser entregues ao parceiro.</p>
+                  <p className="text-[13px] text-text-muted">Selecione os novos produtos que deverão ser entregues ao parceiro.</p>
                 )}
               </div>
             ) : null}
 
-            <label className="space-y-2">
-              <span className={labelClassName}>Custo total da permuta (R$)</span>
+            <label className="space-y-1.5">
+              <span className={labelClassName}>Custo total da permuta</span>
               <input
-                className={inputClassName}
+                className={clsx(inputClassName, 'tabular-nums')}
                 type="text"
                 inputMode="numeric"
                 value={formState.totalBarterCost}
@@ -1481,8 +1470,8 @@ const AthletesPage = () => {
               />
             </label>
 
-            <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
-              <label className="space-y-2">
+            <div className="grid gap-x-4 gap-y-5 sm:col-span-2 sm:grid-cols-2">
+              <label className="space-y-1.5">
                 <span className={labelClassName}>Data de retirada dos produtos</span>
                 <DateField
                   value={formState.productReceivedDate}
@@ -1490,8 +1479,8 @@ const AthletesPage = () => {
                 />
               </label>
 
-              <label className="space-y-2">
-                <span className={labelClassName}>Data de vencimento do patrocínio</span>
+              <label className="space-y-1.5">
+                <span className={labelClassName}>Vencimento do patrocínio</span>
                 <DateField
                   value={formState.sponsorshipDueDate}
                   onChange={handleSponsorshipDueDateChange}
@@ -1501,30 +1490,22 @@ const AthletesPage = () => {
             </div>
           </div>
 
-          <div className="flex flex-col-reverse gap-3 border-t border-white/10 pt-3 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={closeEditor}
-              className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white sm:w-auto"
-            >
+          <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+            <Button variant="ghost" onClick={closeEditor} className="w-full sm:w-auto">
               Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={savingAthlete}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[160px]"
-            >
+            </Button>
+            <Button type="submit" variant="primary" disabled={savingAthlete} className="w-full sm:w-auto sm:min-w-[160px]">
               {savingAthlete ? (
                 <Fragment>
-                  <ButtonSpinner className="text-background" />
-                  {editingAthlete ? 'Salvando...' : 'Adicionando...'}
+                  <ButtonSpinner />
+                  {editingAthlete ? 'Salvando…' : 'Adicionando…'}
                 </Fragment>
               ) : editingAthlete ? (
                 'Salvar alterações'
               ) : (
-                'Adicionar'
+                'Adicionar parceiro'
               )}
-            </button>
+            </Button>
           </div>
         </form>
       </ModalShell>
@@ -1537,54 +1518,50 @@ const AthletesPage = () => {
           setDeleteError(null);
         }}
         title="Desativar parceiro"
-        panelClassName="w-[min(520px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+        panelClassName="w-[min(520px,94vw)]"
       >
         <div className="space-y-5">
-          {deleteError ? (
-            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-              {deleteError}
-            </div>
-          ) : null}
+          {deleteError ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{deleteError}</p> : null}
 
-          <div className="space-y-2 text-sm text-[#d8e5f4]">
+          <div className="space-y-2 text-sm text-text-primary">
             <p>
               Deseja realmente desativar o parceiro{' '}
-              <span className="font-semibold text-white">{athleteToDelete?.name}</span>?
+              <span className="font-semibold">{athleteToDelete?.name}</span>?
             </p>
-            <p className="text-[#9fb2ca]">
+            <p className="text-text-secondary">
               Ele deixará de aparecer na listagem de parceiros ativos, mas o registro não será apagado permanentemente.
             </p>
           </div>
 
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <button
-              type="button"
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              variant="ghost"
               onClick={() => {
                 setAthleteToDelete(null);
                 setDeleteError(null);
               }}
               disabled={deletingAthlete}
-              className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              className="w-full sm:w-auto"
             >
               Cancelar
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="danger"
               onClick={() => {
                 void handleDeleteAthlete();
               }}
               disabled={deletingAthlete}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(244,63,94,0.28)] transition hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[170px]"
+              className="w-full bg-danger/10 sm:w-auto sm:min-w-[170px]"
             >
               {deletingAthlete ? (
                 <Fragment>
-                  <ButtonSpinner className="text-white" />
-                  Desativando...
+                  <ButtonSpinner />
+                  Desativando…
                 </Fragment>
               ) : (
                 'Desativar parceiro'
               )}
-            </button>
+            </Button>
           </div>
         </div>
       </ModalShell>

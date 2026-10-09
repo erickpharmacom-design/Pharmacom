@@ -17,7 +17,7 @@ interface AthletePerformanceChartProps {
 }
 
 const RADIUS = 40;
-const STROKE_WIDTH = 14;
+const STROKE_WIDTH = 11;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 const GAP_PCT = 0.8;
 
@@ -44,7 +44,7 @@ const AthletePerformanceChart = ({ slices, totalValue, size = 'default' }: Athle
             r={RADIUS}
             fill="none"
             stroke="currentColor"
-            className="text-white/[0.05]"
+            className="text-white/[0.06]"
             strokeWidth={STROKE_WIDTH}
           />
           {slices.map((slice) => {
@@ -59,12 +59,12 @@ const AthletePerformanceChart = ({ slices, totalValue, size = 'default' }: Athle
                 key={slice.id}
                 content={
                   <div className="flex flex-col gap-0.5">
-                    <span className="font-semibold text-white">{slice.label}</span>
+                    <span className="font-semibold text-text-primary">{slice.label}</span>
                     {slice.profileTypeLabel && (
-                      <span className="text-text-secondary/60">{slice.profileTypeLabel}</span>
+                      <span className="text-text-secondary">{slice.profileTypeLabel}</span>
                     )}
                     <span className="tabular-nums">{formatCurrency(slice.value)}</span>
-                    <span className="tabular-nums text-text-secondary/70">{formatPct(slice.pct)} do total</span>
+                    <span className="tabular-nums text-text-secondary">{formatPct(slice.pct)} do total</span>
                   </div>
                 }
               >
@@ -86,10 +86,10 @@ const AthletePerformanceChart = ({ slices, totalValue, size = 'default' }: Athle
         </svg>
         {!isCompact && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-[9px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">
+            <span className="text-[12px] text-text-secondary">
               Total atribuído
             </span>
-            <span className="mt-1 text-[15px] font-bold tabular-nums text-white sm:text-[17px]">
+            <span className="mt-0.5 text-[15px] font-semibold tabular-nums text-text-primary sm:text-[17px]">
               {formatCurrency(totalValue)}
             </span>
           </div>
@@ -97,12 +97,12 @@ const AthletePerformanceChart = ({ slices, totalValue, size = 'default' }: Athle
       </div>
 
       {!isCompact && (
-        <ul className="flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px]">
+        <ul className="flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[12.5px]">
           {slices.map((slice) => (
             <li key={slice.id} className="flex min-w-0 items-center gap-1.5">
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: slice.color }} />
-              <span className="max-w-[110px] truncate text-text-secondary/60">{slice.label}</span>
-              <span className="shrink-0 tabular-nums text-text-secondary/40">{formatPct(slice.pct)}</span>
+              <span className="max-w-[110px] truncate text-text-secondary">{slice.label}</span>
+              <span className="shrink-0 tabular-nums text-text-muted">{formatPct(slice.pct)}</span>
             </li>
           ))}
         </ul>

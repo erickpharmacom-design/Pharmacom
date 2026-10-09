@@ -36,11 +36,19 @@ import { Product, Supplier } from '@/types/domain';
 import { calculateSalesMarginPercent, calculateSalesMarginRatio } from '@/utils/profitability';
 
 const CADENCE_LABEL_OPTIONS = ['Semanal', 'Quinzenal', 'Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
-const labelCls = 'text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]';
-const inputCls = 'w-full min-w-0 rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
-const selectCls = `${inputCls} themed-select pharma-select appearance-none pr-11`;
+const labelCls = 'block text-[13px] text-text-secondary';
+const inputCls = 'h-10 w-full min-w-0 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50';
+const selectCls = `${inputCls} appearance-none pr-9`;
+const selectChevronCls = 'pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary';
+const textareaCls = `${inputCls} h-auto min-h-[88px] resize-y py-2.5`;
+const readOnlyCls = 'h-10 w-full min-w-0 cursor-default rounded-lg bg-white/[0.025] px-3 text-sm tabular-nums text-text-secondary focus:outline-none';
+const sectionTitleCls = 'text-[15px] font-semibold text-text-primary';
 const customValueCancelBtnCls =
-  'absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md border border-white/15 bg-white/[0.04] text-[#9fb2ca] transition hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35';
+  'absolute right-1 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-white/[0.06] hover:text-text-primary';
+// Rodapé fixo do formulário longo (fica visível enquanto rola) e ações de diálogos curtos.
+const modalFooterCls =
+  'sticky -bottom-5 z-10 -mx-5 !-mb-5 flex items-center justify-end gap-2 border-t border-line bg-surface px-5 py-3 sm:-bottom-6 sm:-mx-6 sm:!-mb-6 sm:px-6';
+const dialogActionsCls = 'flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end';
 const PRODUCTS_PAGE_SIZE = 120;
 const PRODUCTS_SEARCH_LIMIT = 10;
 const DEFAULT_PRODUCT_TYPES = new Set(['normal', 'composto', 'kit']);
@@ -1118,386 +1126,384 @@ const ProductsPage = () => {
         onClose={closeModal}
         title={editingProductId ? 'Editar produto' : 'Criar produto'}
         size="desktop-form"
-        panelClassName="h-[96dvh] border-[#223347] bg-[rgba(8,14,24,0.97)]"
       >
-        <form onSubmit={onCreate} className="space-y-8">
+        <form onSubmit={onCreate} className="space-y-6">
           {error ? (
-            <div
-              className={`rounded-xl px-4 py-3 text-sm ${
+            <p
+              className={`rounded-lg px-3 py-2 text-sm ${
                 error.toLowerCase().includes('já existe') || error.toLowerCase().includes('ja existe')
-                  ? 'border border-emerald-400/40 bg-emerald-500/10 text-emerald-100'
-                  : 'border border-rose-400/40 bg-rose-500/10 text-rose-100'
+                  ? 'bg-ok/10 text-ok'
+                  : 'bg-danger/10 text-danger'
               }`}
             >
               {error}
-            </div>
+            </p>
           ) : null}
 
-          <section className="space-y-8">
-            <div className="space-y-4 border-b border-white/10 pb-6">
-              <p className="text-sm font-semibold uppercase tracking-[0.08em] text-[#e3ebf7]">Identificação</p>
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-2"><span className={labelCls}>Código *</span><input className={inputCls} value={form.code} onChange={(e) => setField('code', e.target.value)} placeholder="Código do produto" /></label>
-                <label className="space-y-2"><span className={labelCls}>Código de barras</span><input className={inputCls} value={form.barcode} onChange={(e) => setField('barcode', e.target.value)} placeholder="Código de barras" /></label>
-                <label className="space-y-2 md:col-span-2"><span className={labelCls}>Nome *</span><input className={inputCls} value={form.name} onChange={(e) => setField('name', e.target.value)} placeholder="Nome do produto" /></label>
-                <label className="space-y-2 md:col-span-2">
-                  <span className={labelCls}>Descrição</span>
-                  <textarea
-                    className={`${inputCls} min-h-[88px] resize-y`}
-                    value={form.description}
-                    onChange={(e) => setField('description', e.target.value)}
-                    placeholder="Descrição do produto"
-                  />
-                </label>
-              </div>
+          <section className="space-y-4">
+            <h3 className={sectionTitleCls}>Identificação</h3>
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="block space-y-1.5"><span className={labelCls}>Código *</span><input className={inputCls} value={form.code} onChange={(e) => setField('code', e.target.value)} placeholder="Código do produto" /></label>
+              <label className="block space-y-1.5"><span className={labelCls}>Código de barras</span><input className={inputCls} value={form.barcode} onChange={(e) => setField('barcode', e.target.value)} placeholder="Código de barras" /></label>
+              <label className="block space-y-1.5 md:col-span-2"><span className={labelCls}>Nome *</span><input className={inputCls} value={form.name} onChange={(e) => setField('name', e.target.value)} placeholder="Nome do produto" /></label>
+              <label className="block space-y-1.5 md:col-span-2">
+                <span className={labelCls}>Descrição</span>
+                <textarea
+                  className={textareaCls}
+                  value={form.description}
+                  onChange={(e) => setField('description', e.target.value)}
+                  placeholder="Descrição do produto"
+                />
+              </label>
             </div>
+          </section>
 
-            <div className="space-y-4 border-b border-white/10 pb-6">
-              <p className="text-sm font-semibold uppercase tracking-[0.08em] text-[#e3ebf7]">Classificação</p>
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-2">
-                  <span className={labelCls}>Tipo de produto</span>
-                  {customProductType ? (
-                    <div className="relative">
-                      <input
-                        className={`${inputCls} pr-12`}
-                        value={form.productType}
-                        onChange={(e) => setField('productType', e.target.value)}
-                        placeholder="Digite o tipo"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomProductType(false);
-                          setField('productType', '');
-                        }}
-                        className={customValueCancelBtnCls}
-                        aria-label="Cancelar digitação de tipo e voltar para seleção"
-                        title="Voltar para selecionar"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="relative">
-                      <select
-                        className={selectCls}
-                        value={form.productType}
-                        onChange={(e) => {
-                          if (e.target.value === '__other__') {
-                            setCustomProductType(true);
-                            setField('productType', '');
-                            return;
-                          }
-                          setField('productType', e.target.value);
-                        }}
-                      >
-                        <option value="">Selecione</option>
-                        <option value="normal">normal</option>
-                        <option value="composto">composto</option>
-                        <option value="kit">kit</option>
-                        <option value="__other__">Outro</option>
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
-                    </div>
-                  )}
-                </label>
-                <label className="space-y-2">
-                  <span className={labelCls}>Unidade de medida</span>
-                  {customUnitType ? (
-                    <div className="relative">
-                      <input
-                        className={`${inputCls} pr-12`}
-                        value={form.unitType}
-                        onChange={(e) => setField('unitType', e.target.value)}
-                        placeholder="Digite a unidade"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomUnitType(false);
-                          setField('unitType', '');
-                        }}
-                        className={customValueCancelBtnCls}
-                        aria-label="Cancelar digitação de unidade e voltar para seleção"
-                        title="Voltar para selecionar"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="relative">
-                      <select
-                        className={selectCls}
-                        value={form.unitType}
-                        onChange={(e) => {
-                          if (e.target.value === '__other__') {
-                            setCustomUnitType(true);
-                            setField('unitType', '');
-                            return;
-                          }
-                          setField('unitType', e.target.value);
-                        }}
-                      >
-                        <option value="">Selecione</option>
-                        <option value="UN">UN</option>
-                        <option value="ML">ML</option>
-                        <option value="MG">MG</option>
-                        <option value="CX">CX</option>
-                        <option value="FR">FR</option>
-                        <option value="__other__">Outro</option>
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
-                    </div>
-                  )}
-                </label>
-                <label className="space-y-2">
-                  <span className={labelCls}>Marca *</span>
-                  {customBrand ? (
-                    <div className="relative">
-                      <input
-                        className={`${inputCls} pr-12`}
-                        value={form.brand}
-                        onChange={(e) => setField('brand', e.target.value)}
-                        placeholder="Digite a marca"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomBrand(false);
-                          setField('brand', '');
-                        }}
-                        className={customValueCancelBtnCls}
-                        aria-label="Cancelar digitação de marca e voltar para seleção"
-                        title="Voltar para selecionar"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex-1">
-                        <select className={selectCls} value={form.brand} onChange={(e) => { if (e.target.value === '__other__') { setCustomBrand(true); setField('brand', ''); return; } setField('brand', e.target.value); }}>
-                          <option value="" disabled={loadingBrands}>{loadingBrands ? 'Carregando marcas...' : 'Selecione'}</option>
-                          {brandOptions.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
-                          <option value="__other__">Outro</option>
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
-                      </div>
-                      <button type="button" onClick={openBrandManager} className="shrink-0 rounded-lg border border-primary/45 bg-primary/15 px-3 py-3 text-xs font-semibold uppercase tracking-[0.06em] text-[#8fc8f8] transition hover:bg-primary/25">Nova marca</button>
-                    </div>
-                  )}
-                  {!customBrand && !loadingBrands && !brandsError && brandOptions.length === 0 ? (
-                    <p className="text-[11px] text-[#8fa0b8]">Nenhuma marca ativa retornada pela API.</p>
-                  ) : null}
-                  {brandsError ? (
-                    <button
-                      type="button"
-                      onClick={() => { void loadBrands({ force: true }); }}
-                      className="text-[11px] font-medium text-[#8fc8f8] transition hover:text-[#b5dcff]"
-                    >
-                      {brandsError} Tentar novamente.
-                    </button>
-                  ) : null}
-                </label>
-                <label className="space-y-2"><span className={labelCls}>Fornecedor *</span><div className="relative"><select className={selectCls} value={form.supplierId} onChange={(e) => setField('supplierId', e.target.value)}><option value="">Selecione</option>{activeSupplierOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div></label>
-                <label className="space-y-2"><span className={labelCls}>Grupo *</span><div className="flex items-center gap-2"><div className="relative flex-1"><select className={selectCls} value={form.groupId} onChange={(e) => setField('groupId', e.target.value)} disabled={groupOptions.length === 0}>{groupOptions.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" /></div><button type="button" onClick={() => setOpenGroupModal(true)} className="shrink-0 rounded-lg border border-primary/45 bg-primary/15 px-3 py-3 text-xs font-semibold uppercase tracking-[0.06em] text-[#8fc8f8] transition hover:bg-primary/25">Novo grupo</button></div></label>
-              </div>
-            </div>
-
-            <div className="space-y-4 rounded-2xl border border-[#365d80] bg-[linear-gradient(165deg,rgba(36,77,112,0.26),rgba(13,23,36,0.9))] p-5">
-              <p className="text-sm font-semibold uppercase tracking-[0.08em] text-[#eff6ff]">Preços e estoque</p>
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-2"><span className={labelCls}>Preço de custo *</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.costPrice} onKeyDown={handleMoneyKeyDown('costPrice')} onPaste={handleMoneyPaste('costPrice')} onChange={(e) => setField('costPrice', formatMoney(e.target.value))} /></label>
-                <label className="space-y-2"><span className={labelCls} title="(Venda − custo) ÷ venda, entre 0% e 100%">Margem sobre venda (%)</span><input className={`${inputCls} bg-primary/10 border-primary/35 cursor-not-allowed opacity-90`} type="text" value={`${computedMarginDisplay}%`} readOnly aria-readonly /></label>
-                <label className="space-y-2"><span className={labelCls}>Preço de venda *</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.salePrice} onKeyDown={handleMoneyKeyDown('salePrice')} onPaste={handleMoneyPaste('salePrice')} onChange={(e) => setField('salePrice', formatMoney(e.target.value))} /></label>
-                <label className="space-y-2"><span className={labelCls}>Estoque mínimo</span><input className={`${inputCls} bg-primary/10 border-primary/35`} type="text" placeholder="Quantidade" value={form.minimumStock} onChange={(e) => setField('minimumStock', e.target.value)} /></label>
-                <div className="space-y-2">
-                  <span className={labelCls}>Estoque</span>
+          <section className="space-y-4 border-t border-line pt-6">
+            <h3 className={sectionTitleCls}>Classificação</h3>
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="block space-y-1.5">
+                <span className={labelCls}>Tipo de produto</span>
+                {customProductType ? (
                   <div className="relative">
                     <input
-                      className={`${inputCls} bg-primary/10 border-primary/35 cursor-not-allowed opacity-90 pr-12`}
-                      type="text"
-                      value={editingProductStock}
-                      readOnly
-                      aria-readonly
+                      className={`${inputCls} pr-11`}
+                      value={form.productType}
+                      onChange={(e) => setField('productType', e.target.value)}
+                      placeholder="Digite o tipo"
                     />
-                    {editingProductId && (() => {
-                      const prod = list.find((p) => p.id === editingProductId);
-                      return prod ? (
-                        <button
-                          type="button"
-                          onClick={() => openStockAdj(prod)}
-                          className={customValueCancelBtnCls}
-                          aria-label="Ajustar estoque"
-                          title="Ajustar estoque"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                      ) : null;
-                    })()}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomProductType(false);
+                        setField('productType', '');
+                      }}
+                      className={customValueCancelBtnCls}
+                      aria-label="Cancelar digitação de tipo e voltar para seleção"
+                      title="Voltar para selecionar"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-4 border-b border-white/10 pb-6">
-              <div className="space-y-1">
-                <p className="text-sm font-semibold uppercase tracking-[0.08em] text-[#e3ebf7]">Reposição</p>
-                <p className="text-xs text-[#8fa0b8]">Intervalo padrão de recompra do produto. Base de referência para lembretes de reposição.</p>
-              </div>
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-2">
-                  <span className={labelCls}>Intervalo de reposição (dias)</span>
-                  <input
-                    className={inputCls}
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="Ex.: 30"
-                    value={form.replenishmentIntervalDays}
-                    onChange={(e) => setField('replenishmentIntervalDays', e.target.value.replace(/\D/g, ''))}
-                  />
-                </label>
-                <label className="space-y-2">
-                  <span className={labelCls}>Antecedência do lembrete (dias)</span>
-                  <input
-                    className={inputCls}
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="7"
-                    value={form.replenishmentReminderLeadDays}
-                    onChange={(e) => setField('replenishmentReminderLeadDays', e.target.value.replace(/\D/g, ''))}
-                  />
-                </label>
-                <label className="space-y-2 md:col-span-2">
-                  <span className={labelCls}>Rótulo da cadência</span>
+                ) : (
                   <div className="relative">
                     <select
                       className={selectCls}
-                      value={form.replenishmentCadenceLabel}
-                      onChange={(e) => setField('replenishmentCadenceLabel', e.target.value)}
+                      value={form.productType}
+                      onChange={(e) => {
+                        if (e.target.value === '__other__') {
+                          setCustomProductType(true);
+                          setField('productType', '');
+                          return;
+                        }
+                        setField('productType', e.target.value);
+                      }}
                     >
                       <option value="">Selecione</option>
-                      {CADENCE_LABEL_OPTIONS.map((option) => (
-                        <option key={option} value={option}>{option}</option>
-                      ))}
-                      {form.replenishmentCadenceLabel && !CADENCE_LABEL_OPTIONS.includes(form.replenishmentCadenceLabel) && (
-                        <option value={form.replenishmentCadenceLabel}>{form.replenishmentCadenceLabel}</option>
-                      )}
+                      <option value="normal">normal</option>
+                      <option value="composto">composto</option>
+                      <option value="kit">kit</option>
+                      <option value="__other__">Outro</option>
                     </select>
-                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
+                    <ChevronDown className={selectChevronCls} />
                   </div>
-                </label>
-                <label className="flex items-center gap-3 md:col-span-2">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 rounded border-white/25 bg-surface/70 text-primary focus:ring-2 focus:ring-primary/40"
-                    checked={form.replenishmentIsRecurring}
-                    onChange={(e) => setField('replenishmentIsRecurring', e.target.checked)}
-                  />
-                  <span className="text-sm font-medium text-[#dbe4f0]">Reposição recorrente</span>
-                </label>
-                <label className="space-y-2 md:col-span-2">
-                  <span className={labelCls}>Observações da reposição</span>
-                  <textarea
-                    className={`${inputCls} min-h-[88px] resize-y`}
-                    value={form.replenishmentNotes}
-                    onChange={(e) => setField('replenishmentNotes', e.target.value)}
-                    placeholder="Observações sobre a reposição do produto"
-                  />
-                </label>
-              </div>
+                )}
+              </label>
+              <label className="block space-y-1.5">
+                <span className={labelCls}>Unidade de medida</span>
+                {customUnitType ? (
+                  <div className="relative">
+                    <input
+                      className={`${inputCls} pr-11`}
+                      value={form.unitType}
+                      onChange={(e) => setField('unitType', e.target.value)}
+                      placeholder="Digite a unidade"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomUnitType(false);
+                        setField('unitType', '');
+                      }}
+                      className={customValueCancelBtnCls}
+                      aria-label="Cancelar digitação de unidade e voltar para seleção"
+                      title="Voltar para selecionar"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <select
+                      className={selectCls}
+                      value={form.unitType}
+                      onChange={(e) => {
+                        if (e.target.value === '__other__') {
+                          setCustomUnitType(true);
+                          setField('unitType', '');
+                          return;
+                        }
+                        setField('unitType', e.target.value);
+                      }}
+                    >
+                      <option value="">Selecione</option>
+                      <option value="UN">UN</option>
+                      <option value="ML">ML</option>
+                      <option value="MG">MG</option>
+                      <option value="CX">CX</option>
+                      <option value="FR">FR</option>
+                      <option value="__other__">Outro</option>
+                    </select>
+                    <ChevronDown className={selectChevronCls} />
+                  </div>
+                )}
+              </label>
+              <label className="block space-y-1.5">
+                <span className={labelCls}>Marca *</span>
+                {customBrand ? (
+                  <div className="relative">
+                    <input
+                      className={`${inputCls} pr-11`}
+                      value={form.brand}
+                      onChange={(e) => setField('brand', e.target.value)}
+                      placeholder="Digite a marca"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomBrand(false);
+                        setField('brand', '');
+                      }}
+                      className={customValueCancelBtnCls}
+                      aria-label="Cancelar digitação de marca e voltar para seleção"
+                      title="Voltar para selecionar"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <div className="relative min-w-0 flex-1">
+                      <select className={selectCls} value={form.brand} onChange={(e) => { if (e.target.value === '__other__') { setCustomBrand(true); setField('brand', ''); return; } setField('brand', e.target.value); }}>
+                        <option value="" disabled={loadingBrands}>{loadingBrands ? 'Carregando marcas...' : 'Selecione'}</option>
+                        {brandOptions.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+                        <option value="__other__">Outro</option>
+                      </select>
+                      <ChevronDown className={selectChevronCls} />
+                    </div>
+                    <Button variant="secondary" onClick={openBrandManager}>Nova marca</Button>
+                  </div>
+                )}
+                {!customBrand && !loadingBrands && !brandsError && brandOptions.length === 0 ? (
+                  <p className="text-[12.5px] text-text-muted">Nenhuma marca ativa retornada pela API.</p>
+                ) : null}
+                {brandsError ? (
+                  <button
+                    type="button"
+                    onClick={() => { void loadBrands({ force: true }); }}
+                    className="text-left text-[12.5px] text-danger transition-colors hover:text-text-primary"
+                  >
+                    {brandsError} Tentar novamente.
+                  </button>
+                ) : null}
+              </label>
+              <label className="block space-y-1.5"><span className={labelCls}>Fornecedor *</span><div className="relative"><select className={selectCls} value={form.supplierId} onChange={(e) => setField('supplierId', e.target.value)}><option value="">Selecione</option>{activeSupplierOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select><ChevronDown className={selectChevronCls} /></div></label>
+              <label className="block space-y-1.5"><span className={labelCls}>Grupo *</span><div className="flex items-center gap-2"><div className="relative min-w-0 flex-1"><select className={selectCls} value={form.groupId} onChange={(e) => setField('groupId', e.target.value)} disabled={groupOptions.length === 0}>{groupOptions.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select><ChevronDown className={selectChevronCls} /></div><Button variant="secondary" onClick={() => setOpenGroupModal(true)}>Novo grupo</Button></div></label>
             </div>
+          </section>
 
-            <div className="space-y-4">
-              <p className="text-sm font-semibold uppercase tracking-[0.08em] text-[#e3ebf7]">Catálogo</p>
-              <div className="grid gap-4">
-                <div className="space-y-2">
-                  <span className={labelCls}>Imagem do produto *</span>
+          <section className="space-y-4 border-t border-line pt-6">
+            <h3 className={sectionTitleCls}>Preços e estoque</h3>
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="block space-y-1.5"><span className={labelCls}>Preço de custo *</span><input className={`${inputCls} tabular-nums`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.costPrice} onKeyDown={handleMoneyKeyDown('costPrice')} onPaste={handleMoneyPaste('costPrice')} onChange={(e) => setField('costPrice', formatMoney(e.target.value))} /></label>
+              <label className="block space-y-1.5"><span className={labelCls} title="(Venda − custo) ÷ venda, entre 0% e 100%">Margem sobre venda (%)</span><input className={readOnlyCls} type="text" value={`${computedMarginDisplay}%`} readOnly aria-readonly /></label>
+              <label className="block space-y-1.5"><span className={labelCls}>Preço de venda *</span><input className={`${inputCls} tabular-nums`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.salePrice} onKeyDown={handleMoneyKeyDown('salePrice')} onPaste={handleMoneyPaste('salePrice')} onChange={(e) => setField('salePrice', formatMoney(e.target.value))} /></label>
+              <label className="block space-y-1.5"><span className={labelCls}>Estoque mínimo</span><input className={`${inputCls} tabular-nums`} type="text" placeholder="Quantidade" value={form.minimumStock} onChange={(e) => setField('minimumStock', e.target.value)} /></label>
+              <div className="space-y-1.5">
+                <span className={labelCls}>Estoque</span>
+                <div className="relative">
                   <input
-                    ref={imageInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) void handleImageUpload(file);
-                      e.target.value = '';
-                    }}
+                    className={`${readOnlyCls} pr-11`}
+                    type="text"
+                    value={editingProductStock}
+                    readOnly
+                    aria-readonly
                   />
-                  <div className="flex items-center gap-3">
-                    {form.imageUrl ? (
-                      <img
-                        src={form.imageUrl}
-                        alt="Prévia"
-                        className="h-16 w-16 rounded-lg border border-white/15 object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-16 w-16 items-center justify-center rounded-lg border border-white/15 bg-white/[0.03] text-[#6f8299]">
-                        <ImagePlus className="h-6 w-6" />
-                      </div>
-                    )}
-                    <div className="flex flex-col gap-2">
+                  {editingProductId && (() => {
+                    const prod = list.find((p) => p.id === editingProductId);
+                    return prod ? (
                       <button
                         type="button"
-                        onClick={() => imageInputRef.current?.click()}
-                        disabled={uploadingImage}
-                        className="inline-flex items-center gap-2 rounded-lg border border-primary/45 bg-primary/15 px-4 py-2 text-sm font-semibold text-[#8fc8f8] transition hover:bg-primary/25 disabled:cursor-not-allowed disabled:opacity-60"
+                        onClick={() => openStockAdj(prod)}
+                        className={customValueCancelBtnCls}
+                        aria-label="Ajustar estoque"
+                        title="Ajustar estoque"
                       >
-                        {uploadingImage ? (
-                          <><ButtonSpinner className="text-[#8fc8f8]" />Enviando...</>
-                        ) : (
-                          <><ImagePlus className="h-4 w-4" />{form.imageUrl ? 'Trocar imagem' : 'Adicionar imagem'}</>
-                        )}
+                        <Pencil className="h-4 w-4" />
                       </button>
-                      {form.imageUrl && !uploadingImage && (
-                        <button
-                          type="button"
-                          onClick={() => setField('imageUrl', '')}
-                          className="text-left text-xs text-[#9fb2ca] transition hover:text-rose-300"
-                        >
-                          Remover imagem
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {imageUploadError && (
-                    <p className="text-xs text-rose-300">{imageUploadError}</p>
-                  )}
+                    ) : null;
+                  })()}
                 </div>
-                <label className="space-y-2">
-                  <span className={labelCls}>Notas do catálogo *</span>
-                  <textarea
-                    className={`${inputCls} min-h-[100px] resize-y`}
-                    value={form.notes}
-                    onChange={(e) => setField('notes', e.target.value)}
-                    placeholder="Observações operacionais"
-                  />
-                </label>
               </div>
             </div>
           </section>
 
-          <div className="border-t border-white/10 pt-3"><div className="flex flex-wrap justify-end gap-3"><button type="button" onClick={closeModal} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={saving} className="inline-flex min-w-[170px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{saving ? (<><ButtonSpinner className="text-background" />{editingProductId ? 'Salvando alterações...' : 'Criando produto...'}</>) : (editingProductId ? 'Salvar alterações' : 'Criar produto')}</button></div></div>
+          <section className="space-y-4 border-t border-line pt-6">
+            <div>
+              <h3 className={sectionTitleCls}>Reposição</h3>
+              <p className="mt-0.5 text-[13px] text-text-secondary">Intervalo padrão de recompra do produto. Base de referência para lembretes de reposição.</p>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="block space-y-1.5">
+                <span className={labelCls}>Intervalo de reposição (dias)</span>
+                <input
+                  className={`${inputCls} tabular-nums`}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="Ex.: 30"
+                  value={form.replenishmentIntervalDays}
+                  onChange={(e) => setField('replenishmentIntervalDays', e.target.value.replace(/\D/g, ''))}
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className={labelCls}>Antecedência do lembrete (dias)</span>
+                <input
+                  className={`${inputCls} tabular-nums`}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="7"
+                  value={form.replenishmentReminderLeadDays}
+                  onChange={(e) => setField('replenishmentReminderLeadDays', e.target.value.replace(/\D/g, ''))}
+                />
+              </label>
+              <label className="block space-y-1.5 md:col-span-2">
+                <span className={labelCls}>Rótulo da cadência</span>
+                <div className="relative">
+                  <select
+                    className={selectCls}
+                    value={form.replenishmentCadenceLabel}
+                    onChange={(e) => setField('replenishmentCadenceLabel', e.target.value)}
+                  >
+                    <option value="">Selecione</option>
+                    {CADENCE_LABEL_OPTIONS.map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                    {form.replenishmentCadenceLabel && !CADENCE_LABEL_OPTIONS.includes(form.replenishmentCadenceLabel) && (
+                      <option value={form.replenishmentCadenceLabel}>{form.replenishmentCadenceLabel}</option>
+                    )}
+                  </select>
+                  <ChevronDown className={selectChevronCls} />
+                </div>
+              </label>
+              <label className="flex min-h-10 cursor-pointer items-center gap-3 md:col-span-2">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 shrink-0 cursor-pointer rounded accent-primary"
+                  checked={form.replenishmentIsRecurring}
+                  onChange={(e) => setField('replenishmentIsRecurring', e.target.checked)}
+                />
+                <span className="text-sm text-text-primary">Reposição recorrente</span>
+              </label>
+              <label className="block space-y-1.5 md:col-span-2">
+                <span className={labelCls}>Observações da reposição</span>
+                <textarea
+                  className={textareaCls}
+                  value={form.replenishmentNotes}
+                  onChange={(e) => setField('replenishmentNotes', e.target.value)}
+                  placeholder="Observações sobre a reposição do produto"
+                />
+              </label>
+            </div>
+          </section>
+
+          <section className="space-y-4 border-t border-line pt-6">
+            <h3 className={sectionTitleCls}>Catálogo</h3>
+            <div className="grid gap-4">
+              <div className="space-y-1.5">
+                <span className={labelCls}>Imagem do produto *</span>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handleImageUpload(file);
+                    e.target.value = '';
+                  }}
+                />
+                <div className="flex items-center gap-4">
+                  {form.imageUrl ? (
+                    <img
+                      src={form.imageUrl}
+                      alt="Prévia"
+                      className="h-16 w-16 shrink-0 rounded-lg bg-white/[0.04] object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-text-muted">
+                      <ImagePlus className="h-6 w-6" strokeWidth={1.6} />
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      onClick={() => imageInputRef.current?.click()}
+                      disabled={uploadingImage}
+                    >
+                      {uploadingImage ? (
+                        <><ButtonSpinner />Enviando...</>
+                      ) : (
+                        <><ImagePlus className="h-4 w-4" />{form.imageUrl ? 'Trocar imagem' : 'Adicionar imagem'}</>
+                      )}
+                    </Button>
+                    {form.imageUrl && !uploadingImage && (
+                      <Button variant="danger" onClick={() => setField('imageUrl', '')}>
+                        Remover imagem
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {imageUploadError && (
+                  <p className="text-[12.5px] text-danger">{imageUploadError}</p>
+                )}
+              </div>
+              <label className="block space-y-1.5">
+                <span className={labelCls}>Notas do catálogo *</span>
+                <textarea
+                  className={`${textareaCls} min-h-[100px]`}
+                  value={form.notes}
+                  onChange={(e) => setField('notes', e.target.value)}
+                  placeholder="Observações operacionais"
+                />
+              </label>
+            </div>
+          </section>
+
+          <div className={modalFooterCls}>
+            <Button variant="ghost" onClick={closeModal}>Cancelar</Button>
+            <Button type="submit" variant="primary" disabled={saving} className="flex-1 sm:flex-none">
+              {saving ? (<><ButtonSpinner />{editingProductId ? 'Salvando alterações...' : 'Criando produto...'}</>) : (editingProductId ? 'Salvar alterações' : 'Criar produto')}
+            </Button>
+          </div>
         </form>
       </ModalShell>
 
-      <ModalShell open={openGroupModal} onClose={() => { if (!groupSaving) { setOpenGroupModal(false); setGroupName(''); setGroupDescription(''); setGroupError(null); } }} title="Criar grupo" panelClassName="w-[min(560px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]">
-        <form onSubmit={onCreateGroup} className="space-y-5">
+      <ModalShell open={openGroupModal} onClose={() => { if (!groupSaving) { setOpenGroupModal(false); setGroupName(''); setGroupDescription(''); setGroupError(null); } }} title="Criar grupo" panelClassName="w-full sm:max-w-md">
+        <form onSubmit={onCreateGroup} className="space-y-4">
           {groupError ? (
-            <div
-              className={`rounded-xl px-4 py-3 text-sm ${
-                groupError.toLowerCase().includes('sucesso')
-                  ? 'border border-emerald-400/40 bg-emerald-500/10 text-emerald-100'
-                  : 'border border-rose-400/40 bg-rose-500/10 text-rose-100'
+            <p
+              className={`rounded-lg px-3 py-2 text-sm ${
+                groupError.toLowerCase().includes('sucesso') ? 'bg-ok/10 text-ok' : 'bg-danger/10 text-danger'
               }`}
             >
               {groupError}
-            </div>
+            </p>
           ) : null}
-          <div className="space-y-2"><span className={labelCls}>Nome do grupo *</span><input className={inputCls} value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="Ex.: Vitaminas" /></div>
-          <div className="space-y-2"><span className={labelCls}>Descrição</span><textarea className={`${inputCls} min-h-[96px] resize-y`} value={groupDescription} onChange={(e) => setGroupDescription(e.target.value)} placeholder="Descrição opcional do grupo" /></div>
-          <div className="flex justify-end gap-3"><button type="button" onClick={() => { if (!groupSaving) { setOpenGroupModal(false); setGroupName(''); setGroupDescription(''); setGroupError(null); } }} className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white">Cancelar</button><button type="submit" disabled={groupSaving} className="inline-flex min-w-[140px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">{groupSaving ? (<><ButtonSpinner className="text-background" />Criando...</>) : 'Criar grupo'}</button></div>
+          <label className="block space-y-1.5"><span className={labelCls}>Nome do grupo *</span><input className={inputCls} value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="Ex.: Vitaminas" /></label>
+          <label className="block space-y-1.5"><span className={labelCls}>Descrição</span><textarea className={textareaCls} value={groupDescription} onChange={(e) => setGroupDescription(e.target.value)} placeholder="Descrição opcional do grupo" /></label>
+          <div className={dialogActionsCls}>
+            <Button variant="ghost" onClick={() => { if (!groupSaving) { setOpenGroupModal(false); setGroupName(''); setGroupDescription(''); setGroupError(null); } }}>Cancelar</Button>
+            <Button type="submit" variant="primary" disabled={groupSaving}>{groupSaving ? (<><ButtonSpinner />Criando...</>) : 'Criar grupo'}</Button>
+          </div>
         </form>
       </ModalShell>
 
@@ -1505,121 +1511,111 @@ const ProductsPage = () => {
         open={openBrandModal}
         onClose={closeBrandModal}
         title="Adicionar marcas"
-        panelClassName="w-[min(860px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+        panelClassName="w-full sm:max-w-2xl"
       >
-        <div className="space-y-5">
-          <p className="text-sm text-[#9fb2ca]">
+        <div className="space-y-4">
+          <p className="text-sm text-text-secondary">
             Consulte a base atual antes de cadastrar uma nova marca.
           </p>
           {brandError ? (
-            <div
-              className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100"
-            >
-              {brandError}
-            </div>
+            <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{brandError}</p>
           ) : null}
           {brandSuccess ? (
-            <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
-              {brandSuccess}
+            <p className="rounded-lg bg-ok/10 px-3 py-2 text-sm text-ok">{brandSuccess}</p>
+          ) : null}
+
+          <div className="space-y-1.5">
+            <span className={labelCls}>Buscar marca</span>
+            <div className="flex items-center gap-2">
+              <input
+                className={inputCls}
+                value={brandSearch}
+                onChange={(e) => setBrandSearch(e.target.value)}
+                placeholder="Digite o nome da marca"
+                aria-label="Buscar marca"
+              />
+              <Button
+                variant="ghost"
+                iconOnly
+                onClick={() => { void loadBrands({ force: true }); }}
+                disabled={loadingBrands || brandSaving}
+                aria-label="Atualizar lista"
+                title="Atualizar lista"
+              >
+                <RefreshCw className={`h-4 w-4 ${loadingBrands ? 'animate-spin text-primary' : ''}`} />
+              </Button>
+            </div>
+            <p className="text-[12.5px] text-text-muted">
+              A busca vai filtrando as marcas existentes para evitar duplicidade.
+            </p>
+          </div>
+
+          {canCreateBrandFromSearch ? (
+            <div className="flex flex-col gap-3 rounded-lg bg-primary/10 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0 text-sm">
+                <p className="text-text-secondary">Salvar marca no cadastro.</p>
+                <p className="truncate font-medium text-text-primary">{trimmedBrandSearch}</p>
+              </div>
+              <Button
+                variant="primary"
+                onClick={() => { void onCreateBrand(trimmedBrandSearch); }}
+                disabled={brandSaving}
+                className="w-full sm:w-auto"
+              >
+                {brandSaving ? (
+                  <>
+                    <ButtonSpinner />
+                    Adicionando...
+                  </>
+                ) : (
+                  exactBrandMatch
+                    ? `Atualizar "${trimmedBrandSearch}"`
+                    : `Adicionar "${trimmedBrandSearch}"`
+                )}
+              </Button>
             </div>
           ) : null}
 
-          <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-            <div className="flex flex-col gap-3 md:flex-row md:items-end">
-              <div className="flex-1 space-y-2">
-                <span className={labelCls}>Buscar marca</span>
-                <input
-                  className={inputCls}
-                  value={brandSearch}
-                  onChange={(e) => setBrandSearch(e.target.value)}
-                  placeholder="Digite o nome da marca"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => { void loadBrands({ force: true }); }}
-                disabled={loadingBrands || brandSaving}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/20 px-4 py-2.5 text-sm font-medium text-[#d5e5f7] transition hover:border-primary/45 hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <RefreshCw className="h-4 w-4" />
-                Atualizar lista
-              </button>
+          <div>
+            <div className="flex items-center justify-between border-b border-line pb-2 text-[12.5px] text-text-secondary">
+              <span>Marcas cadastradas</span>
+              <span className="tabular-nums">{filteredBrandsCatalog.length} resultados</span>
             </div>
-            <p className="text-xs text-[#7f91a8]">
-              A busca vai filtrando as marcas existentes para evitar duplicidade.
-            </p>
-
-            {canCreateBrandFromSearch ? (
-              <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-black/40 px-4 py-3 md:flex-row md:items-center md:justify-between">
-                <div className="text-sm text-[#d6e2f2]">
-                  <p className="font-semibold">Salvar marca no cadastro.</p>
-                  <p>{trimmedBrandSearch}.</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => { void onCreateBrand(trimmedBrandSearch); }}
-                  disabled={brandSaving}
-                  className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-background transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {brandSaving ? (
-                    <>
-                      <ButtonSpinner className="text-background" />
-                      Adicionando...
-                    </>
-                  ) : (
-                    exactBrandMatch
-                      ? `Atualizar "${trimmedBrandSearch}"`
-                      : `Adicionar "${trimmedBrandSearch}"`
-                  )}
-                </button>
-              </div>
-            ) : null}
-
-            <div className="rounded-xl border border-white/10">
-              <div className="flex items-center justify-between border-b border-white/10 px-3 py-2 text-xs text-[#9fb2ca]">
-                <span>Marcas cadastradas</span>
-                <span>{filteredBrandsCatalog.length} resultados</span>
-              </div>
-              <div className="max-h-[320px] overflow-y-auto">
-                {filteredBrandsCatalog.length ? (
-                  filteredBrandsCatalog.map((brand, index) => (
-                    <div
-                      key={brand.id || brand.name}
-                      className="flex items-center justify-between gap-3 border-b border-white/5 px-3 py-2 last:border-b-0"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <span className="mr-2 text-xs text-[#6f8299]">{index + 1}.</span>
-                        <span className="truncate text-sm font-medium text-[#e6eefb]">{brand.name}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setBrandToDelete(brand)}
-                        disabled={brandSaving || brandDeleting || brand.id <= 0}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 text-[#9fb2ca] transition hover:border-rose-400/50 hover:bg-rose-500/10 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-50"
-                        aria-label={`Remover marca ${brand.name}`}
-                        title="Remover marca"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
+            <ul className="max-h-[320px] overflow-y-auto [scrollbar-width:thin]">
+              {filteredBrandsCatalog.length ? (
+                filteredBrandsCatalog.map((brand, index) => (
+                  <li
+                    key={brand.id || brand.name}
+                    className="flex items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0"
+                  >
+                    <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                      <span className="w-6 shrink-0 text-right text-[12px] tabular-nums text-text-muted">{index + 1}</span>
+                      <span className="truncate text-sm text-text-primary">{brand.name}</span>
                     </div>
-                  ))
-                ) : (
-                  <p className="px-3 py-8 text-center text-sm text-[#9fb2ca]">
-                    Nenhuma marca encontrada para esta busca.
-                  </p>
-                )}
-              </div>
-            </div>
+                    <Button
+                      variant="ghost"
+                      iconOnly
+                      size="sm"
+                      onClick={() => setBrandToDelete(brand)}
+                      disabled={brandSaving || brandDeleting || brand.id <= 0}
+                      className="hover:bg-danger/10 hover:text-danger"
+                      aria-label={`Remover marca ${brand.name}`}
+                      title="Remover marca"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </li>
+                ))
+              ) : (
+                <li className="py-8 text-center text-sm text-text-secondary">
+                  Nenhuma marca encontrada para esta busca.
+                </li>
+              )}
+            </ul>
           </div>
 
-          <div className="flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={closeBrandModal}
-              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white"
-            >
-              Fechar
-            </button>
+          <div className={dialogActionsCls}>
+            <Button variant="ghost" onClick={closeBrandModal}>Fechar</Button>
           </div>
         </div>
       </ModalShell>
@@ -1631,29 +1627,25 @@ const ProductsPage = () => {
           setProductToDelete(null);
         }}
         title="Confirmar exclusão"
+        panelClassName="w-full sm:max-w-md"
       >
         <div className="space-y-5">
-          <p className="text-sm text-text-secondary">
-            Tem certeza que deseja excluir o produto{' '}
-            <span className="font-semibold text-white">{productToDelete?.name}</span>?
-          </p>
-          <p className="text-xs text-[#9fb2ca]">
-            Esta ação não pode ser desfeita.
-          </p>
-          <div className="flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setProductToDelete(null)}
-              disabled={deletingProduct}
-              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-            >
+          <div className="space-y-2 text-sm">
+            <p className="text-text-primary">
+              Tem certeza que deseja excluir o produto{' '}
+              <span className="font-semibold">{productToDelete?.name}</span>?
+            </p>
+            <p className="text-text-secondary">Esta ação não pode ser desfeita.</p>
+          </div>
+          <div className={dialogActionsCls}>
+            <Button variant="ghost" onClick={() => setProductToDelete(null)} disabled={deletingProduct}>
               Cancelar
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="danger"
+              className="bg-danger/10"
               onClick={() => { void onConfirmDeleteProduct(); }}
               disabled={deletingProduct}
-              className="inline-flex items-center gap-2 rounded-lg bg-rose-500/90 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-70"
             >
               {deletingProduct ? (
                 <>
@@ -1663,7 +1655,7 @@ const ProductsPage = () => {
               ) : (
                 'Excluir produto'
               )}
-            </button>
+            </Button>
           </div>
         </div>
       </ModalShell>
@@ -1672,25 +1664,27 @@ const ProductsPage = () => {
         open={Boolean(stockAdjProduct)}
         onClose={closeStockAdj}
         title="Ajustar estoque"
-        panelClassName="w-[min(480px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+        panelClassName="w-full sm:max-w-md"
       >
         {stockAdjProduct && (() => {
           const currentQty = stockAdjProduct.stock ?? 0;
           const newQty = Number(stockAdjQuantity);
           const delta = Number.isFinite(newQty) && newQty >= 0 ? Math.round(newQty) - Math.round(currentQty) : null;
           return (
-            <div className="space-y-5">
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
-                <p className="text-sm font-semibold text-[#eef3f9]">{stockAdjProduct.name}</p>
-                <p className="mt-1 text-xs text-[#9fb2ca]">Estoque atual: <span className="font-semibold text-[#dbe7f7]">{currentQty}</span></p>
+            <div className="space-y-4">
+              <div>
+                <p className="text-[15px] font-medium text-text-primary">{stockAdjProduct.name}</p>
+                <p className="mt-0.5 text-[13px] text-text-secondary">
+                  Estoque atual: <span className="tabular-nums text-text-primary">{currentQty}</span>
+                </p>
               </div>
               {stockAdjError ? (
-                <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">{stockAdjError}</div>
+                <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{stockAdjError}</p>
               ) : null}
-              <label className="block space-y-2">
+              <label className="block space-y-1.5">
                 <span className={labelCls}>Nova quantidade</span>
                 <input
-                  className={inputCls}
+                  className={`${inputCls} tabular-nums`}
                   type="number"
                   min="0"
                   step="1"
@@ -1703,36 +1697,30 @@ const ProductsPage = () => {
                 />
               </label>
               {delta !== null && delta !== 0 && (
-                <div className="space-y-2">
+                <div className="space-y-0.5">
                   <span className={labelCls}>Tipo de movimentação</span>
-                  <div className={`${inputCls} flex items-center`}>
+                  <p className="text-sm text-text-primary">
                     {INVENTORY_MOVEMENT_TYPES[delta > 0 ? 4 : 5].name}
-                  </div>
-                  <p className={`text-xs font-medium ${delta > 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
-                    {delta > 0 ? `+${delta}` : `${delta}`} unidade{Math.abs(delta) !== 1 ? 's' : ''}
+                    <span className={`ml-2 tabular-nums ${delta > 0 ? 'text-ok' : 'text-warn'}`}>
+                      {delta > 0 ? `+${delta}` : `${delta}`} unidade{Math.abs(delta) !== 1 ? 's' : ''}
+                    </span>
                   </p>
                 </div>
               )}
               {delta === 0 && (
-                <p className="text-xs text-[#9fb2ca]">Quantidade igual ao estoque atual — nenhuma movimentação será criada.</p>
+                <p className="text-[13px] text-text-secondary">Quantidade igual ao estoque atual — nenhuma movimentação será criada.</p>
               )}
-              <div className="flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={closeStockAdj}
-                  disabled={stockAdjSaving}
-                  className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-                >
+              <div className={dialogActionsCls}>
+                <Button variant="ghost" onClick={closeStockAdj} disabled={stockAdjSaving}>
                   Cancelar
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="primary"
                   onClick={() => { void applyStockAdj(); }}
                   disabled={stockAdjSaving || delta === null}
-                  className="inline-flex min-w-[120px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {stockAdjSaving ? (<><ButtonSpinner className="text-background" />Salvando...</>) : 'Salvar'}
-                </button>
+                  {stockAdjSaving ? (<><ButtonSpinner />Salvando...</>) : 'Salvar'}
+                </Button>
               </div>
             </div>
           );
@@ -1746,30 +1734,28 @@ const ProductsPage = () => {
           setBrandToDelete(null);
         }}
         title="Confirmar exclusão"
+        panelClassName="w-full sm:max-w-md"
       >
         <div className="space-y-5">
-          <p className="text-sm text-text-secondary">
-            Tem certeza que deseja remover a marca{' '}
-            <span className="font-semibold text-white">{brandToDelete?.name}</span>?
-          </p>
-          <p className="text-xs text-[#9fb2ca]">
-            A marca será inativada no banco de dados e deixará de aparecer na lista de marcas ativas.
-          </p>
+          <div className="space-y-2 text-sm">
+            <p className="text-text-primary">
+              Tem certeza que deseja remover a marca{' '}
+              <span className="font-semibold">{brandToDelete?.name}</span>?
+            </p>
+            <p className="text-text-secondary">
+              A marca será inativada no banco de dados e deixará de aparecer na lista de marcas ativas.
+            </p>
+          </div>
 
-          <div className="flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => setBrandToDelete(null)}
-              disabled={brandDeleting}
-              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
-            >
+          <div className={dialogActionsCls}>
+            <Button variant="ghost" onClick={() => setBrandToDelete(null)} disabled={brandDeleting}>
               Cancelar
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="danger"
+              className="bg-danger/10"
               onClick={() => { void onConfirmDeleteBrand(); }}
               disabled={brandDeleting}
-              className="inline-flex items-center gap-2 rounded-lg bg-rose-500/90 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-70"
             >
               {brandDeleting ? (
                 <>
@@ -1779,7 +1765,7 @@ const ProductsPage = () => {
               ) : (
                 'Remover marca'
               )}
-            </button>
+            </Button>
           </div>
         </div>
       </ModalShell>

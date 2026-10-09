@@ -1,8 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { Banknote, Package, ReceiptText } from 'lucide-react';
+import { Banknote, Package } from 'lucide-react';
 import SideDrawer from '@/components/ui/SideDrawer';
 import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
-import PartnerTypeBadge from '@/components/ui/PartnerTypeBadge';
+import Button from '@/components/ui/Button';
+import { getPartnerTypeLabel } from '@/components/ui/PartnerTypeBadge';
 import type { Athlete } from '@/services/athletes.service';
 import {
   getPartnerFinancialSummary,
@@ -19,15 +20,26 @@ interface PartnerFinancialDrawerProps {
   onClose: () => void;
 }
 
-const AGREEMENT_STATUS_META: Record<string, { label: string; className: string }> = {
-  active: { label: 'Ativo', className: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' },
-  completed: { label: 'Concluído', className: 'border-white/15 bg-white/[0.04] text-[#b9c8d8]' }
+const AGREEMENT_STATUS_META: Record<string, { label: string; className: string; dotClassName: string }> = {
+  active: { label: 'Ativo', className: 'text-ok', dotClassName: 'bg-ok' },
+  completed: { label: 'Concluído', className: 'text-text-secondary', dotClassName: 'bg-text-muted' }
 };
 
 const getAgreementStatusMeta = (status: string) =>
-  AGREEMENT_STATUS_META[status] ?? { label: status, className: 'border-white/15 bg-white/[0.04] text-[#b9c8d8]' };
+  AGREEMENT_STATUS_META[status] ?? { label: status, className: 'text-text-secondary', dotClassName: 'bg-text-muted' };
 
-const pulseClass = 'animate-pulse rounded-xl bg-white/[0.06]';
+// Status como texto colorido com ponto (sem borda, sem fundo).
+const AgreementStatusText = ({ status }: { status: string }) => {
+  const meta = getAgreementStatusMeta(status);
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1.5 text-[13px] ${meta.className}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClassName}`} aria-hidden="true" />
+      {meta.label}
+    </span>
+  );
+};
+
+const pulseClass = 'animate-pulse rounded-lg bg-white/[0.05]';
 
 const PartnerFinancialDrawer = ({ partner, onClose }: PartnerFinancialDrawerProps) => {
   const [agreements, setAgreements] = useState<PartnerAgreementSummary[]>([]);
@@ -123,7 +135,7 @@ const PartnerFinancialDrawer = ({ partner, onClose }: PartnerFinancialDrawerProp
       <SideDrawer open={Boolean(partner)} onClose={onClose} title={partner?.name}>
         {partner ? (
           <div className="space-y-6">
-            <PartnerTypeBadge profileType={partner.profileType} />
+            <p className="text-[13px] text-text-secondary">{getPartnerTypeLabel(partner.profileType)}</p>
 
             {summaryLoading ? (
               <div className="space-y-3">
@@ -131,24 +143,23 @@ const PartnerFinancialDrawer = ({ partner, onClose }: PartnerFinancialDrawerProp
                 <div className={`${pulseClass} h-10 w-full`} />
               </div>
             ) : summaryError ? (
-              <div className="space-y-3 rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+              <div className="space-y-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
                 <p>{summaryError}</p>
                 <button
                   type="button"
                   onClick={() => void fetchSummary(partner.id)}
-                  className="text-xs font-semibold underline underline-offset-2 hover:text-white"
+                  className="text-[13px] font-medium underline underline-offset-2 hover:text-text-primary"
                 >
                   Tentar novamente
                 </button>
               </div>
             ) : !agreements.length ? (
-              <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-6 py-10 text-center">
-                <ReceiptText className="h-6 w-6 text-primary" />
-                <p className="text-sm font-semibold text-[#eef5ff]">Nenhum acordo cadastrado</p>
-                <p className="text-xs text-[#8fa0b8]">Este parceiro ainda não possui acordos financeiros.</p>
+              <div className="border-t border-line py-10 text-center">
+                <p className="text-[15px] font-medium text-text-primary">Nenhum acordo cadastrado</p>
+                <p className="mt-1 text-sm text-text-secondary">Este parceiro ainda não possui acordos financeiros.</p>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-8">
                 {agreements.length > 1 ? (
                   <SelectDropdown
                     value={selectedAgreementId ?? ''}
@@ -160,140 +171,133 @@ const PartnerFinancialDrawer = ({ partner, onClose }: PartnerFinancialDrawerProp
                 ) : null}
 
                 {selectedAgreement ? (
-                  <div className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                  <section className="space-y-5" aria-label="Resumo do acordo">
                     <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#8fa0b8]">
-                          Valor acordado
-                        </p>
-                        <p className="text-2xl font-semibold text-white">
+                      <div className="min-w-0">
+                        <p className="text-[13px] text-text-secondary">Valor acordado</p>
+                        <p className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">
                           {formatCurrency(selectedAgreement.totalAmount)}
                         </p>
                       </div>
-                      <span
-                        className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                          getAgreementStatusMeta(selectedAgreement.status).className
-                        }`}
-                      >
-                        {getAgreementStatusMeta(selectedAgreement.status).label}
-                      </span>
+                      <AgreementStatusText status={selectedAgreement.status} />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 text-sm">
-                      <div>
-                        <p className="text-xs text-[#8fa0b8]">Pago</p>
-                        <p className="font-medium text-emerald-200">{formatCurrency(selectedAgreement.totalPaid)}</p>
+                    <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
+                      <div className="min-w-0">
+                        <dt className="text-[13px] text-text-secondary">Pago</dt>
+                        <dd className="mt-0.5 text-[15px] font-medium tabular-nums text-ok">
+                          {formatCurrency(selectedAgreement.totalPaid)}
+                        </dd>
                       </div>
-                      <div>
-                        <p className="text-xs text-[#8fa0b8]">Saldo restante</p>
-                        <p className="font-medium text-[#eef5ff]">
+                      <div className="min-w-0 border-l border-line pl-6">
+                        <dt className="text-[13px] text-text-secondary">Saldo restante</dt>
+                        <dd className="mt-0.5 text-[15px] font-medium tabular-nums text-text-primary">
                           {formatCurrency(selectedAgreement.remainingBalance)}
-                        </p>
+                        </dd>
                       </div>
-                    </div>
+                    </dl>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-white/10 pt-3 text-xs text-[#9fb2ca]">
+                    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-text-secondary">
                       <span className="inline-flex items-center gap-1.5">
-                        <Package className="h-3.5 w-3.5" />
-                        Produtos {formatCurrency(selectedAgreement.paidInProducts)}
+                        <Package className="h-3.5 w-3.5 text-text-muted" />
+                        Produtos <span className="tabular-nums text-text-primary">{formatCurrency(selectedAgreement.paidInProducts)}</span>
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <Banknote className="h-3.5 w-3.5" />
-                        Dinheiro {formatCurrency(selectedAgreement.paidInCash)}
+                        <Banknote className="h-3.5 w-3.5 text-text-muted" />
+                        Dinheiro <span className="tabular-nums text-text-primary">{formatCurrency(selectedAgreement.paidInCash)}</span>
                       </span>
-                    </div>
+                    </p>
 
                     {canRegisterPayment ? (
-                      <button
-                        type="button"
-                        onClick={() => setIsPaymentModalOpen(true)}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark"
-                      >
+                      <Button variant="primary" onClick={() => setIsPaymentModalOpen(true)} className="w-full">
                         Registrar pagamento
-                      </button>
+                      </Button>
                     ) : (
-                      <p className="text-center text-xs text-[#8fa0b8]">
+                      <p className="text-[13px] text-text-muted">
                         {selectedAgreement.status !== 'active'
                           ? 'Este acordo não está ativo para receber novos pagamentos.'
                           : 'Este acordo não possui saldo pendente.'}
                       </p>
                     )}
-                  </div>
+                  </section>
                 ) : null}
 
-                <div className="space-y-3">
-                  <h4 className="text-sm font-semibold text-[#eef5ff]">Histórico</h4>
+                <section className="space-y-2" aria-label="Histórico de pagamentos">
+                  <h4 className="text-[15px] font-semibold text-text-primary">Histórico</h4>
 
                   {historyLoading ? (
                     <div className="space-y-2">
-                      <div className={`${pulseClass} h-16 w-full`} />
-                      <div className={`${pulseClass} h-16 w-full`} />
+                      <div className={`${pulseClass} h-14 w-full`} />
+                      <div className={`${pulseClass} h-14 w-full`} />
                     </div>
                   ) : historyError ? (
-                    <div className="space-y-3 rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+                    <div className="space-y-2 rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
                       <p>{historyError}</p>
                       <button
                         type="button"
                         onClick={() => selectedAgreementId && void fetchHistory(partner.id, selectedAgreementId)}
-                        className="text-xs font-semibold underline underline-offset-2 hover:text-white"
+                        className="text-[13px] font-medium underline underline-offset-2 hover:text-text-primary"
                       >
                         Tentar novamente
                       </button>
                     </div>
                   ) : !history.length ? (
-                    <p className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-6 text-center text-sm text-[#8fa0b8]">
+                    <p className="border-t border-line py-6 text-sm text-text-secondary">
                       Nenhum pagamento registrado para este acordo.
                     </p>
                   ) : (
-                    <div className="space-y-2">
+                    <ul className="border-t border-line">
                       {history.map((payment) => (
-                        <div
-                          key={payment.paymentId}
-                          className="rounded-xl border border-white/10 bg-white/[0.02] p-3.5"
-                        >
+                        <li key={payment.paymentId} className="border-b border-line py-3.5 last:border-b-0">
                           <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-center gap-2">
+                            <div className="flex min-w-0 items-start gap-2.5">
                               {payment.paymentType === 'product' ? (
-                                <Package className="h-4 w-4 text-primary" />
+                                <Package className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
                               ) : (
-                                <Banknote className="h-4 w-4 text-primary" />
+                                <Banknote className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
                               )}
-                              <span className="text-sm font-medium text-[#eef5ff]">
-                                {payment.paymentType === 'product' ? 'Pagamento em produtos' : 'Pagamento em dinheiro'}
-                              </span>
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium text-text-primary">
+                                  {payment.paymentType === 'product' ? 'Pagamento em produtos' : 'Pagamento em dinheiro'}
+                                </p>
+                                <p className="text-[13px] tabular-nums text-text-secondary">
+                                  {formatDateBR(payment.occurredAt ?? payment.createdAt)}
+                                </p>
+                              </div>
                             </div>
-                            <span className="text-sm font-semibold text-[#eef5ff]">
+                            <span className="shrink-0 text-sm font-medium tabular-nums text-text-primary">
                               {formatCurrency(payment.amount)}
                             </span>
                           </div>
 
-                          <p className="mt-1 text-xs text-[#8fa0b8]">
-                            {formatDateBR(payment.occurredAt ?? payment.createdAt)}
-                          </p>
-
                           {payment.paymentType === 'product' && payment.product ? (
-                            <ul className="mt-2 space-y-1 text-xs text-[#9fb2ca]">
+                            <ul className="mt-2 space-y-0.5 pl-[26px] text-[13px] text-text-secondary">
                               {payment.product.items.map((item) => (
-                                <li key={item.itemId}>
-                                  {item.productName} × {item.quantity} — {formatCurrency(item.totalCost)}
+                                <li key={item.itemId} className="flex justify-between gap-3">
+                                  <span className="min-w-0">
+                                    {item.productName} × <span className="tabular-nums">{item.quantity}</span>
+                                  </span>
+                                  <span className="shrink-0 tabular-nums">{formatCurrency(item.totalCost)}</span>
                                 </li>
                               ))}
                             </ul>
                           ) : null}
 
                           {payment.paymentType === 'cash' && payment.cash ? (
-                            <div className="mt-2 space-y-0.5 text-xs text-[#9fb2ca]">
+                            <div className="mt-2 space-y-0.5 pl-[26px] text-[13px] text-text-secondary">
                               <p>Conta: {payment.cash.accountName}</p>
                               {payment.cash.description ? <p>{payment.cash.description}</p> : null}
                             </div>
                           ) : null}
 
-                          {payment.notes ? <p className="mt-2 text-xs italic text-[#8fa0b8]">{payment.notes}</p> : null}
-                        </div>
+                          {payment.notes ? (
+                            <p className="mt-2 pl-[26px] text-[13px] text-text-muted">{payment.notes}</p>
+                          ) : null}
+                        </li>
                       ))}
-                    </div>
+                    </ul>
                   )}
-                </div>
+                </section>
               </div>
             )}
           </div>

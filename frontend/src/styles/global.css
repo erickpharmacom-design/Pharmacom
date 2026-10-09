@@ -500,47 +500,6 @@ body {
   display: none;
 }
 
-.inventory-history-table .table-scroll-area {
-  overflow-x: hidden;
-}
-
-.inventory-history-table .table-grid {
-  width: 100%;
-  min-width: 100%;
-  table-layout: fixed;
-}
-
-.inventory-history-table .table-grid th,
-.inventory-history-table .table-grid td {
-  padding: 0.75rem 0.625rem;
-}
-
-.inventory-history-table .table-grid th {
-  font-size: 0.65rem;
-  letter-spacing: 0.035em;
-}
-
-.inventory-history-table .table-grid td {
-  overflow: hidden;
-  font-size: 0.75rem;
-}
-
-@media (min-width: 641px) and (max-width: 1100px) {
-  .inventory-history-table .table-grid th,
-  .inventory-history-table .table-grid td {
-    padding: 0.65rem 0.4rem;
-  }
-
-  .inventory-history-table .table-grid th {
-    font-size: 0.58rem;
-    letter-spacing: 0.02em;
-  }
-
-  .inventory-history-table .table-grid td {
-    font-size: 0.68rem;
-  }
-}
-
 @media (max-width: 640px) {
   body {
     overflow-x: hidden;
@@ -674,57 +633,6 @@ body {
     position: static !important;
     background: transparent !important;
     backdrop-filter: none !important;
-  }
-
-  .inventory-history-table .responsive-data-table {
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-  }
-
-  .inventory-history-table .responsive-data-table tbody {
-    padding: 0;
-  }
-
-  .inventory-history-table .responsive-data-table .table-grid tbody tr {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  .inventory-history-table .responsive-data-table td {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.4rem;
-    padding: 0.7rem 0.75rem;
-    text-align: left;
-  }
-
-  .inventory-history-table .responsive-data-table td::before {
-    color: var(--color-text-secondary);
-    font-size: 0.72rem;
-  }
-
-  .inventory-history-table .responsive-data-table td[data-label='Produto'],
-  .inventory-history-table .responsive-data-table td[data-label='Origem e observação'] {
-    grid-column: 1 / -1;
-  }
-
-  .inventory-history-table .responsive-data-table td[data-label='Produto'] {
-    background: transparent;
-  }
-
-  .inventory-history-table .responsive-data-table td[data-label='Origem e observação'] {
-    border-bottom: 0;
-  }
-
-  .inventory-history-table .responsive-data-table td > * {
-    min-width: 0;
-    max-width: 100%;
   }
 
 }

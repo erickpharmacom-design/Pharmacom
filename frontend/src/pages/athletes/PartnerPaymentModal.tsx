@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Banknote, Package } from 'lucide-react';
+import { Banknote, ChevronRight, Package } from 'lucide-react';
 import ModalShell from '@/components/ui/ModalShell';
 import type { PartnerAgreementSummary } from '@/services/partnerPayments.service';
 import PartnerProductPaymentForm from '@/pages/athletes/PartnerProductPaymentForm';
@@ -31,40 +31,38 @@ const PartnerPaymentModal = ({ open, partnerId, agreement, onClose, onSuccess }:
       open={open}
       onClose={onClose}
       title={title}
-      panelClassName="w-[min(640px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+      panelClassName="w-[min(640px,96vw)]"
     >
       {mode === 'choice' ? (
         <div className="space-y-4">
-          <p className="text-sm text-[#9fb2ca]">
+          <p className="text-sm text-text-secondary">
             Saldo disponível deste acordo:{' '}
-            <span className="font-semibold text-white">{formatCurrency(agreement.remainingBalance)}</span>
+            <span className="font-semibold tabular-nums text-text-primary">{formatCurrency(agreement.remainingBalance)}</span>
           </p>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => setMode('products')}
-              className="flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-center transition-colors hover:border-primary/60 hover:bg-primary/10"
-            >
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/12 text-primary">
-                <Package className="h-6 w-6" />
-              </span>
-              <span className="text-sm font-semibold text-[#eef5ff]">Produtos</span>
-              <span className="text-xs text-[#8fa0b8]">Pagar com produtos do estoque</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMode('cash')}
-              className="flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-center transition-colors hover:border-primary/60 hover:bg-primary/10"
-            >
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/12 text-primary">
-                <Banknote className="h-6 w-6" />
-              </span>
-              <span className="text-sm font-semibold text-[#eef5ff]">Dinheiro</span>
-              <span className="text-xs text-[#8fa0b8]">Pagar a partir de uma conta financeira</span>
-            </button>
-          </div>
+          <ul className="border-t border-line" aria-label="Forma de pagamento">
+            {(
+              [
+                { mode: 'products', icon: Package, title: 'Produtos', description: 'Pagar com produtos do estoque' },
+                { mode: 'cash', icon: Banknote, title: 'Dinheiro', description: 'Pagar a partir de uma conta financeira' }
+              ] as const
+            ).map((option) => (
+              <li key={option.mode} className="border-b border-line">
+                <button
+                  type="button"
+                  onClick={() => setMode(option.mode)}
+                  className="group flex w-full items-center gap-3 py-3.5 text-left transition-colors hover:bg-white/[0.025]"
+                >
+                  <option.icon className="h-5 w-5 shrink-0 text-text-secondary transition-colors group-hover:text-primary" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-medium text-text-primary">{option.title}</span>
+                    <span className="block text-[13px] text-text-secondary">{option.description}</span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-text-muted transition-colors group-hover:text-text-primary" />
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : mode === 'products' ? (
         <PartnerProductPaymentForm

@@ -1,10 +1,11 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, Tags, Trash2 } from 'lucide-react';
+import clsx from 'clsx';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { ExternalLink, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
-import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
-import DataTable from '@/components/ui/DataTable';
+import Button from '@/components/ui/Button';
 import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
@@ -22,11 +23,16 @@ type BrandFormState = {
   logoUrl: string;
 };
 
-const labelClassName =
-  'text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]';
+const labelClassName = 'block text-[13px] text-text-secondary';
 const inputClassName =
-  'w-full min-w-0 rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
-const textAreaClassName = `${inputClassName} min-h-[112px] resize-y`;
+  'h-10 w-full min-w-0 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
+const textAreaClassName = `${inputClassName} h-auto min-h-[112px] resize-y py-2.5`;
+
+// Desktop: colunas alinhadas sob um cabeçalho discreto. Celular: nome e descrição, ações à direita.
+const BRAND_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_9rem_9rem_2.25rem] md:items-start md:gap-6';
+
+const menuItemCls =
+  'flex h-9 cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm text-text-primary outline-none data-[highlighted]:bg-white/[0.07] data-[disabled]:pointer-events-none data-[disabled]:opacity-50';
 
 const emptyBrandForm: BrandFormState = {
   name: '',
@@ -236,15 +242,12 @@ const BrandsPage = () => {
     }
   };
 
+
   const pageAction = (
-    <button
-      type="button"
-      onClick={openCreateEditor}
-      className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark"
-    >
+    <Button variant="primary" onClick={openCreateEditor} className="w-full sm:w-auto">
       <Plus className="h-4 w-4" />
       Nova marca
-    </button>
+    </Button>
   );
 
   if (loading) {
@@ -255,191 +258,198 @@ const BrandsPage = () => {
           description="Visualize, cadastre e mantenha o catálogo de marcas ativo."
           action={pageAction}
         />
-        <SectionCard>
-          <ListPageSkeleton loadingLabel="Carregando marcas..." />
-        </SectionCard>
+        <ListPageSkeleton loadingLabel="Carregando marcas…" />
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
         title="Marcas"
         description="Visualize, cadastre e mantenha o catálogo de marcas ativo."
         action={pageAction}
       />
 
-      {refreshing ? (
-        <div className="text-xs text-text-secondary">Atualizando marcas...</div>
-      ) : null}
-      {listError ? (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-          {listError}
-        </div>
-      ) : null}
-      {feedback ? (
-        <div
-          className={`rounded-xl px-4 py-3 text-sm ${
-            feedback.tone === 'success'
-              ? 'border border-emerald-400/40 bg-emerald-500/10 text-emerald-100'
-              : 'border border-rose-400/40 bg-rose-500/10 text-rose-100'
-          }`}
-        >
-          {feedback.message}
-        </div>
-      ) : null}
+      <div className="space-y-3">
+        <FilterBar
+          searchPlaceholder="Buscar por marca, descrição ou logo"
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          refreshing={refreshing}
+          onRefresh={() => {
+            void refreshBrands();
+          }}
+          refreshLabel="Atualizar marcas"
+        />
 
-      <SectionCard padded={false}>
-        <div className="border-b border-white/5 p-4">
-          <FilterBar
-            searchPlaceholder="Buscar por marca, descrição ou logo"
-            searchValue={searchQuery}
-            onSearchChange={setSearchQuery}
-            refreshing={refreshing}
-            onRefresh={() => {
-              void refreshBrands();
-            }}
-            refreshLabel="Atualizar marcas"
-          />
-        </div>
+        <p className="text-[13px] text-text-secondary" aria-live="polite">
+          {refreshing
+            ? 'Atualizando marcas…'
+            : `${filteredBrands.length} ${filteredBrands.length === 1 ? 'marca ativa' : 'marcas ativas'}`}
+        </p>
 
-        <div className="p-4">
-          {refreshing || filteredBrands.length ? (
-            <DataTable
-              data={filteredBrands}
-              loading={refreshing}
-              stickyHeader
-              fixedLayout
-              maxBodyHeight="min(70dvh, 44rem)"
-              minTableWidth="1080px"
-              scrollRegionLabel="Tabela de marcas"
-              columns={[
-                {
-                  key: 'name',
-                  header: 'Marca',
-                  width: '15rem',
-                  render: (row) => (
-                    <div className="space-y-1">
-                      <span className="block text-[1rem] font-semibold text-[#f2f7ff]">
-                        {row.name}
-                      </span>
-                      <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-100">
-                        <Tags className="h-3.5 w-3.5" />
-                        Ativa
-                      </span>
-                    </div>
-                  )
-                },
-                {
-                  key: 'description',
-                  header: 'Descrição',
-                  width: '34rem',
-                  render: (row) => (
-                    <p
-                      className="text-[0.96rem] leading-7 text-[#cad7e8]"
-                      title={row.description || undefined}
-                    >
-                      {getDescriptionPreview(row.description)}
-                    </p>
-                  )
-                },
-                {
-                  key: 'logoUrl',
-                  header: 'Logo',
-                  width: '16rem',
-                  render: (row) =>
-                    row.logoUrl ? (
-                      <a
-                        href={row.logoUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-sm font-medium text-[#8fc8f8] transition hover:text-[#b5dcff]"
-                      >
-                        Abrir logo
-                      </a>
-                    ) : (
-                      <span className="text-[#8fa0b8]">Sem logo</span>
-                    )
-                },
-                {
-                  key: 'updatedAt',
-                  header: 'Atualizado em',
-                  width: '11rem',
-                  render: (row) => (
-                    <span className="text-[0.95rem] text-[#dbe7f7]">
-                      {formatDateTime(row.updatedAt || row.createdAt)}
-                    </span>
-                  )
-                },
-                {
-                  key: 'actions',
-                  header: '',
-                  width: '110px',
-                  align: 'center',
-                  stickyRight: true,
-                  render: (row) => (
-                    <div className="flex items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openEditEditor(row)}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary/10 hover:text-primary"
-                        aria-label={`Editar ${row.name}`}
-                        title="Editar marca"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDeleteError(null);
-                          setBrandToDelete(row);
-                        }}
-                        disabled={row.id <= 0}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#f0c9cf] transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-400/45 hover:bg-rose-500/10 hover:text-rose-100 disabled:cursor-not-allowed disabled:opacity-60"
-                        aria-label={`Remover ${row.name}`}
-                        title="Remover marca"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  )
-                }
-              ]}
-            />
-          ) : (
-            <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-6 py-12 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/12 text-primary">
-                <Tags className="h-6 w-6" />
-              </div>
-              <div className="space-y-1">
-                <p className="text-base font-semibold text-[#eef5ff]">
-                  Nenhuma marca encontrada
-                </p>
-                <p className="text-sm text-[#8fa0b8]">
-                  Ajuste a busca ou cadastre uma nova marca para começar.
-                </p>
-              </div>
+        {listError ? (
+          <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{listError}</p>
+        ) : null}
+        {feedback ? (
+          <p
+            className={clsx(
+              'rounded-lg px-3 py-2 text-sm',
+              feedback.tone === 'success' ? 'bg-ok/10 text-ok' : 'bg-danger/10 text-danger'
+            )}
+          >
+            {feedback.message}
+          </p>
+        ) : null}
+      </div>
+
+      {refreshing && filteredBrands.length === 0 ? (
+        <div aria-busy="true" aria-label="Carregando marcas">
+          {Array.from({ length: 5 }, (_, index) => (
+            <div key={index} className="flex flex-col gap-2 border-b border-line py-4">
+              <span className="h-3.5 w-1/3 animate-pulse rounded bg-white/[0.06]" />
+              <span className="h-3 w-1/2 animate-pulse rounded bg-white/[0.04]" />
             </div>
-          )}
+          ))}
         </div>
-      </SectionCard>
+      ) : filteredBrands.length ? (
+        <div className={clsx('min-w-0 transition-opacity', refreshing && 'opacity-60')} aria-busy={refreshing}>
+          <div
+            className={clsx('hidden border-b border-line pb-2.5 text-[12.5px] text-text-secondary', BRAND_GRID)}
+            role="presentation"
+          >
+            <span>Marca</span>
+            <span>Logo</span>
+            <span className="text-right">Atualizado em</span>
+            <span />
+          </div>
+
+          <ul>
+            {filteredBrands.map((brand) => (
+              <li
+                key={brand.id || brand.name}
+                onClick={() => openEditEditor(brand)}
+                className={clsx(
+                  'flex cursor-pointer items-start gap-3 border-b border-line py-3.5 transition-colors last:border-b-0 md:hover:bg-white/[0.025]',
+                  BRAND_GRID
+                )}
+              >
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openEditEditor(brand);
+                    }}
+                    className="block max-w-full truncate text-left text-[15px] font-medium text-text-primary"
+                  >
+                    {brand.name}
+                  </button>
+                  {brand.description?.trim() ? (
+                    <p
+                      className="mt-0.5 line-clamp-2 text-[13px] text-text-secondary"
+                      title={brand.description}
+                    >
+                      {getDescriptionPreview(brand.description)}
+                    </p>
+                  ) : null}
+                  <p className="mt-1 text-[12.5px] tabular-nums text-text-muted md:hidden">
+                    Atualizada em {formatDateTime(brand.updatedAt || brand.createdAt)}
+                  </p>
+                </div>
+
+                <div className="hidden pt-0.5 md:block">
+                  {brand.logoUrl ? (
+                    <a
+                      href={brand.logoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(event) => event.stopPropagation()}
+                      className="inline-flex items-center gap-1.5 text-[13px] text-primary transition-colors hover:text-text-primary"
+                    >
+                      Abrir logo
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <span className="text-[13px] text-text-muted">Sem logo</span>
+                  )}
+                </div>
+
+                <span className="hidden pt-0.5 text-right text-[13px] tabular-nums text-text-secondary md:block">
+                  {formatDateTime(brand.updatedAt || brand.createdAt)}
+                </span>
+
+                <div className="flex justify-end">
+                  <DropdownMenu.Root modal={false}>
+                    <DropdownMenu.Trigger asChild>
+                      <button
+                        type="button"
+                        onClick={(event) => event.stopPropagation()}
+                        className="-mt-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-white/[0.06] hover:text-text-primary data-[state=open]:bg-white/[0.06] data-[state=open]:text-text-primary"
+                        aria-label={`Ações de ${brand.name}`}
+                      >
+                        <MoreHorizontal className="h-[18px] w-[18px]" />
+                      </button>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content
+                        align="end"
+                        sideOffset={4}
+                        onClick={(event) => event.stopPropagation()}
+                        className="z-50 min-w-[11rem] rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]"
+                      >
+                        <DropdownMenu.Item className={menuItemCls} onSelect={() => openEditEditor(brand)}>
+                          <Pencil className="h-4 w-4 text-text-secondary" /> Editar
+                        </DropdownMenu.Item>
+                        {brand.logoUrl ? (
+                          <DropdownMenu.Item
+                            className={clsx(menuItemCls, 'md:hidden')}
+                            onSelect={() => window.open(brand.logoUrl ?? undefined, '_blank', 'noopener,noreferrer')}
+                          >
+                            <ExternalLink className="h-4 w-4 text-text-secondary" /> Abrir logo
+                          </DropdownMenu.Item>
+                        ) : null}
+                        <DropdownMenu.Separator className="my-1 h-px bg-line" />
+                        <DropdownMenu.Item
+                          className={clsx(menuItemCls, 'text-danger data-[highlighted]:bg-danger/10')}
+                          disabled={brand.id <= 0}
+                          onSelect={() => {
+                            setDeleteError(null);
+                            setBrandToDelete(brand);
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" /> Remover
+                        </DropdownMenu.Item>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <div className="border-t border-line py-12 text-center">
+          <p className="text-[15px] font-medium text-text-primary">Nenhuma marca encontrada</p>
+          <p className="mt-1 text-sm text-text-secondary">
+            Ajuste a busca ou cadastre uma nova marca para começar.
+          </p>
+        </div>
+      )}
 
       <ModalShell
         open={isEditorOpen}
         onClose={closeEditor}
         title={editingBrand ? 'Editar marca' : 'Nova marca'}
-        panelClassName="w-[min(760px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
       >
-        <form onSubmit={handleFormSubmit} className="space-y-6">
+        <form onSubmit={handleFormSubmit} className="space-y-5">
           {formError ? (
-            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-              {formError}
-            </div>
+            <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{formError}</p>
           ) : null}
 
           <div className="grid gap-4">
-            <label className="space-y-2">
+            <label className="block space-y-1.5">
               <span className={labelClassName}>Nome da marca *</span>
               <input
                 className={inputClassName}
@@ -451,7 +461,7 @@ const BrandsPage = () => {
               />
             </label>
 
-            <label className="space-y-2">
+            <label className="block space-y-1.5">
               <span className={labelClassName}>Descrição</span>
               <textarea
                 className={textAreaClassName}
@@ -463,7 +473,7 @@ const BrandsPage = () => {
               />
             </label>
 
-            <label className="space-y-2">
+            <label className="block space-y-1.5">
               <span className={labelClassName}>URL do logo</span>
               <input
                 className={inputClassName}
@@ -477,36 +487,32 @@ const BrandsPage = () => {
           </div>
 
           {editingBrand?.createdAt || editingBrand?.updatedAt ? (
-            <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-[#9fb2ca]">
-              <p>Criada em: {formatDateTime(editingBrand?.createdAt)}</p>
-              <p>Atualizada em: {formatDateTime(editingBrand?.updatedAt)}</p>
-            </div>
+            <p className="text-[12.5px] tabular-nums text-text-muted">
+              {[
+                editingBrand?.createdAt ? `Criada em ${formatDateTime(editingBrand.createdAt)}` : null,
+                editingBrand?.updatedAt ? `Atualizada em ${formatDateTime(editingBrand.updatedAt)}` : null
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
           ) : null}
 
-          <div className="flex justify-end gap-3 border-t border-white/10 pt-3">
-            <button
-              type="button"
-              onClick={closeEditor}
-              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white"
-            >
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+            <Button variant="ghost" onClick={closeEditor}>
               Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={savingBrand}
-              className="inline-flex min-w-[160px] items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60"
-            >
+            </Button>
+            <Button type="submit" variant="primary" disabled={savingBrand}>
               {savingBrand ? (
                 <>
-                  <ButtonSpinner className="text-background" />
-                  {editingBrand ? 'Salvando...' : 'Criando...'}
+                  <ButtonSpinner />
+                  {editingBrand ? 'Salvando…' : 'Criando…'}
                 </>
               ) : editingBrand ? (
                 'Salvar alterações'
               ) : (
                 'Criar marca'
               )}
-            </button>
+            </Button>
           </div>
         </form>
       </ModalShell>
@@ -519,54 +525,51 @@ const BrandsPage = () => {
           setDeleteError(null);
         }}
         title="Remover marca"
-        panelClassName="w-[min(520px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+        panelClassName="w-full sm:max-w-md"
       >
         <div className="space-y-5">
           {deleteError ? (
-            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-              {deleteError}
-            </div>
+            <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{deleteError}</p>
           ) : null}
 
-          <div className="space-y-2 text-sm text-[#d8e5f4]">
-            <p>
+          <div className="space-y-2 text-sm">
+            <p className="text-text-primary">
               Tem certeza que deseja remover a marca{' '}
-              <span className="font-semibold text-white">{brandToDelete?.name}</span>?
+              <span className="font-semibold">{brandToDelete?.name}</span>?
             </p>
-            <p className="text-[#9fb2ca]">
+            <p className="text-text-secondary">
               A marca será inativada no banco de dados e deixará de aparecer na lista ativa.
             </p>
           </div>
 
-          <div className="flex justify-end gap-3">
-            <button
-              type="button"
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              variant="ghost"
               onClick={() => {
                 setBrandToDelete(null);
                 setDeleteError(null);
               }}
               disabled={deletingBrand}
-              className="rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
               Cancelar
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              className="bg-danger/10"
+              variant="danger"
               onClick={() => {
                 void handleDeleteBrand();
               }}
               disabled={deletingBrand}
-              className="inline-flex min-w-[170px] items-center justify-center gap-2 rounded-lg bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(244,63,94,0.28)] transition hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {deletingBrand ? (
                 <>
-                  <ButtonSpinner className="text-white" />
-                  Removendo...
+                  <ButtonSpinner />
+                  Removendo…
                 </>
               ) : (
                 'Remover marca'
               )}
-            </button>
+            </Button>
           </div>
         </div>
       </ModalShell>

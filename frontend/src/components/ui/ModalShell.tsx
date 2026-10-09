@@ -1,6 +1,7 @@
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import clsx from 'clsx';
 import useBodyScrollLock from '@/hooks/useBodyScrollLock';
 
 interface ModalShellProps {
@@ -12,6 +13,14 @@ interface ModalShellProps {
   size?: 'default' | 'desktop-form';
 }
 
+// Largura vinda de quem chama (ex.: "w-[min(560px,94vw)]") substitui a largura padrão.
+const hasCustomWidth = (className?: string) => /(^|\s)(\w+:)?(max-)?w-/.test(className ?? '');
+
+/**
+ * Painel flutuante limpo: superfície única, sem bordas internas.
+ * Celular: folha que sobe da base. Desktop: centralizado.
+ * As ações do rodapé ficam no conteúdo (alinhadas à direita).
+ */
 const ModalShell = ({
   open,
   title,
@@ -20,6 +29,7 @@ const ModalShell = ({
   panelClassName,
   size = 'default'
 }: ModalShellProps) => {
+  const titleId = useId();
   useBodyScrollLock(open);
 
   useEffect(() => {
@@ -38,33 +48,44 @@ const ModalShell = ({
 
   if (!open || typeof document === 'undefined') return null;
 
-  const sizeClassName = size === 'desktop-form' ? 'overlay-panel-desktop-form' : 'max-w-xl';
+  const widthClassName = hasCustomWidth(panelClassName)
+    ? null
+    : size === 'desktop-form'
+      ? 'w-full sm:max-w-4xl'
+      : 'w-full sm:max-w-lg';
 
   return createPortal(
     <div
-      className="overlay-backdrop z-[9999]"
+      className="fixed inset-0 z-[9999] flex items-end justify-center overscroll-contain bg-black/60 backdrop-blur-[2px] sm:items-center sm:p-6"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
       role="presentation"
-      >
-        <div
-        className={`overlay-panel ${sizeClassName} border border-[#223347] bg-[rgba(17,27,42,0.96)] ${panelClassName || ''}`}
+    >
+      <div
+        className={clsx(
+          'flex max-h-[calc(100dvh-0.75rem)] min-h-0 flex-col overflow-hidden rounded-t-xl bg-surface text-text-primary shadow-elevated ring-1 ring-white/[0.06] [color-scheme:dark] sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl',
+          widthClassName,
+          panelClassName
+        )}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={titleId}
       >
-        <div className="overlay-panel-scroll">
-          <div className="mb-5 flex items-start justify-between gap-4">
-            <h3 className="min-w-0 break-words text-xl font-semibold text-[#e7eef8]">{title}</h3>
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#2d4259] text-[#b8c3d2] transition-colors hover:border-[#57779a] hover:text-white"
-              aria-label="Fechar janela"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+        <div className="flex shrink-0 items-center justify-between gap-4 px-5 pb-2 pt-4 sm:px-6 sm:pt-5">
+          <h2 id={titleId} className="min-w-0 break-words text-[17px] font-semibold text-text-primary">
+            {title}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="-mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-white/[0.06] hover:text-text-primary"
+            aria-label="Fechar janela"
+          >
+            <X className="h-[18px] w-[18px]" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-color:rgba(230,236,242,0.14)_transparent] [scrollbar-width:thin] px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-6">
           {children}
         </div>
       </div>

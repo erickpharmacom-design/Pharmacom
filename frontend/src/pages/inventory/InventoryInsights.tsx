@@ -1,20 +1,9 @@
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
+import clsx from 'clsx';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  Boxes,
-  Check,
-  ChevronDown,
-  LoaderCircle,
-  ReceiptText,
-  Search,
-  UserRound
-} from 'lucide-react';
-import DataTable from '@/components/ui/DataTable';
+import { Check, ChevronDown, ReceiptText, Search, UserRound } from 'lucide-react';
 import { DatePickerButton, toIsoDate } from '@/components/ui/DateRangePicker';
-import SectionCard from '@/components/ui/SectionCard';
 import RefreshButton from '@/components/ui/RefreshButton';
 import { getInventoryMovementType } from '@/services/inventory.service';
 import { Product, StockBalance, StockMovement } from '@/types/domain';
@@ -47,14 +36,26 @@ const InventoryTooltip = ({ content, children }: { content: string; children: Re
         side="top"
         sideOffset={7}
         collisionPadding={10}
-        className="z-[1200] max-w-72 rounded-lg border border-white/[0.1] bg-[#07111d] px-2.5 py-1.5 text-[11px] font-medium leading-4 text-[#dce8f7] shadow-xl shadow-black/60"
+        className="z-[1200] max-w-72 rounded-lg bg-surface-raised px-2.5 py-1.5 text-[12px] leading-4 text-text-primary shadow-elevated ring-1 ring-white/[0.06]"
       >
         {content}
-        <Tooltip.Arrow className="fill-[#07111d]" />
+        <Tooltip.Arrow className="fill-surface-raised" />
       </Tooltip.Content>
     </Tooltip.Portal>
   </Tooltip.Root>
 );
+
+// Campo de filtro e itens de menu no padrão do design system (sem borda, fundo sutil).
+const filterTriggerCls =
+  'group flex h-10 w-full min-w-0 items-center gap-2 rounded-lg bg-white/[0.045] px-3 text-left text-sm text-text-primary transition-colors hover:bg-white/[0.07] focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-white/[0.07]';
+const menuContentCls =
+  'z-[1000] max-h-72 min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]';
+const menuItemCls =
+  'flex h-9 cursor-pointer select-none items-center justify-between gap-3 rounded-md px-2.5 text-sm text-text-secondary outline-none data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-text-primary data-[state=checked]:text-text-primary';
+
+// Desktop largo: colunas alinhadas. Abaixo disso, cada movimentação vira um item de lista.
+const HISTORY_GRID =
+  'xl:grid xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.95fr)_4.5rem_6.5rem_minmax(0,1.35fr)] xl:items-center xl:gap-5';
 
 const INVENTORY_DATE_PRESETS: {
   id: InventoryDatePreset;
@@ -372,55 +373,63 @@ const InventoryInsights = ({
   };
 
   const kpis = [
-    {
-      label: 'Entradas no período',
-      value: formatQuantity(totals.entries),
-      icon: ArrowDownToLine,
-      tone: 'text-emerald-300'
-    },
-    {
-      label: 'Saídas no período',
-      value: formatQuantity(totals.outputs),
-      icon: ArrowUpFromLine,
-      tone: 'text-rose-300'
-    },
-    {
-      label: 'Estoque atual',
-      value: formatQuantity(totals.currentStock),
-      icon: Boxes,
-      tone: 'text-sky-300'
-    }
+    { label: 'Entradas no período', value: formatQuantity(totals.entries) },
+    { label: 'Saídas no período', value: formatQuantity(totals.outputs) },
+    { label: 'Estoque atual', value: formatQuantity(totals.currentStock) }
   ];
+
+  // Carregar mais quando o fim do histórico aparece dentro da área de rolagem.
+  const historyScrollRef = useRef<HTMLDivElement | null>(null);
+  const historyEndRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const root = historyScrollRef.current;
+    const sentinel = historyEndRef.current;
+    if (!root || !sentinel || resultsLoading || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onLoadMore();
+      },
+      { root, rootMargin: '0px 0px 120px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [filteredMovements, onLoadMore, resultsLoading]);
+
+  const busy = refreshing || resultsLoading;
 
   return (
     <Tooltip.Provider delayDuration={300} skipDelayDuration={150}>
-    <div className="space-y-5">
-      <section className="overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.025]">
-        <div className="flex flex-col gap-3 border-b border-white/[0.05] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="flex items-center gap-2">
-            <h2 className="text-[15px] font-semibold text-white">Movimentações</h2>
-            {refreshing || resultsLoading ? <span className="text-[10px] text-primary/80">Atualizando…</span> : null}
+      <section className="min-w-0 space-y-6" aria-labelledby="inventory-movements-title">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between lg:gap-6">
+          <div className="min-w-0">
+            <h2 id="inventory-movements-title" className="text-[15px] font-semibold text-text-primary">
+              Movimentações
+            </h2>
+            <p className="mt-0.5 text-[13px] text-text-secondary" aria-live="polite">
+              {busy ? 'Atualizando movimentações…' : 'Entradas e saídas do período, com origem e responsável.'}
+            </p>
           </div>
 
-          <div className="flex max-w-full flex-col items-start gap-2 sm:items-end">
-            <div className="max-w-full overflow-x-auto">
-              <div className="flex w-max gap-0 rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5">
-                {INVENTORY_DATE_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => selectDatePreset(preset)}
-                    disabled={resultsLoading}
-                    className={`whitespace-nowrap rounded-[5px] px-2.5 py-[5px] text-[11px] font-medium transition ${
-                      datePreset === preset.id
-                        ? 'bg-white/[0.09] text-white shadow-sm'
-                        : 'text-text-secondary/55 hover:text-white/80'
-                    } disabled:cursor-not-allowed disabled:opacity-55`}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
+          <div className="flex min-w-0 flex-col gap-2 lg:items-end">
+            <div className="-mx-4 flex items-center gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden" role="radiogroup" aria-label="Período">
+              {INVENTORY_DATE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={datePreset === preset.id}
+                  onClick={() => selectDatePreset(preset)}
+                  disabled={resultsLoading}
+                  className={clsx(
+                    'h-8 shrink-0 whitespace-nowrap rounded-md px-2.5 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:px-3',
+                    datePreset === preset.id
+                      ? 'bg-white/[0.08] font-medium text-text-primary'
+                      : 'text-text-secondary hover:text-text-primary'
+                  )}
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
 
             {datePreset === 'custom' ? (
@@ -436,7 +445,7 @@ const InventoryInsights = ({
                     onDateRangeChange(value, dateTo);
                   }}
                 />
-                <span className="text-xs text-[#2a4a68]">→</span>
+                <span className="text-xs text-text-muted" aria-hidden="true">→</span>
                 <DatePickerButton
                   label="Até"
                   value={dateTo}
@@ -454,12 +463,30 @@ const InventoryInsights = ({
           </div>
         </div>
 
-        <div className="grid gap-3 px-4 py-3.5 md:grid-cols-2 lg:grid-cols-[1.15fr_1.15fr_1fr_auto] sm:px-5">
-          <div className="flex items-end gap-2">
-            <label className="min-w-0 flex-1 space-y-1.5">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-text-secondary/55">Produto</span>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5a7591]" />
+        {/* Indicadores: números em linha, sem caixa. */}
+        <dl className="grid grid-cols-3">
+          {kpis.map((kpi, index) => (
+            <div
+              key={kpi.label}
+              className={clsx('flex min-w-0 flex-col justify-between pr-3 sm:pr-6', index > 0 && 'border-l border-line pl-3 sm:pl-6')}
+            >
+              <dt className="text-[12.5px] leading-snug text-text-secondary">{kpi.label}</dt>
+              <dd className="mt-1">
+                {resultsLoading ? (
+                  <span className="block h-8 w-14 animate-pulse rounded-md bg-white/[0.06]" />
+                ) : (
+                  <span className="text-2xl font-semibold tabular-nums text-text-primary">{kpi.value}</span>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="space-y-3">
+          <div className="flex min-w-0 flex-col gap-2 md:flex-row md:items-center">
+            <div className="flex min-w-0 items-center gap-2 md:w-80 md:flex-none">
+              <label className="group flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-lg bg-white/[0.045] px-3 transition-colors focus-within:bg-white/[0.07] focus-within:ring-1 focus-within:ring-primary/60">
+                <Search className="h-4 w-4 shrink-0 text-text-secondary transition-colors group-focus-within:text-primary" aria-hidden="true" />
                 <input
                   type="search"
                   value={productQuery}
@@ -467,322 +494,247 @@ const InventoryInsights = ({
                     setProductQuery(event.target.value);
                     beginFilterTransition();
                   }}
-                  placeholder="Nome, código ou ID"
-                  className="h-9 w-full rounded-lg border border-white/[0.07] bg-white/[0.025] pl-8 pr-3 text-xs text-white outline-none transition placeholder:text-text-secondary/35 hover:border-white/[0.12] focus:border-primary/40"
+                  placeholder="Produto: nome, código ou ID"
+                  aria-label="Filtrar por produto"
+                  className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted [&::-webkit-search-cancel-button]:hidden"
                 />
-              </div>
-            </label>
-            <RefreshButton
-              compact
-              loading={refreshing}
-              onClick={onRefresh}
-              label="Atualizar histórico de estoque"
-            />
-          </div>
+              </label>
+              <RefreshButton loading={refreshing} onClick={onRefresh} label="Atualizar histórico de estoque" />
+            </div>
 
-          <label className="space-y-1.5">
-            <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-text-secondary/55">Origem</span>
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <button
-                  type="button"
-                  disabled={resultsLoading}
-                  className="group flex h-9 w-full items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2.5 text-left text-xs text-white outline-none transition hover:border-white/[0.12] hover:bg-white/[0.04] data-[state=open]:border-primary/35 data-[state=open]:bg-white/[0.05]"
-                >
-                  <ReceiptText className="h-3.5 w-3.5 shrink-0 text-[#5a7591]" />
-                  <span className="min-w-0 flex-1 truncate">
-                    {selectedOriginOption?.label || 'Todas as origens'}
-                  </span>
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-text-secondary/40 transition-transform group-data-[state=open]:rotate-180" />
-                </button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content
-                  align="start"
-                  sideOffset={6}
-                  className="z-[1000] max-h-72 min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-xl border border-white/[0.1] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/60"
-                >
-                  <DropdownMenu.RadioGroup
-                    value={originFilter}
-                    onValueChange={(value) => {
-                      setOriginFilter(value);
-                      beginFilterTransition();
-                    }}
-                  >
-                    <DropdownMenu.RadioItem
-                      value="all"
-                      className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs text-[#9db2c8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/10 data-[state=checked]:text-[#9dd3fa]"
+            <div className="grid min-w-0 grid-cols-2 gap-2 md:flex md:flex-1">
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <button type="button" disabled={resultsLoading} className={clsx(filterTriggerCls, 'md:w-56')} aria-label="Filtrar por origem">
+                    <ReceiptText className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{selectedOriginOption?.label || (<><span className="md:hidden">Origem</span><span className="hidden md:inline">Todas as origens</span></>)}</span>
+                    <ChevronDown className="h-4 w-4 shrink-0 text-text-secondary transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
+                  </button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content align="start" sideOffset={6} className={menuContentCls}>
+                    <DropdownMenu.RadioGroup
+                      value={originFilter}
+                      onValueChange={(value) => {
+                        setOriginFilter(value);
+                        beginFilterTransition();
+                      }}
                     >
-                      <span>Todas as origens</span>
-                      <span className="flex h-4 w-4 items-center justify-center">
-                        <DropdownMenu.ItemIndicator><Check className="h-3.5 w-3.5" /></DropdownMenu.ItemIndicator>
-                      </span>
-                    </DropdownMenu.RadioItem>
-                    {originOptions.map((option) => (
-                      <DropdownMenu.RadioItem
-                        key={option.key}
-                        value={option.key}
-                        className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-[#9db2c8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/10 data-[state=checked]:text-[#9dd3fa]"
-                      >
-                        <span className="min-w-0 truncate text-xs font-medium">{option.label}</span>
-                        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                          <DropdownMenu.ItemIndicator><Check className="h-3.5 w-3.5" /></DropdownMenu.ItemIndicator>
+                      <DropdownMenu.RadioItem value="all" className={menuItemCls}>
+                        <span>Todas as origens</span>
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center text-primary">
+                          <DropdownMenu.ItemIndicator><Check className="h-4 w-4" /></DropdownMenu.ItemIndicator>
                         </span>
                       </DropdownMenu.RadioItem>
-                    ))}
-                  </DropdownMenu.RadioGroup>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-          </label>
+                      {originOptions.map((option) => (
+                        <DropdownMenu.RadioItem key={option.key} value={option.key} className={menuItemCls}>
+                          <span className="min-w-0 truncate">{option.label}</span>
+                          <span className="flex h-4 w-4 shrink-0 items-center justify-center text-primary">
+                            <DropdownMenu.ItemIndicator><Check className="h-4 w-4" /></DropdownMenu.ItemIndicator>
+                          </span>
+                        </DropdownMenu.RadioItem>
+                      ))}
+                    </DropdownMenu.RadioGroup>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
 
-          <label className="space-y-1.5">
-            <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-text-secondary/55">Responsável</span>
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <button
-                  type="button"
-                  disabled={resultsLoading}
-                  className="group flex h-9 w-full items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2.5 text-left text-xs text-white outline-none transition hover:border-white/[0.12] hover:bg-white/[0.04] data-[state=open]:border-primary/35 data-[state=open]:bg-white/[0.05]"
-                >
-                  <UserRound className="h-3.5 w-3.5 shrink-0 text-[#5a7591]" />
-                  <span className="min-w-0 flex-1 truncate">{selectedResponsibleLabel}</span>
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-text-secondary/40 transition-transform group-data-[state=open]:rotate-180" />
-                </button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content
-                  align="start"
-                  sideOffset={6}
-                  className="z-[1000] max-h-64 min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-xl border border-white/[0.1] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/60"
-                >
-                  <DropdownMenu.RadioGroup
-                    value={responsibleFilter}
-                    onValueChange={(value) => {
-                      setResponsibleFilter(value);
-                      beginFilterTransition();
-                    }}
-                  >
-                    <DropdownMenu.RadioItem
-                      value="all"
-                      className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs text-[#9db2c8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/10 data-[state=checked]:text-[#9dd3fa]"
-                    >
-                      <span>Todos</span>
-                      <span className="flex h-4 w-4 items-center justify-center">
-                        <DropdownMenu.ItemIndicator><Check className="h-3.5 w-3.5" /></DropdownMenu.ItemIndicator>
-                      </span>
-                    </DropdownMenu.RadioItem>
-                    {responsibleOptions.map((option) => (
-                      <DropdownMenu.RadioItem
-                        key={option.key}
-                        value={option.key}
-                        className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs text-[#9db2c8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/10 data-[state=checked]:text-[#9dd3fa]"
-                      >
-                        <span className="truncate">{option.label}</span>
-                        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-                          <DropdownMenu.ItemIndicator><Check className="h-3.5 w-3.5" /></DropdownMenu.ItemIndicator>
-                        </span>
-                      </DropdownMenu.RadioItem>
-                    ))}
-                  </DropdownMenu.RadioGroup>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-          </label>
-
-          <button
-            type="button"
-            onClick={clearFilters}
-            disabled={activeFilters === 0 || resultsLoading}
-            className="h-9 self-end rounded-lg border border-white/[0.07] px-3 text-[10px] font-medium text-text-secondary/50 transition hover:border-white/[0.13] hover:text-white disabled:cursor-not-allowed disabled:opacity-35"
-          >
-            Limpar {activeFilters > 0 ? `(${activeFilters})` : ''}
-          </button>
-        </div>
-      </section>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        {kpis.map((kpi) => {
-          const Icon = kpi.icon;
-          return (
-            <article key={kpi.label} className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.025] px-4 py-3.5">
-              <div>
-                <p className="text-[10px] font-medium text-text-secondary/50">{kpi.label}</p>
-                {resultsLoading ? (
-                  <span className="mt-2 block h-6 w-12 animate-pulse rounded-md bg-white/[0.08]" />
-                ) : (
-                  <p className="mt-1 text-xl font-semibold tabular-nums tracking-tight text-white">{kpi.value}</p>
-                )}
-              </div>
-              <Icon className={`h-4 w-4 ${kpi.tone}`} />
-            </article>
-          );
-        })}
-      </div>
-
-      <SectionCard
-        title="Histórico de baixas e movimentações"
-        subtitle={resultsLoading
-          ? 'Atualizando movimentações do período…'
-          : `${filteredMovements.length.toLocaleString('pt-BR')} movimentações encontradas no período`}
-      >
-        {resultsLoading ? (
-          <div
-            className="flex min-h-[19rem] flex-col items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.015] px-5 text-center"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="flex h-11 w-11 items-center justify-center rounded-full border border-primary/25 bg-primary/10 text-primary shadow-[0_0_28px_rgba(79,169,245,0.14)]">
-              <LoaderCircle className="h-5 w-5 animate-spin" />
-            </span>
-            <p className="mt-3 text-sm font-semibold text-[#e6f1ff]">Atualizando resultados</p>
-            <p className="mt-1 text-xs text-text-secondary">Aplicando os filtros selecionados…</p>
-          </div>
-        ) : (
-          <>
-            <div className="inventory-history-table">
-              <DataTable
-            data={filteredMovements}
-            dense
-            stickyHeader
-            fixedLayout
-            allowHorizontalScroll={false}
-            maxBodyHeight="min(58vh, 38rem)"
-            scrollRegionLabel="Histórico de movimentações de estoque"
-            onReachEnd={onLoadMore}
-            columns={[
-            {
-              key: 'productId',
-              header: 'Produto',
-              width: '29%',
-              render: (movement) => {
-                const product = resolveProduct(movement);
-                return (
-                  <div className="min-w-0">
-                    <InventoryTooltip content={product.name}>
-                      <p className="truncate text-[12px] font-semibold leading-5 text-white">{product.name}</p>
-                    </InventoryTooltip>
-                    <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[9px] text-text-secondary/50">
-                      <InventoryTooltip content={String(product.code)}>
-                        <span className="max-w-[55%] truncate rounded-md bg-white/[0.045] px-1.5 py-0.5 font-mono text-[#89a4c0]">
-                          {product.code}
-                        </span>
-                      </InventoryTooltip>
-                      <span className="shrink-0">{formatShortDate(movement.createdAt)}</span>
-                    </div>
-                  </div>
-                );
-              }
-            },
-            {
-              key: 'movementTypeId',
-              header: 'Movimento',
-              width: '18%',
-              render: (movement) => {
-                const isEntry = movement.operation === 'in';
-                return (
-                  <div className="min-w-0">
-                    <InventoryTooltip content={movement.movementTypeName || getInventoryMovementType(movement.movementTypeId).name}>
-                      <span
-                        className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-2 py-1 text-[10px] font-semibold sm:text-[9px] ${
-                          isEntry
-                            ? 'border-emerald-400/20 bg-emerald-500/[0.08] text-emerald-300'
-                            : 'border-rose-400/20 bg-rose-500/[0.08] text-rose-300'
-                        }`}
-                      >
-                        <i className={`h-1.5 w-1.5 shrink-0 rounded-full ${isEntry ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-                        <span className="truncate">{getCompactMovementTypeLabel(movement)}</span>
-                      </span>
-                    </InventoryTooltip>
-                    <p className="mt-1 text-[10px] text-text-secondary/40 sm:text-[9px]">
-                      {isEntry ? 'Entrada no estoque' : 'Saída do estoque'}
-                    </p>
-                  </div>
-                );
-              }
-            },
-            {
-              key: 'userName',
-              header: 'Responsável',
-              width: '15%',
-              render: (movement) => {
-                const responsible = resolveResponsibleName(movement);
-                return (
-                  <InventoryTooltip content={responsible}>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.045] text-[9px] font-semibold text-[#9db9d5]">
-                        {getPersonInitials(responsible)}
-                      </span>
-                      <span className="truncate text-[11px] font-medium text-[#dce8f7] sm:text-[10px]">{responsible}</span>
-                    </div>
-                  </InventoryTooltip>
-                );
-              }
-            },
-            {
-              key: 'quantity',
-              header: 'Qtd.',
-              align: 'right',
-              width: '9%',
-              render: (movement) => {
-                const isEntry = movement.operation === 'in';
-                return (
-                  <span className={`inline-flex min-w-10 justify-center rounded-lg px-2 py-1 text-[11px] font-bold tabular-nums ${
-                    isEntry ? 'bg-emerald-500/[0.08] text-emerald-300' : 'bg-rose-500/[0.08] text-rose-300'
-                  }`}>
-                    {formatSignedQuantity(movement)}
-                  </span>
-                );
-              }
-            },
-            {
-              key: 'unitCost',
-              header: 'Custo unit.',
-              align: 'right',
-              width: '10%',
-              render: (movement) => (
-                <span className={`whitespace-nowrap text-[11px] tabular-nums sm:text-[10px] ${movement.unitCost > 0 ? 'text-[#cddbec]' : 'text-text-secondary/35'}`}>
-                  {formatCurrency(movement.unitCost)}
-                </span>
-              )
-            },
-            {
-              key: 'details',
-              header: 'Origem e observação',
-              width: '19%',
-              render: (movement) => {
-                const reference = getReferenceLabel(movement);
-                const note = getMovementNoteLabel(movement);
-                return (
-                  <div className="min-w-0">
-                    <span
-                      className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-sky-300/[0.12] bg-sky-400/[0.06] px-1.5 py-1 text-[10px] font-medium text-[#a9d4f5] sm:text-[9px]"
-                      aria-label={reference}
-                    >
-                      <ReceiptText className="h-3 w-3 shrink-0 text-sky-300/60" />
-                      <span className="truncate">{reference}</span>
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger asChild>
+                  <button type="button" disabled={resultsLoading} className={clsx(filterTriggerCls, 'md:w-56')} aria-label="Filtrar por responsável">
+                    <UserRound className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">
+                      {responsibleFilter === 'all' ? (<><span className="md:hidden">Responsável</span><span className="hidden md:inline">Todos os responsáveis</span></>) : selectedResponsibleLabel}
                     </span>
-                    <p className="mt-1.5 line-clamp-2 text-[10px] leading-4 text-[#8295ad] sm:text-[9px]" aria-label={note}>
-                      {note}
-                    </p>
-                  </div>
-                );
-              }
-            }
-            ]}
-              />
+                    <ChevronDown className="h-4 w-4 shrink-0 text-text-secondary transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
+                  </button>
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content align="start" sideOffset={6} className={menuContentCls}>
+                    <DropdownMenu.RadioGroup
+                      value={responsibleFilter}
+                      onValueChange={(value) => {
+                        setResponsibleFilter(value);
+                        beginFilterTransition();
+                      }}
+                    >
+                      <DropdownMenu.RadioItem value="all" className={menuItemCls}>
+                        <span>Todos os responsáveis</span>
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center text-primary">
+                          <DropdownMenu.ItemIndicator><Check className="h-4 w-4" /></DropdownMenu.ItemIndicator>
+                        </span>
+                      </DropdownMenu.RadioItem>
+                      {responsibleOptions.map((option) => (
+                        <DropdownMenu.RadioItem key={option.key} value={option.key} className={menuItemCls}>
+                          <span className="min-w-0 truncate">{option.label}</span>
+                          <span className="flex h-4 w-4 shrink-0 items-center justify-center text-primary">
+                            <DropdownMenu.ItemIndicator><Check className="h-4 w-4" /></DropdownMenu.ItemIndicator>
+                          </span>
+                        </DropdownMenu.RadioItem>
+                      ))}
+                    </DropdownMenu.RadioGroup>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
             </div>
-            {filteredMovements.length === 0 ? (
-              <div className="mt-3 rounded-xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-text-secondary">Nenhum registro corresponde aos filtros atuais.</div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <p className="text-[13px] text-text-secondary" aria-live="polite">
+              {resultsLoading
+                ? 'Aplicando filtros…'
+                : `${filteredMovements.length.toLocaleString('pt-BR')} ${filteredMovements.length === 1 ? 'movimentação' : 'movimentações'} no período`}
+            </p>
+            {activeFilters > 0 ? (
+              <button
+                type="button"
+                onClick={clearFilters}
+                disabled={resultsLoading}
+                className="h-8 rounded-md px-2 text-[13px] text-text-secondary transition-colors hover:bg-white/[0.06] hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Limpar filtros ({activeFilters})
+              </button>
             ) : null}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
-              <span>{hasMoreMovements ? 'Role a tabela para carregar mais registros.' : 'Todos os registros do período foram carregados.'}</span>
-              {loadingMoreMovements ? <span className="text-primary">Carregando mais movimentações…</span> : null}
+          </div>
+        </div>
+
+        {resultsLoading ? (
+          <div aria-busy="true" aria-label="Atualizando movimentações" role="status">
+            {Array.from({ length: 6 }, (_, index) => (
+              <div key={index} className="flex items-center justify-between gap-3 border-b border-line py-4">
+                <span className="flex flex-1 flex-col gap-2">
+                  <span className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.06]" />
+                  <span className="h-3 w-1/3 animate-pulse rounded bg-white/[0.04]" />
+                </span>
+                <span className="h-3.5 w-10 animate-pulse rounded bg-white/[0.06]" />
+              </div>
+            ))}
+          </div>
+        ) : filteredMovements.length === 0 ? (
+          <p className="border-t border-line py-12 text-center text-sm text-text-secondary">
+            Nenhuma movimentação corresponde aos filtros. Ajuste o período ou limpe os filtros.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <div
+              ref={historyScrollRef}
+              className="table-scroll-area max-h-[min(62vh,40rem)] overflow-y-auto overflow-x-hidden overscroll-contain"
+              role="region"
+              aria-label="Histórico de movimentações de estoque"
+              tabIndex={0}
+            >
+              <div
+                className={clsx(
+                  'sticky top-0 z-[1] hidden border-b border-line bg-background pb-2.5 text-[12.5px] text-text-secondary',
+                  HISTORY_GRID
+                )}
+                role="presentation"
+              >
+                <span>Produto</span>
+                <span>Movimento</span>
+                <span>Responsável</span>
+                <span className="text-right">Qtd.</span>
+                <span className="text-right">Custo unit.</span>
+                <span>Origem e observação</span>
+              </div>
+
+              <ul>
+                {filteredMovements.map((movement) => {
+                  const product = resolveProduct(movement);
+                  const isEntry = movement.operation === 'in';
+                  const responsible = resolveResponsibleName(movement);
+                  const reference = getReferenceLabel(movement);
+                  const note = getMovementNoteLabel(movement);
+                  const hasNote = note !== 'Sem observação';
+                  const typeLabel = getCompactMovementTypeLabel(movement);
+                  const quantity = (
+                    <span className={clsx('text-[15px] font-medium tabular-nums', isEntry ? 'text-ok' : 'text-danger')}>
+                      {formatSignedQuantity(movement)}
+                    </span>
+                  );
+                  const cost = (
+                    <span className={clsx('whitespace-nowrap tabular-nums', movement.unitCost > 0 ? 'text-text-secondary' : 'text-text-muted')}>
+                      {formatCurrency(movement.unitCost)}
+                    </span>
+                  );
+                  const typeTag = (
+                    <InventoryTooltip content={movement.movementTypeName || getInventoryMovementType(movement.movementTypeId).name}>
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <span className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', isEntry ? 'bg-ok' : 'bg-danger')} aria-hidden="true" />
+                        <span className="truncate">{typeLabel}</span>
+                      </span>
+                    </InventoryTooltip>
+                  );
+
+                  return (
+                    <li key={movement.id} className={clsx('border-b border-line py-3.5 last:border-b-0', HISTORY_GRID)}>
+                      {/* Produto (+ quantidade e custo à direita no celular) */}
+                      <div className="flex min-w-0 items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <InventoryTooltip content={product.name}>
+                            <p className="truncate text-[15px] font-medium text-text-primary xl:text-sm">{product.name}</p>
+                          </InventoryTooltip>
+                          <p className="mt-0.5 flex min-w-0 items-center gap-2 text-[12.5px] text-text-secondary">
+                            <span className="truncate tabular-nums text-text-muted">{product.code}</span>
+                            <span className="shrink-0">{formatShortDate(movement.createdAt)}</span>
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-0.5 text-[12.5px] xl:hidden">
+                          {quantity}
+                          {cost}
+                        </div>
+                      </div>
+
+                      {/* Celular/tablet: movimento, origem e responsável numa linha; observação abaixo. */}
+                      <div className="mt-2 space-y-1 xl:hidden">
+                        <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-text-secondary">
+                          <span className="text-text-primary">{typeTag}</span>
+                          <span className="text-text-muted" aria-hidden="true">·</span>
+                          <span className="min-w-0 truncate">{reference}</span>
+                          <span className="text-text-muted" aria-hidden="true">·</span>
+                          <span className="min-w-0 truncate">{responsible}</span>
+                        </p>
+                        {hasNote ? <p className="line-clamp-2 text-[12.5px] text-text-muted">{note}</p> : null}
+                      </div>
+
+                      {/* Desktop: colunas */}
+                      <div className="hidden min-w-0 text-[13px] xl:block">
+                        <div className="text-text-primary">{typeTag}</div>
+                        <p className="mt-0.5 text-[12px] text-text-muted">{isEntry ? 'Entrada no estoque' : 'Saída do estoque'}</p>
+                      </div>
+                      <div className="hidden min-w-0 xl:block">
+                        <InventoryTooltip content={responsible}>
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[11px] font-medium text-text-secondary" aria-hidden="true">
+                              {getPersonInitials(responsible)}
+                            </span>
+                            <span className="truncate text-[13px] text-text-primary">{responsible}</span>
+                          </div>
+                        </InventoryTooltip>
+                      </div>
+                      <div className="hidden text-right xl:block">{quantity}</div>
+                      <div className="hidden text-right text-[13px] xl:block">{cost}</div>
+                      <div className="hidden min-w-0 xl:block">
+                        <p className="truncate text-[13px] text-text-primary" title={reference}>{reference}</p>
+                        <p className="mt-0.5 line-clamp-2 text-[12px] text-text-muted" title={note}>{note}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div ref={historyEndRef} className="h-px" aria-hidden="true" />
             </div>
-          </>
+
+            <p className="text-[13px] text-text-muted" aria-live="polite">
+              {loadingMoreMovements
+                ? 'Carregando mais movimentações…'
+                : hasMoreMovements
+                  ? 'Role a lista para carregar mais registros.'
+                  : 'Todos os registros do período foram carregados.'}
+            </p>
+          </div>
         )}
-      </SectionCard>
-    </div>
+      </section>
     </Tooltip.Provider>
   );
 };

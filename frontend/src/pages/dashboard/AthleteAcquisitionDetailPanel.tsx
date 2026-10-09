@@ -51,7 +51,7 @@ const AthleteAcquisitionDetailPanel = ({
       role="presentation"
     >
       <motion.div
-        className="flex max-h-[92dvh] w-full max-w-[860px] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1420] shadow-[0_28px_70px_rgba(0,0,0,0.55)]"
+        className="flex max-h-[92dvh] w-full max-w-[860px] flex-col overflow-hidden rounded-xl bg-surface shadow-elevated ring-1 ring-white/[0.06]"
         initial={{ opacity: 0, scale: 0.96, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.97, y: 10 }}
@@ -60,14 +60,14 @@ const AthleteAcquisitionDetailPanel = ({
         aria-modal="true"
         aria-label={`Conversões de ${athlete.athleteName}`}
       >
-        <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-6">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h3 className="truncate text-[16px] font-semibold text-white">Conversões de {athlete.athleteName}</h3>
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="truncate text-lg font-semibold text-text-primary">Conversões de {athlete.athleteName}</h3>
               <PartnerTypeBadge profileType={athlete.profileType} />
             </div>
-            <p className="mt-1 truncate text-[11px] text-text-secondary/50">
-              <span className="font-semibold text-amber-100/90">{formatCurrency(athlete.acquisitionSalesAmount)}</span>
+            <p className="mt-1 text-[13px] tabular-nums text-text-secondary">
+              <span className="font-semibold text-text-primary">{formatCurrency(athlete.acquisitionSalesAmount)}</span>
               {' adquiridos · '}
               {athlete.acquisitionSalesCount} {athlete.acquisitionSalesCount !== 1 ? 'conversões' : 'conversão'}
               {' · '}
@@ -82,42 +82,42 @@ const AthleteAcquisitionDetailPanel = ({
             whileHover={{ scale: 1.06 }}
             whileTap={{ scale: 0.94 }}
             aria-label="Fechar"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] text-text-secondary/60 transition hover:border-white/20 hover:text-white"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-white/[0.06] hover:text-text-primary"
           >
             <X className="h-4 w-4" />
           </motion.button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
           {loading ? (
-            <div className="grid gap-5 sm:grid-cols-[minmax(0,180px)_1fr]">
+            <div className="grid gap-6 sm:grid-cols-[minmax(0,180px)_1fr]">
               <div className="mx-auto h-[152px] w-[152px] animate-pulse rounded-full bg-white/[0.05]" />
-              <div className="space-y-2">
+              <div>
                 {Array.from({ length: 4 }).map((_, index) => (
-                  <div key={index} className="h-11 animate-pulse rounded-lg bg-white/[0.05]" />
+                  <div key={index} className="flex items-center gap-3 border-b border-line py-4"><span className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.06]" /><span className="ml-auto h-3.5 w-16 animate-pulse rounded bg-white/[0.05]" /></div>
                 ))}
               </div>
             </div>
           ) : error ? (
             <div className="flex flex-col items-center gap-2.5 py-10 text-center">
-              <p className="text-xs text-rose-200/60">{error}</p>
+              <p className="text-sm text-danger">{error}</p>
               <button
                 type="button"
                 onClick={onRetry}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] px-2.5 py-1.5 text-[10px] font-medium text-text-secondary/50 transition hover:border-white/[0.13] hover:text-white"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-text-secondary transition-colors hover:bg-white/[0.06] hover:text-text-primary"
               >
-                <RefreshCw className="h-3 w-3" />
+                <RefreshCw className="h-3.5 w-3.5" />
                 Tentar novamente
               </button>
             </div>
           ) : sales.length === 0 ? (
             <div className="py-10 text-center">
-              <p className="text-xs text-text-secondary/40">
+              <p className="text-sm text-text-secondary">
                 Nenhuma venda de aquisição atribuída a este parceiro ainda.
               </p>
             </div>
           ) : (
-            <div className="grid gap-5 sm:grid-cols-[minmax(0,180px)_1fr] sm:items-start">
+            <div className="grid gap-6 sm:grid-cols-[minmax(0,180px)_1fr] sm:items-start">
               <AthleteAcquisitionPieChart sales={sales} />
               <AthleteAcquisitionSalesList sales={sales} />
             </div>
