@@ -59,7 +59,11 @@ const CREATE_PRODUCT_GROUP_ENDPOINT = catalogWebsiteHost
   : DEFAULT_CREATE_PRODUCT_GROUP_ENDPOINT;
 const DEFAULT_CREATE_BRAND_ENDPOINT =
   'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/create_brand';
-const CREATE_BRAND_ENDPOINT = websiteBackendHost
+const CREATE_BRAND_ENDPOINT = catalogWebsiteHost
+  ? `${catalogWebsiteHost}/catalog/create_brand`
+  : DEFAULT_CREATE_BRAND_ENDPOINT;
+// Edição de marca usa a mesma rota, mas só a Hyperflow sabe editar (o banco não tem função para isso).
+const UPDATE_BRAND_ENDPOINT = websiteBackendHost
   ? `${websiteBackendHost}/catalog/create_brand`
   : DEFAULT_CREATE_BRAND_ENDPOINT;
 const DEFAULT_LIST_ACTIVE_BRANDS_ENDPOINT =
@@ -1112,8 +1116,9 @@ const persistBrand = async (
     logo_url: input.logo_url ?? null,
     is_active: input.is_active ?? true
   });
+  const isUpdate = typeof (input as UpdateBrandInput).id === 'number';
   const response = await requestWithProductsMiddleware({
-    endpoint: CREATE_BRAND_ENDPOINT,
+    endpoint: isUpdate ? UPDATE_BRAND_ENDPOINT : CREATE_BRAND_ENDPOINT,
     body: JSON.stringify(requestPayload)
   });
 

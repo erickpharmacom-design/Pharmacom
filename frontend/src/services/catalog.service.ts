@@ -1,4 +1,13 @@
-import { backendClientId, websiteBackendHost, getAccessToken, getCurrentUserId, getCurrentUserName, getErrorMessage } from '@/lib/api';
+import {
+  backendClientId,
+  catalogWebsiteHost,
+  contactsWebsiteHost,
+  websiteBackendHost,
+  getAccessToken,
+  getCurrentUserId,
+  getCurrentUserName,
+  getErrorMessage
+} from '@/lib/api';
 import {
   buildManualSaleInsuranceFields,
   calculateManualSaleDiscount,
@@ -29,11 +38,13 @@ export interface CatalogClient {
 
 const CATALOG_ID = '955507900848313';
 
-const buildUrl = (path: string) => `${websiteBackendHost}${path}`;
+// Leituras vão para o backend próprio quando VITE_CATALOG_API_URL / VITE_CONTACTS_API_URL existem.
+// Envios ao cliente e registro de venda manual continuam na Hyperflow.
+const buildUrl = (path: string, host: string = websiteBackendHost) => (host ? `${host}${path}` : '');
 
 const request = async (endpoint: string, body: Record<string, unknown> = {}): Promise<Response> => {
   const accessToken = getAccessToken();
-  if (!websiteBackendHost || !backendClientId) {
+  if (!endpoint || !backendClientId) {
     throw new Error('Configuração do serviço indisponível.');
   }
   if (!accessToken) {
@@ -54,7 +65,7 @@ export const getMetaProducts = async (search?: string): Promise<MetaProduct[]> =
   const body: Record<string, unknown> = {};
   if (search?.trim()) body.search = search.trim();
 
-  const response = await request(buildUrl('/catalog/get-meta-products'), body);
+  const response = await request(buildUrl('/catalog/get-meta-products', catalogWebsiteHost), body);
   const data = (await response.json().catch(() => null)) as unknown;
   const list = Array.isArray(data) ? data : null;
 
@@ -69,7 +80,7 @@ export const getAllClients = async (search?: string): Promise<CatalogClient[]> =
   const body: Record<string, unknown> = {};
   if (search?.trim()) body.search = search.trim();
 
-  const response = await request(buildUrl('/clients/get-all-clients'), body);
+  const response = await request(buildUrl('/clients/get-all-clients', contactsWebsiteHost), body);
   const data = (await response.json().catch(() => null)) as unknown;
   const list = Array.isArray(data)
     ? data
