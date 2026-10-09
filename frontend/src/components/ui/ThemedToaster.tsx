@@ -1,15 +1,15 @@
 import { Toaster } from 'sonner';
 import { useTheme } from '@/lib/theme';
 
-// Sempre montado: além dos avisos, mantém o tema aplicado (inclusive o automático, que
-// acompanha o sistema) em telas sem seletor de tema, como o login.
+// Sempre montado: além dos avisos, mantém o tema aplicado em telas sem botão de tema,
+// como o login.
 const ThemedToaster = () => {
-  const { resolved } = useTheme();
+  const { theme } = useTheme();
 
   return (
     <Toaster
       position="bottom-right"
-      theme={resolved}
+      theme={theme}
       richColors
       closeButton
       duration={5000}

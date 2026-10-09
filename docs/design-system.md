@@ -60,7 +60,7 @@ Cor só comunica: ação principal, item ativo, status. Nada de gradientes, bril
 
 Português, frase normal, voz ativa. O botão diz o que faz ("Salvar produto", não "Enviar"). Erro diz o que houve e como resolver. Estado vazio convida a agir.
 
-## Temas (claro, escuro, automático)
+## Temas (claro e escuro)
 
 - Cada token de cor é uma variável CSS por tema (`:root` = escuro, `:root[data-theme='light']` = claro) em `frontend/src/styles/global.css`; o Tailwind lê com `rgb(var(--c-*) / alpha)`. **Use sempre os tokens** — nunca hex nem `text-white` para texto.
 - `bg-white/[x]` é a sobreposição de contraste do tema: branco no escuro, tinta escura no claro. Branco literal (ex.: bolinha de interruptor): `bg-[#fff]`.
@@ -68,7 +68,11 @@ Português, frase normal, voz ativa. O botão diz o que faz ("Salvar produto", n
 - No claro, o azul de texto/ação é `#0077CC` (4,7:1 em branco), como o azul do sistema da Apple; o logo usa `currentColor` (`BrandLogo`).
 - Cores de série de gráfico: `rgb(var(--chart-1…7))`, aplicadas via `style` (atributos SVG não resolvem `var()`); traços/áreas via `fill-*`/`stroke-*`.
 - Cores Tailwind fora da paleta (ex.: `text-sky-300`) precisam da variante clara: `text-sky-700 dark:text-sky-300`.
-- Preferência salva em `localStorage` (`pharmacom_theme`); `index.html` aplica antes da primeira pintura. Seletor: `ThemeSwitcher` (menu lateral e folha "Mais").
+- Tema salvo em `localStorage` (`pharmacom_theme`); sem escolha ainda, começa pelo tema do sistema. `index.html` aplica antes da primeira pintura. Botão `ThemeToggle` (sol no claro, lua no escuro; clicar alterna) no menu lateral e na folha "Mais".
+
+## Menu lateral (desktop)
+
+- Fechado por padrão: faixa de ícones de 72px. Abre (240px) ao passar o mouse ou navegar pelo teclado, por cima do conteúdo, sem empurrar a página.
 
 ## Celular (padrões do iOS)
 

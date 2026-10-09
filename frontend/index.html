@@ -14,20 +14,19 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Pharmacom" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <!-- Aplica o tema salvo (ou o do sistema) antes da primeira pintura, para não piscar.
-         Mesma chave e cores de src/lib/theme.ts. -->
+    <!-- Aplica o tema salvo (claro/escuro) antes da primeira pintura, para não piscar.
+         Sem escolha ainda, começa pelo tema do sistema. Mesma chave e cores de src/lib/theme.ts. -->
     <script>
       (function () {
-        var pref = 'system';
+        var theme = null;
         try {
           var stored = localStorage.getItem('pharmacom_theme');
-          if (stored === 'light' || stored === 'dark' || stored === 'system') pref = stored;
+          if (stored === 'light' || stored === 'dark') theme = stored;
         } catch (e) {}
-        var dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        var theme = dark ? 'dark' : 'light';
+        if (!theme) theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.style.colorScheme = theme;
-        document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#070B11' : '#F7F9FB');
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', theme === 'dark' ? '#070B11' : '#F7F9FB');
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

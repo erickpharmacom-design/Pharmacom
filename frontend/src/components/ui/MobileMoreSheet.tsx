@@ -5,7 +5,8 @@ import clsx from 'clsx';
 import { ChevronRight, LogOut } from 'lucide-react';
 import { navItems } from '@/constants/nav';
 import useBodyScrollLock from '@/hooks/useBodyScrollLock';
-import ThemeSwitcher from './ThemeSwitcher';
+import ThemeToggle from './ThemeToggle';
+import { useTheme } from '@/lib/theme';
 
 interface MobileMoreSheetProps {
   open: boolean;
@@ -31,6 +32,7 @@ const Group = ({ title, children }: { title?: string; children: ReactNode }) => 
 const MobileMoreSheet = ({ open, onClose, userLabel, onLogout, logoutLoading = false }: MobileMoreSheetProps) => {
   const location = useLocation();
   const [dragY, setDragY] = useState(0);
+  const { theme } = useTheme();
   const dragStart = useRef<number | null>(null);
   useBodyScrollLock(open);
 
@@ -131,9 +133,11 @@ const MobileMoreSheet = ({ open, onClose, userLabel, onLogout, logoutLoading = f
           </Group>
 
           <Group title="Aparência">
-            <div className="p-2">
-              <ThemeSwitcher className="[&_button]:h-9" />
-            </div>
+            {/* Uma linha: sol no claro, lua no escuro; tocar alterna. */}
+            <ThemeToggle className="flex min-h-[48px] w-full items-center gap-3 px-4 text-left text-text-primary">
+              <span className="flex-1 text-[17px]">{theme === 'dark' ? 'Tema escuro' : 'Tema claro'}</span>
+              <span className="text-[15px] text-primary">Mudar</span>
+            </ThemeToggle>
           </Group>
 
           <Group title="Conta">
