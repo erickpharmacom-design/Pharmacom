@@ -13,6 +13,7 @@ interface FilterBarProps {
   children?: ReactNode;
 }
 
+// Barra aberta, sem caixa: busca e filtros à esquerda, ação principal à direita.
 const FilterBar = ({
   searchPlaceholder,
   searchValue,
@@ -23,8 +24,8 @@ const FilterBar = ({
   actions,
   children
 }: FilterBarProps) => (
-  <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-    <div className="flex w-full min-w-0 flex-wrap items-center gap-3 sm:w-auto">
+  <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
       <SearchInput
         placeholder={searchPlaceholder || 'Buscar'}
         value={searchValue}
@@ -39,7 +40,7 @@ const FilterBar = ({
       ) : null}
       {children}
     </div>
-    {actions && <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-nowrap sm:justify-start">{actions}</div>}
+    {actions && <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-nowrap">{actions}</div>}
   </div>
 );
 

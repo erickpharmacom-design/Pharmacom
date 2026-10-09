@@ -4,22 +4,37 @@
 
 :root {
   color-scheme: dark;
-  --color-primary: #62b6f7;
-  --color-primary-dark: #2f7fba;
-  --color-background: #090f18;
-  --color-surface: #111927;
-  --color-surface-elevated: #162234;
-  --color-text-primary: #f3f8ff;
-  --color-text-secondary: #aebed2;
+  /* Paleta do logo Pharmacom: azul #1FA8FF + prata #E6ECF2 sobre azul-noite. */
+  --color-primary: #1fa8ff;
+  --color-primary-dark: #0b86d6;
+  --color-background: #070b11;
+  --color-surface: #0e1520;
+  --color-surface-elevated: #131c29;
+  --color-line: #1a2330;
+  --color-text-primary: #e6ecf2;
+  --color-text-secondary: #8a97a8;
   --color-accent-metal: #bfc3c7;
   --overlay-spacing: clamp(1rem, 2vw, 1.5rem);
   --scrollbar-size: 10px;
   --scrollbar-size-compact: 8px;
-  --scrollbar-track: rgba(255, 255, 255, 0.06);
-  --scrollbar-track-hover: rgba(255, 255, 255, 0.1);
-  --scrollbar-thumb: rgba(63, 169, 245, 0.72);
-  --scrollbar-thumb-hover: rgba(101, 198, 255, 0.9);
-  --scrollbar-thumb-active: rgba(126, 210, 255, 0.98);
+  --scrollbar-track: transparent;
+  --scrollbar-track-hover: rgba(255, 255, 255, 0.04);
+  --scrollbar-thumb: rgba(230, 236, 242, 0.14);
+  --scrollbar-thumb-hover: rgba(230, 236, 242, 0.26);
+  --scrollbar-thumb-active: rgba(31, 168, 255, 0.7);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 html, body, #root {
@@ -52,11 +67,10 @@ body::-webkit-scrollbar-thumb,
 
 body {
   margin: 0;
-  background:
-    linear-gradient(180deg, #0b121d 0%, #090f18 46%, #080d15 100%);
-  background-color: var(--color-background);
+  background: var(--color-background);
   color: var(--color-text-primary);
-  font-family: 'Manrope', 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  font-feature-settings: 'tnum' 0;
   @apply antialiased;
 }
 
@@ -213,8 +227,6 @@ body {
   min-width: 0;
   max-width: 100%;
   overflow-x: clip;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.018), rgba(255, 255, 255, 0));
 }
 
 @keyframes sidebar-icon-wiggle {
@@ -352,11 +364,12 @@ body {
   background-color: var(--scrollbar-thumb-active);
 }
 
+/* Plano sutil, sem borda nem sombra: separa pelo tom, não por caixa. */
 .card-surface {
-  background: rgba(17, 25, 39, 0.86);
-  @apply border rounded-xl shadow-card;
-  border-color: rgba(148, 163, 184, 0.16);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  background: rgba(230, 236, 242, 0.022);
+  @apply rounded-xl;
+  border: 0;
+  box-shadow: none;
 }
 
 .glow-ring {
@@ -373,13 +386,20 @@ body {
 
 .table-grid th,
 .table-grid td {
-  @apply px-5 py-4 text-left text-sm align-middle;
+  @apply px-4 py-3.5 text-left text-sm align-middle;
   vertical-align: middle;
 }
 
+.table-grid th:first-child,
+.table-grid td:first-child {
+  padding-left: 0;
+}
+
+/* Cabeçalho discreto: tamanho normal, sem caixa alta, só uma linha fina embaixo. */
 .table-grid th {
-  @apply uppercase tracking-[0.06em] text-[12px] text-[#b8c6d9] font-semibold border-b border-white/10;
-  letter-spacing: 0.06em;
+  @apply text-[12.5px] font-medium;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--color-line);
   white-space: nowrap;
 }
 
@@ -394,9 +414,10 @@ body {
 }
 
 .table-grid td {
-  color: #e9f1fc;
-  line-height: 1.55;
-  transition: background-color 180ms ease, color 180ms ease;
+  color: var(--color-text-primary);
+  line-height: 1.5;
+  border-bottom: 1px solid var(--color-line);
+  transition: background-color 160ms ease, color 160ms ease;
 }
 
 .table-grid--fixed {
@@ -415,7 +436,7 @@ body {
 }
 
 .table-grid:not(.table-grid--dense) tbody tr {
-  height: 4.5rem;
+  height: 3.75rem;
 }
 
 .table-loading-row td {
@@ -431,8 +452,8 @@ body {
   50% { opacity: 0.95; }
 }
 
-.table-grid tr:hover td {
-  background: rgba(148, 163, 184, 0.08);
+.table-grid tbody tr:hover td {
+  background: rgba(230, 236, 242, 0.03);
 }
 
 .table-scroll-area:focus-visible {
@@ -440,12 +461,8 @@ body {
   box-shadow: inset 0 0 0 2px rgba(97, 193, 255, 0.6);
 }
 
-.table-grid tbody tr:nth-child(even) td {
-  background: rgba(255, 255, 255, 0.02);
-}
-
 .table-scroll-area {
-  scrollbar-gutter: stable both-edges;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
@@ -548,7 +565,7 @@ body {
   }
 
   .responsive-data-table {
-    border-radius: 1rem;
+    border-radius: 0;
   }
 
   .responsive-data-table .table-scroll-area {
@@ -583,18 +600,23 @@ body {
     white-space: nowrap;
   }
 
+  /* Celular: cada linha da tabela vira um item de lista separado por um traço fino,
+     sem caixa. O primeiro campo é o título; os demais, pares rótulo/valor compactos. */
   .responsive-data-table tbody {
-    display: grid;
-    gap: 0.75rem;
-    padding: 0.75rem;
+    display: block;
+    padding: 0;
   }
 
-  .responsive-data-table tr {
-    overflow: hidden;
+  /* Especificidade maior que .table-grid:not(.table-grid--dense) tbody tr (altura fixa),
+     que antes cortava tudo depois do primeiro campo. */
+  .responsive-data-table .table-grid tbody tr {
     height: auto;
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 0.9rem;
-    background: rgba(11, 20, 34, 0.78);
+    overflow: visible;
+    padding: 0.875rem 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-line);
+    border-radius: 0;
+    background: transparent;
   }
 
   .responsive-data-table tbody tr:nth-child(even) td,
@@ -604,31 +626,39 @@ body {
 
   .responsive-data-table .table-grid td {
     display: grid;
-    grid-template-columns: minmax(6.5rem, 38%) minmax(0, 1fr);
+    grid-template-columns: minmax(6rem, 40%) minmax(0, 1fr);
     gap: 0.75rem;
     align-items: center;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 0.2rem 0;
+    border-bottom: 0;
     text-align: right;
     overflow-wrap: anywhere;
+    color: var(--color-text-primary);
+  }
+
+  .responsive-data-table .table-grid td:first-child {
+    display: block;
+    padding-bottom: 0.4rem;
+    text-align: left;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  .responsive-data-table .table-grid td:first-child::before {
+    content: none;
   }
 
   .responsive-data-table .table-grid--fixed td {
     overflow: visible;
   }
 
-  .responsive-data-table td:last-child {
-    border-bottom: 0;
-  }
-
   .responsive-data-table td::before {
     content: attr(data-label);
     min-width: 0;
     text-align: left;
-    color: #aebed2;
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    color: var(--color-text-secondary);
+    font-size: 0.8rem;
+    font-weight: 400;
   }
 
   .responsive-data-table td[data-label=''] {
@@ -653,17 +683,15 @@ body {
   }
 
   .inventory-history-table .responsive-data-table tbody {
-    gap: 0.65rem;
-    padding: 0.5rem;
+    padding: 0;
   }
 
-  .inventory-history-table .responsive-data-table tr {
+  .inventory-history-table .responsive-data-table .table-grid tbody tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    border-color: rgba(125, 169, 207, 0.14);
-    border-radius: 1rem;
-    background: rgba(12, 23, 37, 0.92);
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
 
   .inventory-history-table .responsive-data-table td {
@@ -677,9 +705,8 @@ body {
   }
 
   .inventory-history-table .responsive-data-table td::before {
-    color: rgba(174, 190, 210, 0.58);
-    font-size: 0.58rem;
-    letter-spacing: 0.055em;
+    color: var(--color-text-secondary);
+    font-size: 0.72rem;
   }
 
   .inventory-history-table .responsive-data-table td[data-label='Produto'],
@@ -688,8 +715,7 @@ body {
   }
 
   .inventory-history-table .responsive-data-table td[data-label='Produto'] {
-    border-bottom-color: rgba(125, 169, 207, 0.1);
-    background: rgba(255, 255, 255, 0.018);
+    background: transparent;
   }
 
   .inventory-history-table .responsive-data-table td[data-label='Origem e observação'] {

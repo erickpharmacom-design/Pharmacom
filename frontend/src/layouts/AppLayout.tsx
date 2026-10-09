@@ -61,14 +61,15 @@ const AppLayout = () => {
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
         <AppTopbar
-          onOpenMenu={() => setMobileMenuOpen(true)}
           onLogout={() => void handleLogout()}
           logoutLoading={logoutLoading}
         />
-        <main className="scroll-area flex-1 space-y-5 bg-background px-3 pb-[calc(6.8rem+env(safe-area-inset-bottom))] pt-4 sm:space-y-6 sm:px-6 sm:py-6 lg:space-y-8 lg:px-8 lg:py-6">
-          <Outlet />
+        <main className="scroll-area flex-1 bg-background px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-9">
+          <div className="mx-auto w-full max-w-[1400px] space-y-6 lg:space-y-8">
+            <Outlet />
+          </div>
         </main>
-        <MobileBottomNav />
+        <MobileBottomNav onOpenMore={() => setMobileMenuOpen(true)} />
       </div>
       {mobileMenuOpen ? (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">

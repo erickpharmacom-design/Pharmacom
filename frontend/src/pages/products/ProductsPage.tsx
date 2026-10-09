@@ -1,7 +1,7 @@
 ﻿
 import { ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ChevronDown, ImagePlus, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { ChevronDown, ImagePlus, Pencil, Plus, RefreshCw, X } from 'lucide-react';
 import { uploadProductImage } from '@/services/storage.service';
 import {
   createStockMovement,
@@ -10,11 +10,10 @@ import {
 } from '@/services/inventory.service';
 import { getCurrentUserId, getCurrentUserName, getAccessToken } from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
-import SectionCard from '@/components/ui/SectionCard';
 import FilterBar from '@/components/ui/FilterBar';
-import DataTable from '@/components/ui/DataTable';
+import Button from '@/components/ui/Button';
+import ProductList from './ProductList';
 import ModalShell from '@/components/ui/ModalShell';
-import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { products, suppliers as mockSuppliers } from '@/mocks/products';
 import {
@@ -34,7 +33,6 @@ import {
 } from '@/services/products.service';
 import { getSuppliers as getSuppliersCatalog } from '@/services/contacts.service';
 import { Product, Supplier } from '@/types/domain';
-import { formatCurrency } from '@/utils/format';
 import { calculateSalesMarginPercent, calculateSalesMarginRatio } from '@/utils/profitability';
 
 const CADENCE_LABEL_OPTIONS = ['Semanal', 'Quinzenal', 'Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
@@ -1021,184 +1019,99 @@ const ProductsPage = () => {
   };
 
   const actionBtn = (
-    <button
-      type="button"
-      onClick={openCreateModal}
-      className="inline-flex items-center gap-2 rounded-xl border border-primary/45 bg-primary/15 px-4 py-2 text-sm font-semibold text-[#8fc8f8] transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary/25"
-    >
+    <Button variant="primary" onClick={openCreateModal} className="w-full sm:w-auto">
       <Plus className="h-4 w-4" />
       Adicionar produto
-    </button>
+    </Button>
   );
 
-  if (loading) return <div className="space-y-6"><PageHeader title="Produtos" description="Controle completo do seu estoque" /><SectionCard><ListPageSkeleton loadingLabel="Carregando produtos..." /></SectionCard></div>;
+  const resolveBrand = (row: Product) => row.brand?.trim() || (row.brandId ? brandNameById[row.brandId] : '') || '';
+  const statusLine = searchingProducts
+    ? 'Buscando produtos…'
+    : refreshingProducts
+      ? 'Atualizando produtos…'
+      : null;
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Produtos" description="Catálogo, preços e estoque de cada item." />
+        <ProductList products={[]} loading brandOf={resolveBrand} costOf={getProductCost} onEdit={() => {}} onDelete={() => {}} onAdjustStock={() => {}} />
+      </div>
+    );
+  }
 
   return (
-    <div className="products-view space-y-5">
-      <PageHeader title="Produtos" description="Controle completo do seu estoque" />
-      {refreshingProducts && !loading ? (
-        <div className="products-refresh-chip text-xs">Atualizando produtos...</div>
-      ) : null}
-      {searchingProducts ? (
-        <div className="products-refresh-chip text-xs">Buscando produtos...</div>
-      ) : null}
-      {searchError ? (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-          {searchError}
-        </div>
-      ) : null}
-      <SectionCard padded={false}>
-        <div className="border-b border-white/5 p-4">
-          <FilterBar
-            searchPlaceholder="Buscar por nome, código ou marca"
-            searchValue={search}
-            onSearchChange={setSearch}
-            refreshing={refreshingProducts}
-            onRefresh={() => {
-              void refreshVisibleProducts();
-            }}
-            refreshLabel="Atualizar produtos"
-            actions={actionBtn}
-          >
-            <div className="relative">
-              <select
-                className="h-10 min-w-[140px] rounded-lg border border-white/12 bg-surface/70 pl-3 pr-8 text-sm text-[#eef3f9] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25 appearance-none"
-                value={filterBrand}
-                onChange={(e) => setFilterBrand(e.target.value)}
-                aria-label="Filtrar por marca"
+    <div className="products-view space-y-6">
+      <PageHeader title="Produtos" description="Catálogo, preços e estoque de cada item." action={actionBtn} />
+
+      <div className="space-y-3">
+        <FilterBar
+          searchPlaceholder="Buscar por nome, código ou marca"
+          searchValue={search}
+          onSearchChange={setSearch}
+          refreshing={refreshingProducts}
+          onRefresh={() => {
+            void refreshVisibleProducts();
+          }}
+          refreshLabel="Atualizar produtos"
+        >
+          <div className="relative min-w-0 flex-1 sm:flex-none">
+            <select
+              className="h-10 w-full appearance-none rounded-lg bg-white/[0.045] pl-3 pr-9 text-sm text-text-primary transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60 sm:w-48"
+              value={filterBrand}
+              onChange={(e) => setFilterBrand(e.target.value)}
+              aria-label="Filtrar por marca"
+            >
+              <option value="">Todas as marcas</option>
+              {brandOptions.map((b) => <option key={b} value={b}>{b}</option>)}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
+          </div>
+        </FilterBar>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex items-center gap-1" role="radiogroup" aria-label="Filtrar por estoque">
+            {(['all', 'has', 'none'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={filterStock === v}
+                onClick={() => setFilterStock(v)}
+                className={`h-8 rounded-md px-3 text-[13px] transition-colors ${
+                  filterStock === v
+                    ? 'bg-white/[0.08] font-medium text-text-primary'
+                    : 'text-text-secondary hover:text-text-primary'
+                }`}
               >
-                <option value="">Todas as marcas</option>
-                {brandOptions.map((b) => <option key={b} value={b}>{b}</option>)}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9fb2ca]" />
-            </div>
-            <div className="flex gap-1">
-              {(['all', 'has', 'none'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => setFilterStock(v)}
-                  className={`h-10 rounded-lg border px-3 text-xs font-semibold transition ${
-                    filterStock === v
-                      ? 'border-primary/60 bg-primary/20 text-[#8fc8f8]'
-                      : 'border-white/12 bg-white/[0.03] text-[#9fb2ca] hover:border-white/25 hover:text-[#dbe7f7]'
-                  }`}
-                >
-                  {v === 'all' ? 'Todos' : v === 'has' ? 'Tem estoque' : 'Sem estoque'}
-                </button>
-              ))}
-            </div>
-          </FilterBar>
+                {v === 'all' ? 'Todos' : v === 'has' ? 'Com estoque' : 'Sem estoque'}
+              </button>
+            ))}
+          </div>
+          <p className="text-[13px] text-text-secondary" aria-live="polite">
+            {statusLine ?? `${filtered.length} ${filtered.length === 1 ? 'produto' : 'produtos'}${!search.trim() && hasMoreProducts ? ' carregados' : ''}`}
+          </p>
         </div>
-        <div className="products-table p-4"><DataTable data={filtered} loading={refreshingProducts || searchingProducts} stickyHeader fixedLayout maxBodyHeight="min(70dvh, 44rem)" minTableWidth="960px" scrollRegionLabel="Tabela de produtos" onReachEnd={() => { if (!search.trim() && hasMoreProducts && !loadingMoreProducts) void loadProducts(); }} columns={[
-          {
-            key: 'brand',
-            header: 'Marca',
-            width: '11rem',
-            render: (row) => {
-              const resolvedBrand = row.brand?.trim() || (row.brandId ? brandNameById[row.brandId] : '') || '-';
-              return <span className="text-[0.98rem] text-[#dbe7f7]">{resolvedBrand}</span>;
-            }
-          },
-          {
-            key: 'name',
-            header: 'Nome do Produto',
-            width: '18rem',
-            render: (row) => <span className="text-[1.05rem] font-semibold text-[#f2f7ff]">{row.name}</span>
-          },
-          {
-            key: 'stock',
-            header: 'Qtd em Estoque',
-            width: '8rem',
-            align: 'center',
-            render: (row) => {
-              const qty = row.stock ?? 0;
-              return (
-                <div className="flex items-center justify-center gap-1.5">
-                  <span className={`font-semibold tabular-nums text-[1rem] ${qty > 0 ? 'text-[#f1f7ff]' : 'text-[#9fb2ca]'}`}>
-                    {qty}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => openStockAdj(row)}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/12 bg-white/[0.03] text-[#7a8fa8] transition hover:border-primary/45 hover:bg-primary/10 hover:text-primary"
-                    aria-label={`Ajustar estoque de ${row.name}`}
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </button>
-                </div>
-              );
-            }
-          },
-          {
-            key: 'costPrice',
-            header: 'Custo',
-            width: '9rem',
-            align: 'right',
-            render: (row) => <span className="tabular-nums text-[1rem] text-[#dfe9f7]">{formatCurrency(getProductCost(row))}</span>
-          },
-          {
-            key: 'margin',
-            header: 'Margem',
-            width: '8rem',
-            align: 'right',
-            render: (row) => {
-              const cost = getProductCost(row);
-              const sale = row.price;
-              const pct = calculateSalesMarginPercent(cost, sale);
-              return (
-                <span
-                  className="tabular-nums text-[1rem] text-[#dfe9f7]"
-                  title="Margem sobre venda: (venda − custo) ÷ venda"
-                >
-                  {formatMarginPercent(pct)}%
-                </span>
-              );
-            }
-          },
-          {
-            key: 'salePrice',
-            header: 'Valor Venda',
-            width: '9rem',
-            align: 'right',
-            render: (row) => <span className="font-semibold tabular-nums text-[1rem] text-[#f1f7ff]">{formatCurrency(row.price)}</span>
-          },
-          {
-            key: 'actions',
-            header: '',
-            align: 'center',
-            width: '110px',
-            stickyRight: true,
-            render: (row) => (
-              <div className="flex items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => openEditModal(row)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/45 hover:bg-primary/10 hover:text-primary"
-                  aria-label={`Editar ${row.name}`}
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setProductToDelete(row)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-400/50 hover:bg-rose-500/10 hover:text-rose-300"
-                  aria-label={`Excluir ${row.name}`}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            )
-          }
-        ]} />
-          {!search.trim() && loadingMoreProducts ? (
-            <div className="pt-3 text-center text-xs text-text-secondary">Carregando mais produtos...</div>
-          ) : null}
-          {!search.trim() && !hasMoreProducts ? (
-            <div className="pt-3 text-center text-xs text-text-secondary">Todos os produtos foram carregados.</div>
-          ) : null}
-        </div>
-      </SectionCard>
+
+        {searchError ? <p className="text-sm text-danger">{searchError}</p> : null}
+      </div>
+
+      <ProductList
+        products={filtered}
+        loading={refreshingProducts || searchingProducts}
+        brandOf={resolveBrand}
+        costOf={getProductCost}
+        onEdit={openEditModal}
+        onDelete={setProductToDelete}
+        onAdjustStock={openStockAdj}
+        onReachEnd={() => {
+          if (!search.trim() && hasMoreProducts && !loadingMoreProducts) void loadProducts();
+        }}
+      />
+      {!search.trim() && loadingMoreProducts ? (
+        <p className="text-center text-[13px] text-text-secondary">Carregando mais produtos…</p>
+      ) : null}
 
       <ModalShell
         open={open}
