@@ -127,7 +127,7 @@ export const MiniCalendar = ({
               className={[
                 'rounded-lg px-2 py-2 text-[13px] transition',
                 yearOption === year
-                  ? 'bg-primary font-semibold text-[#04121F]'
+                  ? 'bg-primary font-semibold text-on-primary'
                   : 'text-text-primary hover:bg-white/[0.06]'
               ].join(' ')}
             >
@@ -162,7 +162,7 @@ export const MiniCalendar = ({
                   className={[
                     'flex h-8 w-full items-center justify-center text-[13px] transition',
                     isDisabled ? 'cursor-not-allowed text-text-muted/40' :
-                    isSelected ? 'cursor-pointer rounded-md bg-primary font-semibold text-[#04121F]' :
+                    isSelected ? 'cursor-pointer rounded-md bg-primary font-semibold text-on-primary' :
                     isRangeStart ? 'cursor-pointer rounded-l-md bg-primary/20 text-text-primary' :
                     isRangeEnd ? 'cursor-pointer rounded-r-md bg-primary/20 text-text-primary' :
                     inRange ? 'cursor-pointer bg-primary/10 text-text-primary' :

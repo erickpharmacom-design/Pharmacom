@@ -5,39 +5,40 @@ import { navItems } from '@/constants/nav';
 
 interface MobileBottomNavProps {
   onOpenMore: () => void;
+  moreOpen?: boolean;
 }
 
 const primaryItems = navItems.filter((item) => item.mobilePrimary);
 const moreItems = navItems.filter((item) => !item.mobilePrimary);
 
-// 4 destinos principais + "Mais" (abre o menu completo), em vez dos 8 espremidos.
-const MobileBottomNav = ({ onOpenMore }: MobileBottomNavProps) => {
+// Barra de abas do iOS: material translúcido, 4 destinos + "Mais", acima da área segura.
+const MobileBottomNav = ({ onOpenMore, moreOpen = false }: MobileBottomNavProps) => {
   const location = useLocation();
-  const moreActive = moreItems.some((item) => location.pathname.startsWith(item.path));
+  const moreActive = moreOpen || moreItems.some((item) => location.pathname.startsWith(item.path));
 
   const itemCls = (active: boolean) =>
     clsx(
-      'flex min-h-[3.5rem] min-w-0 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors',
-      active ? 'text-primary' : 'text-text-secondary active:text-text-primary'
+      'flex h-[3.25rem] min-w-0 flex-col items-center justify-center gap-[3px] text-[10.5px] font-medium tracking-[0.01em]',
+      active ? 'text-primary' : 'text-text-secondary'
     );
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-background/90 backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 select-none border-t border-line bg-background/80 backdrop-blur-xl backdrop-saturate-150 lg:hidden"
       aria-label="Navegação principal"
     >
       <div className="mx-auto grid max-w-lg grid-cols-5 px-1 pb-[env(safe-area-inset-bottom)]">
         {primaryItems.map((item) => {
-          const active = location.pathname.startsWith(item.path);
+          const active = !moreOpen && location.pathname.startsWith(item.path);
           return (
             <Link key={item.path} to={item.path} className={itemCls(active)} aria-current={active ? 'page' : undefined}>
-              <item.icon className="h-5 w-5" strokeWidth={active ? 2.2 : 1.8} />
+              <item.icon className="h-6 w-6" strokeWidth={active ? 2.1 : 1.7} />
               <span className="max-w-full truncate">{item.label}</span>
             </Link>
           );
         })}
-        <button type="button" onClick={onOpenMore} className={itemCls(moreActive)}>
-          <MoreHorizontal className="h-5 w-5" strokeWidth={moreActive ? 2.2 : 1.8} />
+        <button type="button" onClick={onOpenMore} className={itemCls(moreActive)} aria-haspopup="dialog" aria-expanded={moreOpen}>
+          <MoreHorizontal className="h-6 w-6" strokeWidth={moreActive ? 2.1 : 1.7} />
           <span>Mais</span>
         </button>
       </div>

@@ -195,7 +195,7 @@ const LoginPage = () => {
               type="submit"
               disabled={loading}
               className={clsx(
-                'mt-8 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary text-[15px] font-medium text-[#04121F] transition-colors hover:bg-[#4DBAFF] active:bg-primary-dark',
+                'mt-8 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary text-[15px] font-medium text-on-primary transition-colors hover:bg-primary-hover active:bg-primary-dark',
                 loading && 'cursor-wait'
               )}
             >

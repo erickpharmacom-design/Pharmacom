@@ -3,7 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, X } from 'lucide-react';
 import clsx from 'clsx';
 import { navItems } from '@/constants/nav';
-import pharmacomLabsLogo from '@/assets/brand/pharmacom-labs-logo.svg';
+import BrandLogo from './BrandLogo';
+import ThemeSwitcher from './ThemeSwitcher';
 import { useAuth } from '@/hooks/useAuth';
 import { logout as apiLogout } from '@/services/auth.service';
 
@@ -44,15 +45,15 @@ const AppSidebar = ({ mobile = false, onNavigate, onRequestClose }: AppSidebarPr
   return (
     <aside
       className={clsx(
-        'flex flex-col justify-between bg-background',
+        'flex flex-col bg-background',
         mobile
           ? 'h-full w-[18rem] max-w-[85vw] border-r border-line'
           : 'sticky top-0 h-screen w-60 shrink-0 border-r border-line'
       )}
     >
-      <div className="min-h-0 overflow-y-auto px-3 py-5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-5">
         <div className="flex h-9 items-center justify-between px-2">
-          <img src={pharmacomLabsLogo} alt="Pharmacom Labs" className="h-8 w-auto" />
+          <BrandLogo className="h-[26px] w-auto" />
           {mobile ? (
             <button
               type="button"
@@ -97,7 +98,11 @@ const AppSidebar = ({ mobile = false, onNavigate, onRequestClose }: AppSidebarPr
         </nav>
       </div>
 
-      <div className="flex items-center gap-2.5 border-t border-line px-5 py-4">
+      <div className="shrink-0 px-3 pb-3">
+        <ThemeSwitcher />
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2.5 border-t border-line px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:pb-4">
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
           {userInitial}
         </div>

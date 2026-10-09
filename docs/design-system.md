@@ -59,3 +59,22 @@ Cor só comunica: ação principal, item ativo, status. Nada de gradientes, bril
 ## Texto
 
 Português, frase normal, voz ativa. O botão diz o que faz ("Salvar produto", não "Enviar"). Erro diz o que houve e como resolver. Estado vazio convida a agir.
+
+## Temas (claro, escuro, automático)
+
+- Cada token de cor é uma variável CSS por tema (`:root` = escuro, `:root[data-theme='light']` = claro) em `frontend/src/styles/global.css`; o Tailwind lê com `rgb(var(--c-*) / alpha)`. **Use sempre os tokens** — nunca hex nem `text-white` para texto.
+- `bg-white/[x]` é a sobreposição de contraste do tema: branco no escuro, tinta escura no claro. Branco literal (ex.: bolinha de interruptor): `bg-[#fff]`.
+- Texto sobre o botão principal: `text-on-primary`; hover: `bg-primary-hover`.
+- No claro, o azul de texto/ação é `#0077CC` (4,7:1 em branco), como o azul do sistema da Apple; o logo usa `currentColor` (`BrandLogo`).
+- Cores de série de gráfico: `rgb(var(--chart-1…7))`, aplicadas via `style` (atributos SVG não resolvem `var()`); traços/áreas via `fill-*`/`stroke-*`.
+- Cores Tailwind fora da paleta (ex.: `text-sky-300`) precisam da variante clara: `text-sky-700 dark:text-sky-300`.
+- Preferência salva em `localStorage` (`pharmacom_theme`); `index.html` aplica antes da primeira pintura. Seletor: `ThemeSwitcher` (menu lateral e folha "Mais").
+
+## Celular (padrões do iOS)
+
+- Título grande da página (`PageHeader`, 34px negrito) que vira título pequeno na barra do topo ao rolar (`AppTopbar` observa `data-large-title`).
+- Barra de abas inferior com material translúcido, 4 destinos + "Mais"; "Mais" abre uma folha com listas agrupadas (como Ajustes), que fecha arrastando para baixo.
+- Modais são folhas com alça no celular; ação de fechar visível ("OK"/X).
+- Alvos de toque ≥ 44px; campos com 16px no celular (Safari não dá zoom); feedback ao pressionar (sem hover em telas de toque).
+- Áreas seguras: `env(safe-area-inset-*)` no topo, na barra de abas e no fim das folhas (`viewport-fit=cover`).
+- Instalável na tela de início (manifest + ícones em `public/`).

@@ -1,3 +1,5 @@
-// Azul da marca como série principal; depois neutros e cores de status, distinguíveis no fundo escuro.
-export const ATHLETE_CHART_COLORS = ['#1FA8FF', '#BFC3C7', '#3DD68C', '#F5B544', '#7CCBFF', '#8A97A8', '#0B86D6'];
-export const ATHLETE_CHART_OTHERS_COLOR = '#5D6878';
+// Paleta dos gráficos de parceiros: azul da marca primeiro, depois neutros e cores de status.
+// Valores por tema em global.css (--chart-*). Aplicar via style ({ fill }, { stroke }, { backgroundColor }),
+// porque atributos SVG (fill="...") não resolvem var().
+export const ATHLETE_CHART_COLORS = [1, 2, 3, 4, 5, 6, 7].map((index) => `rgb(var(--chart-${index}))`);
+export const ATHLETE_CHART_OTHERS_COLOR = 'rgb(var(--chart-other))';

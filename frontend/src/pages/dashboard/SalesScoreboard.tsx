@@ -247,8 +247,7 @@ const RaceChart = ({ data, goal }: { data: SalesScoreboardData; goal: number }) 
               width={tooltipWidth}
               height={tooltipHeight}
               rx="8"
-              className="fill-surface-raised"
-              stroke="rgba(255,255,255,0.06)"
+              className="fill-surface-raised stroke-white/[0.06]"
             />
             <text x={tooltipX + 10} y={tooltipY + 15} fontSize="9.5" className="fill-text-secondary">
               Dia {hoveredPoint.day}

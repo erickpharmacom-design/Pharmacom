@@ -64,7 +64,7 @@ const ModalShell = ({
     >
       <div
         className={clsx(
-          'flex max-h-[calc(100dvh-0.75rem)] min-h-0 flex-col overflow-hidden rounded-t-xl bg-surface text-text-primary shadow-elevated ring-1 ring-white/[0.06] [color-scheme:dark] sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl',
+          'sheet-enter flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-surface text-text-primary shadow-elevated ring-1 ring-white/[0.06] sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl',
           widthClassName,
           panelClassName
         )}
@@ -72,7 +72,11 @@ const ModalShell = ({
         aria-modal="true"
         aria-labelledby={titleId}
       >
-        <div className="flex shrink-0 items-center justify-between gap-4 px-5 pb-2 pt-4 sm:px-6 sm:pt-5">
+        {/* Alça da folha (como no iOS), só no celular. */}
+        <div className="flex shrink-0 justify-center pt-2 sm:hidden" aria-hidden="true">
+          <span className="h-[5px] w-9 rounded-full bg-white/[0.18]" />
+        </div>
+        <div className="flex shrink-0 items-center justify-between gap-4 px-5 pb-2 pt-2 sm:px-6 sm:pt-5">
           <h2 id={titleId} className="min-w-0 break-words text-[17px] font-semibold text-text-primary">
             {title}
           </h2>
@@ -85,7 +89,7 @@ const ModalShell = ({
             <X className="h-[18px] w-[18px]" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-color:rgba(230,236,242,0.14)_transparent] [scrollbar-width:thin] px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-6">
+        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-color:rgb(var(--c-contrast)/0.14)_transparent] [scrollbar-width:thin] px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-6">
           {children}
         </div>
       </div>

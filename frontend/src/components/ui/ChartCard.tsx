@@ -221,12 +221,12 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
                 aria-label={`${title} em linha`}
                 role="img"
               >
-                <path d={areaPath} fill="rgba(31,168,255,0.07)" />
+                <path d={areaPath} className="fill-primary/[0.07]" />
 
                 <path
                   d={linePath}
                   fill="none"
-                  stroke="#1FA8FF"
+                  className="stroke-primary"
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"

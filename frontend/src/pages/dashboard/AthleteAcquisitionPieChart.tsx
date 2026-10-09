@@ -97,11 +97,10 @@ const AthleteAcquisitionPieChart = ({ sales }: AthleteAcquisitionPieChartProps) 
               cx={50}
               cy={50}
               r={RADIUS}
-              fill={slices[0].color}
+              style={{ fill: slices[0].color, transformOrigin: '50px 50px', cursor: 'pointer' }}
               initial={{ scale: 0, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.35, ease: 'easeOut' }}
-              style={{ transformOrigin: '50px 50px', cursor: 'pointer' }}
             />
           </Tooltip>
         ) : (
@@ -123,14 +122,13 @@ const AthleteAcquisitionPieChart = ({ sales }: AthleteAcquisitionPieChartProps) 
               >
                 <motion.path
                   d={describeWedge(50, 50, RADIUS, startDeg, endDeg)}
-                  fill={slice.color}
                   className="stroke-surface"
                   strokeWidth={1}
                   initial={{ scale: 0, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   transition={{ duration: 0.3, delay: index * 0.04, ease: 'easeOut' }}
                   whileHover={{ scale: 1.04 }}
-                  style={{ transformOrigin: '50px 50px', cursor: 'pointer' }}
+                  style={{ fill: slice.color, transformOrigin: '50px 50px', cursor: 'pointer' }}
                 />
               </Tooltip>
             );

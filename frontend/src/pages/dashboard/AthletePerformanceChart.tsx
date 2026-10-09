@@ -73,7 +73,7 @@ const AthletePerformanceChart = ({ slices, totalValue, size = 'default' }: Athle
                   cy="50"
                   r={RADIUS}
                   fill="none"
-                  stroke={slice.color}
+                  style={{ stroke: slice.color }}
                   strokeWidth={STROKE_WIDTH}
                   strokeLinecap="round"
                   strokeDasharray={`${length} ${CIRCUMFERENCE - length}`}

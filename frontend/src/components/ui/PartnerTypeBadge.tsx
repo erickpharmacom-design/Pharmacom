@@ -5,12 +5,12 @@ const PARTNER_TYPE_META: Record<PartnerProfileType, { label: string; icon: typeo
   athlete: {
     label: 'Atleta',
     icon: Trophy,
-    className: 'text-sky-300'
+    className: 'text-sky-700 dark:text-sky-300'
   },
   influencer: {
     label: 'Influenciador',
     icon: Megaphone,
-    className: 'text-violet-300'
+    className: 'text-violet-700 dark:text-violet-300'
   }
 };
 

@@ -40,7 +40,7 @@ const SideDrawer = ({ open, onClose, title, children }: SideDrawerProps) => {
       role="presentation"
     >
       <div
-        className="ml-auto flex h-full w-full max-w-xl flex-col bg-surface text-text-primary shadow-elevated [color-scheme:dark] sm:rounded-l-xl"
+        className="ml-auto flex h-full w-full max-w-xl flex-col bg-surface text-text-primary shadow-elevated sm:rounded-l-xl"
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
@@ -63,7 +63,7 @@ const SideDrawer = ({ open, onClose, title, children }: SideDrawerProps) => {
             <X className="h-[18px] w-[18px]" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 [scrollbar-color:rgba(230,236,242,0.14)_transparent] [scrollbar-width:thin] sm:px-6 sm:pb-6">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 [scrollbar-color:rgb(var(--c-contrast)/0.14)_transparent] [scrollbar-width:thin] sm:px-6 sm:pb-6">
           {children}
         </div>
       </div>

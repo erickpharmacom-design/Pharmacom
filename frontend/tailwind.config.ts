@@ -1,32 +1,40 @@
 import type { Config } from 'tailwindcss';
 
-// Paleta tirada do logo da Pharmacom (azul #1FA8FF e prata #E6ECF2 sobre fundo escuro).
-// Os nomes antigos (primary, surface, text-primary...) continuam valendo para todas as telas.
+// Paleta tirada do logo da Pharmacom (azul #1FA8FF e prata #E6ECF2). Cada cor é uma variável
+// CSS por tema (ver :root e :root[data-theme='light'] em src/styles/global.css), então as
+// mesmas classes (bg-background, text-primary...) servem para o tema claro e o escuro.
+const token = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
+
 const config: Config = {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
-  darkMode: 'class',
+  darkMode: ['selector', ':root:not([data-theme="light"])'],
   theme: {
     extend: {
       colors: {
-        primary: '#1FA8FF',
-        'primary-dark': '#0B86D6',
-        background: '#070B11',
-        surface: '#0E1520',
-        'surface-raised': '#131C29',
-        line: '#1A2330',
-        'text-primary': '#E6ECF2',
-        'text-secondary': '#8A97A8',
-        'text-muted': '#5D6878',
+        primary: token('primary'),
+        'primary-hover': token('primary-hover'),
+        'primary-dark': token('primary-dark'),
+        'on-primary': token('on-primary'),
+        background: token('background'),
+        surface: token('surface'),
+        'surface-raised': token('surface-raised'),
+        line: token('line'),
+        'text-primary': token('text-primary'),
+        'text-secondary': token('text-secondary'),
+        'text-muted': token('text-muted'),
         'accent-metal': '#BFC3C7',
-        ok: '#3DD68C',
-        warn: '#F5B544',
-        danger: '#F2545B'
+        ok: token('ok'),
+        warn: token('warn'),
+        danger: token('danger'),
+        // Sobreposições translúcidas (bg-white/[0.045], hover...) usam a cor de contraste do tema:
+        // branco no escuro, tinta escura no claro. Branco literal: bg-[#fff].
+        white: token('contrast')
       },
       fontFamily: {
         sans: ['"IBM Plex Sans"', 'system-ui', '-apple-system', 'sans-serif']
       },
       boxShadow: {
-        elevated: '0 24px 64px rgba(0,0,0,0.5)',
+        elevated: 'var(--shadow-elevated)',
         card: 'none'
       },
       borderRadius: {

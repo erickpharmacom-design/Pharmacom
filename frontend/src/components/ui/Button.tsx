@@ -13,15 +13,16 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 // Um acento só (azul Pharmacom) para a ação principal; o resto é discreto.
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-primary text-[#04121F] hover:bg-[#4DBAFF] active:bg-primary-dark',
+  primary: 'bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-dark',
   secondary: 'bg-white/[0.06] text-text-primary hover:bg-white/[0.1]',
   ghost: 'text-text-secondary hover:bg-white/[0.06] hover:text-text-primary',
   danger: 'text-danger hover:bg-danger/10'
 };
 
 const SIZES: Record<Size, { base: string; icon: string }> = {
-  sm: { base: 'h-8 px-3 text-[13px] gap-1.5', icon: 'h-8 w-8' },
-  md: { base: 'h-10 px-4 text-sm gap-2', icon: 'h-10 w-10' }
+  // Celular: alvo de toque maior (44px no md, diretriz da Apple); desktop mantém a densidade.
+  sm: { base: 'h-10 px-3 text-[13px] gap-1.5 sm:h-8', icon: 'h-10 w-10 sm:h-8 sm:w-8' },
+  md: { base: 'h-11 px-4 text-[15px] gap-2 sm:h-10 sm:text-sm', icon: 'h-11 w-11 sm:h-10 sm:w-10' }
 };
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(

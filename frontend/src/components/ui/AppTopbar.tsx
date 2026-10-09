@@ -1,26 +1,77 @@
-import { LogOut } from 'lucide-react';
-import pharmacomLabsLogo from '@/assets/brand/pharmacom-labs-logo.svg';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import clsx from 'clsx';
+import { navItems } from '@/constants/nav';
 
-interface AppTopbarProps {
-  onLogout: () => void;
-  logoutLoading?: boolean;
-}
+const titleFor = (pathname: string) => navItems.find((item) => pathname.startsWith(item.path))?.label ?? 'Pharmacom';
 
-// Só no celular: marca à esquerda e sair à direita. A navegação fica na barra inferior.
-const AppTopbar = ({ onLogout, logoutLoading = false }: AppTopbarProps) => {
+/**
+ * Barra de navegação do celular, como no iOS: com o título grande da página (PageHeader,
+ * marcado com data-large-title) visível, a barra fica transparente e sem título; ao rolar e o
+ * título grande sair da tela, ela vira material translúcido com o título pequeno centralizado.
+ */
+const AppTopbar = () => {
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState(false);
+  const title = titleFor(location.pathname);
+
+  useEffect(() => {
+    let observer: IntersectionObserver | null = null;
+    let observed: Element | null = null;
+
+    const attach = () => {
+      const target = document.querySelector('[data-large-title]');
+      if (target === observed) return;
+      observer?.disconnect();
+      observed = target;
+      if (!target) {
+        setCollapsed(true);
+        return;
+      }
+      // A barra ocupa 44px + área segura: o título "sai" quando passa por baixo dela.
+      observer = new IntersectionObserver(([entry]) => setCollapsed(!entry.isIntersecting), {
+        rootMargin: '-52px 0px 0px 0px',
+        threshold: 0
+      });
+      observer.observe(target);
+    };
+
+    attach();
+    // Páginas que carregam dados montam o cabeçalho depois: reconecta quando ele aparece
+    // (no máximo uma verificação por quadro, para não pesar em listas grandes).
+    let frame = 0;
+    const mutations = new MutationObserver(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        attach();
+      });
+    });
+    mutations.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      mutations.disconnect();
+      observer?.disconnect();
+    };
+  }, [location.pathname]);
+
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-background/90 backdrop-blur-xl lg:hidden">
-      <div className="flex h-14 items-center justify-between gap-2 px-4">
-        <img src={pharmacomLabsLogo} alt="Pharmacom" className="h-7 w-auto" />
-        <button
-          type="button"
-          onClick={onLogout}
-          disabled={logoutLoading}
-          className="-mr-2 inline-flex h-10 w-10 items-center justify-center rounded-lg text-text-secondary transition-colors hover:text-text-primary disabled:cursor-wait disabled:opacity-60"
-          aria-label="Sair da conta"
+    <header
+      className={clsx(
+        'sticky top-0 z-30 select-none pt-[env(safe-area-inset-top)] transition-colors duration-200 lg:hidden',
+        collapsed ? 'border-b border-line bg-background/80 backdrop-blur-xl backdrop-saturate-150' : 'border-b border-transparent bg-background'
+      )}
+    >
+      <div className="flex h-11 items-center justify-center px-4">
+        <p
+          className={clsx(
+            'truncate text-[17px] font-semibold text-text-primary transition-opacity duration-200',
+            collapsed ? 'opacity-100' : 'opacity-0'
+          )}
+          aria-hidden={!collapsed}
         >
-          <LogOut className="h-[18px] w-[18px]" />
-        </button>
+          {title}
+        </p>
       </div>
     </header>
   );

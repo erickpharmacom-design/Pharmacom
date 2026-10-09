@@ -2,26 +2,85 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Temas: os tokens são canais RGB ("R G B") lidos pelo Tailwind com rgb(var(--c-x) / alpha).
+   Escuro é o padrão; <html data-theme="light"> troca tudo. O tema é aplicado antes da
+   primeira pintura por um script em index.html (sem piscar). */
 :root {
   color-scheme: dark;
   /* Paleta do logo Pharmacom: azul #1FA8FF + prata #E6ECF2 sobre azul-noite. */
-  --color-primary: #1fa8ff;
-  --color-primary-dark: #0b86d6;
-  --color-background: #070b11;
-  --color-surface: #0e1520;
-  --color-surface-elevated: #131c29;
-  --color-line: #1a2330;
-  --color-text-primary: #e6ecf2;
-  --color-text-secondary: #8a97a8;
-  --color-accent-metal: #bfc3c7;
+  --c-primary: 31 168 255;
+  --c-primary-hover: 77 186 255;
+  --c-primary-dark: 11 134 214;
+  --c-on-primary: 4 18 31;
+  --c-background: 7 11 17;
+  --c-surface: 14 21 32;
+  --c-surface-raised: 19 28 41;
+  --c-line: 26 35 48;
+  --c-text-primary: 230 236 242;
+  --c-text-secondary: 138 151 168;
+  --c-text-muted: 93 104 120;
+  --c-ok: 61 214 140;
+  --c-warn: 245 181 68;
+  --c-danger: 242 84 91;
+  /* "Contraste": base das sobreposições (bg-white/[x]) — branco no escuro, tinta no claro. */
+  --c-contrast: 255 255 255;
+  --shadow-elevated: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --autofill-bg: #161d27;
+  /* Gráficos: azul da marca, neutros e status. */
+  --chart-1: 31 168 255;
+  --chart-2: 191 195 199;
+  --chart-3: 61 214 140;
+  --chart-4: 245 181 68;
+  --chart-5: 124 203 255;
+  --chart-6: 138 151 168;
+  --chart-7: 11 134 214;
+  --chart-other: 93 104 120;
+
+  --color-primary: rgb(var(--c-primary));
+  --color-background: rgb(var(--c-background));
+  --color-surface: rgb(var(--c-surface));
+  --color-line: rgb(var(--c-line));
+  --color-text-primary: rgb(var(--c-text-primary));
+  --color-text-secondary: rgb(var(--c-text-secondary));
   --overlay-spacing: clamp(1rem, 2vw, 1.5rem);
   --scrollbar-size: 10px;
   --scrollbar-size-compact: 8px;
   --scrollbar-track: transparent;
-  --scrollbar-track-hover: rgba(255, 255, 255, 0.04);
-  --scrollbar-thumb: rgba(230, 236, 242, 0.14);
-  --scrollbar-thumb-hover: rgba(230, 236, 242, 0.26);
-  --scrollbar-thumb-active: rgba(31, 168, 255, 0.7);
+  --scrollbar-track-hover: rgb(var(--c-contrast) / 0.04);
+  --scrollbar-thumb: rgb(var(--c-contrast) / 0.14);
+  --scrollbar-thumb-hover: rgb(var(--c-contrast) / 0.26);
+  --scrollbar-thumb-active: rgb(var(--c-primary) / 0.7);
+}
+
+/* Claro: mesma marca, azul mais escuro para texto legível em fundo branco (4,7:1),
+   como o azul do sistema da Apple (#007AFF claro / #0A84FF escuro). */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --c-primary: 0 119 204;
+  --c-primary-hover: 0 102 176;
+  --c-primary-dark: 0 90 156;
+  --c-on-primary: 255 255 255;
+  --c-background: 247 249 251;
+  --c-surface: 255 255 255;
+  --c-surface-raised: 255 255 255;
+  --c-line: 228 233 240;
+  --c-text-primary: 11 20 36;
+  --c-text-secondary: 91 102 118;
+  --c-text-muted: 138 148 163;
+  --c-ok: 14 124 69;
+  --c-warn: 161 92 7;
+  --c-danger: 198 47 55;
+  --c-contrast: 11 20 36;
+  --shadow-elevated: 0 16px 48px rgba(11, 20, 36, 0.14), 0 2px 6px rgba(11, 20, 36, 0.06);
+  --autofill-bg: #eef1f5;
+  --chart-1: 0 119 204;
+  --chart-2: 120 132 148;
+  --chart-3: 14 150 84;
+  --chart-4: 201 138 18;
+  --chart-5: 84 172 232;
+  --chart-6: 168 178 192;
+  --chart-7: 0 82 145;
+  --chart-other: 196 204 214;
 }
 
 :focus-visible {
@@ -62,7 +121,7 @@ body::-webkit-scrollbar-thumb,
 #root::-webkit-scrollbar-thumb {
   background-color: var(--scrollbar-thumb);
   border-radius: 999px;
-  border: 2px solid rgba(7, 13, 22, 0.92);
+  border: 2px solid var(--color-background);
 }
 
 body {
@@ -154,7 +213,7 @@ body {
   border: 0;
   border-radius: 0.9rem;
   padding-right: 3.75rem;
-  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34);
+  box-shadow: var(--shadow-elevated);
 }
 
 .pharmacom-toaster [data-sonner-toast][data-styled='true']::before {
@@ -247,7 +306,7 @@ body {
 .scroll-area::-webkit-scrollbar-thumb {
   background-color: var(--scrollbar-thumb);
   border-radius: 9999px;
-  border: 2px solid rgba(8, 16, 28, 0.9);
+  border: 2px solid var(--color-background);
 }
 
 .scroll-area:hover::-webkit-scrollbar-track {
@@ -332,12 +391,12 @@ body {
 }
 
 .table-grid tbody tr:hover td {
-  background: rgba(230, 236, 242, 0.03);
+  background: rgb(var(--c-contrast) / 0.03);
 }
 
 .table-scroll-area:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px rgba(97, 193, 255, 0.6);
+  box-shadow: inset 0 0 0 2px rgb(var(--c-primary) / 0.6);
 }
 
 .table-scroll-area {
@@ -360,7 +419,7 @@ body {
 .table-scroll-area::-webkit-scrollbar-thumb {
   background-color: var(--scrollbar-thumb);
   border-radius: 999px;
-  border: 2px solid rgba(8, 16, 28, 0.92);
+  border: 2px solid var(--color-background);
 }
 
 .table-scroll-area:hover::-webkit-scrollbar-track {
@@ -545,8 +604,8 @@ input:-webkit-autofill:hover,
 input:-webkit-autofill:focus,
 textarea:-webkit-autofill,
 select:-webkit-autofill {
-  -webkit-box-shadow: 0 0 0 1000px #161d27 inset;
-  -webkit-text-fill-color: #e6ecf2;
+  -webkit-box-shadow: 0 0 0 1000px var(--autofill-bg) inset;
+  -webkit-text-fill-color: var(--color-text-primary);
   transition: background-color 9999s ease-in-out 0s;
 }
 
@@ -594,5 +653,62 @@ select:-webkit-autofill {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* ── Celular com cara de app (padrões do iOS) ─────────────────────────────── */
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Sem o atraso do toque duplo (zoom) em controles. */
+a, button, [role='button'], [role='radio'], [role='tab'], label, summary {
+  touch-action: manipulation;
+}
+
+@media (max-width: 767px) {
+  /* Safari aumenta o zoom ao focar campo com fonte < 16px: no celular os campos usam 16px. */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Alvo de toque mínimo de 44px (diretriz da Apple). */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select {
+    min-height: 44px;
+  }
+}
+
+/* Telas de toque: o feedback é ao pressionar (não há hover). */
+@media (hover: none) {
+  :is(a, button, [role='button'], [role='radio'], [role='tab'], li[class*='cursor-pointer']):active:not(:disabled) {
+    opacity: 0.6;
+    transition: opacity 0s;
+  }
+}
+
+/* Folha (modal) subindo da base com a curva do iOS; no desktop, só aparece. */
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes sheet-fade {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.sheet-enter {
+  animation: sheet-up 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (min-width: 640px) {
+  .sheet-enter {
+    animation: sheet-fade 0.18s ease-out;
   }
 }

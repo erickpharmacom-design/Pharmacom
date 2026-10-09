@@ -146,7 +146,7 @@ const ToggleRow = ({
       <span className="block text-[12.5px] text-text-secondary">{description}</span>
     </span>
     <span className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition-colors ${checked ? 'bg-primary' : 'bg-white/15'}`} aria-hidden="true">
-      <span className={`block h-4 w-4 rounded-full bg-white transition-transform ${checked ? 'translate-x-4' : ''}`} />
+      <span className={`block h-4 w-4 rounded-full bg-[#fff] transition-transform ${checked ? 'translate-x-4' : ''}`} />
     </span>
   </button>
 );
