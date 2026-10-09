@@ -253,4 +253,13 @@ export const contactsRoutes: FastifyPluginAsync<ContactsRoutesOptions> = async (
       });
     },
   );
+
+  app.post<{ Body: { search?: string } | undefined }>(
+    '/clients/get-all-clients',
+    {
+      config: READ_RATE_LIMIT,
+      schema: { body: { type: 'object', properties: { search: { type: 'string', maxLength: 200 } } } },
+    },
+    async (request) => repo.searchClientsWithAddress(request.body?.search?.trim() || null),
+  );
 };

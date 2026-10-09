@@ -48,6 +48,8 @@ export interface CatalogRepository {
   getProductGroups(input: { limit: number; page: number }): Promise<unknown>;
   createProductGroup(input: { name: string; description: string | null; isActive: boolean }): Promise<unknown>;
   updateMinimumStock(productId: string, minimumStock: number): Promise<void>;
+  getMetaProducts(search: string | null): Promise<unknown>;
+  createBrand(input: { name: string; description: string | null; logoUrl: string | null; isActive: boolean }): Promise<unknown>;
 }
 
 const cast = (type: FieldType) => (type === 'text' ? '' : `::${type}`);
@@ -107,5 +109,16 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepos
         [productId, minimumStock],
       );
     },
+
+    // Produtos do catálogo da Meta com estoque, para a tela de envio de catálogo / venda manual.
+    getMetaProducts: (search) =>
+      list(LIST('catalog.get_available_meta_catalog_products(p_search => $1)'), [search]),
+
+    // Recusa nome repetido com RAISE ('Já existe uma marca com esse nome').
+    createBrand: ({ name, description, logoUrl, isActive }) =>
+      result(
+        'select to_jsonb(t) as result from catalog.create_brand(p_name => $1, p_description => $2, p_logo_url => $3, p_is_active => $4::boolean) t',
+        [name, description, logoUrl, isActive],
+      ),
   };
 }

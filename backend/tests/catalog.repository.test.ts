@@ -69,3 +69,14 @@ test('estoque mínimo usa os nomes de parâmetro da função', async () => {
   assert.equal(db.calls[0].sql, 'select catalog.update_minimum_stock_service_role(product_id => $1::bigint, minimum_stock => $2::numeric) as result');
   assert.deepEqual(db.calls[0].params, ['5', 3]);
 });
+
+test('getMetaProducts e createBrand chamam as funções existentes', async () => {
+  const db = fakeDb(() => [{ result: [] }]);
+  const repo = createPgCatalogRepository(db as never);
+  await repo.getMetaProducts('dianabol');
+  await repo.createBrand({ name: 'Landerlan', description: null, logoUrl: null, isActive: true });
+  assert.equal(db.calls[0].sql, "select coalesce(jsonb_agg(t), '[]'::jsonb) as result from catalog.get_available_meta_catalog_products(p_search => $1) t");
+  assert.deepEqual(db.calls[0].params, ['dianabol']);
+  assert.equal(db.calls[1].sql, 'select to_jsonb(t) as result from catalog.create_brand(p_name => $1, p_description => $2, p_logo_url => $3, p_is_active => $4::boolean) t');
+  assert.deepEqual(db.calls[1].params, ['Landerlan', null, null, true]);
+});

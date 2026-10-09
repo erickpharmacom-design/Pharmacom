@@ -27,6 +27,7 @@ export interface ContactsRepository {
   createOrUpdateSupplier(fields: Fields): Promise<unknown>;
   deactivateSupplier(supplierId: string): Promise<DeactivateResult | null>;
   getSellers(filter: SellersFilter): Promise<unknown>;
+  searchClientsWithAddress(search: string | null): Promise<unknown>;
 }
 
 // Campos na ordem dos parâmetros das funções existentes; o tipo define o cast SQL.
@@ -143,5 +144,9 @@ export function createPgContactsRepository(db: Pick<Pool, 'query'>): ContactsRep
         ),
         [id, name, email, phone, isActive, limit, offset],
       ),
+
+    // Busca de clientes da tela de envio de catálogo / venda manual (endereço de entrega ou principal).
+    searchClientsWithAddress: (search) =>
+      list(LIST('contacts.search_clients_with_address(p_search => $1)'), [search]),
   };
 }

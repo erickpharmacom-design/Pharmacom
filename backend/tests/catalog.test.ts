@@ -22,6 +22,8 @@ function makeCatalogRepo(overrides: Partial<CatalogRepository> = {}) {
     getProductGroups: track('getProductGroups', [{ id: 4, name: 'Orais' }]),
     createProductGroup: track('createProductGroup', { success: true, message: 'Grupo de produto criado com sucesso', product_group: { id: 9 } }),
     updateMinimumStock: track('updateMinimumStock', undefined) as CatalogRepository['updateMinimumStock'],
+    getMetaProducts: track('getMetaProducts', [{ product_id: 1, title: 'Dianabol', stock: 3 }]),
+    createBrand: track('createBrand', { id: 8, name: 'Landerlan' }),
     ...overrides,
   };
   return { repo, calls };
@@ -172,5 +174,40 @@ test('grupo duplicado barrado pelo banco vira 409, não 500', async () => {
   const res = await app.inject(post('create_product_group', { name: 'Orais' }));
   assert.equal(res.statusCode, 409);
   assert.deepEqual(res.json(), { success: false, message: 'Já existe um cadastro com esses dados.' });
+  await app.close();
+});
+
+test('get-meta-products repassa a busca (vazia vira null)', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('get-meta-products', { search: ' dianabol ' }));
+  assert.deepEqual(res.json(), [{ product_id: 1, title: 'Dianabol', stock: 3 }]);
+  await app.inject(post('get-meta-products', { search: '  ' }));
+  assert.deepEqual(calls, [['getMetaProducts', ['dianabol']], ['getMetaProducts', [null]]]);
+  await app.close();
+});
+
+test('create_brand cria e responde no formato que o front lê', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('create_brand', { name: ' Landerlan ', description: null, logo_url: null, is_active: true }));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), { success: true, message: 'Marca criada com sucesso.', payload: [{ id: 8, name: 'Landerlan' }] });
+  assert.deepEqual(calls, [['createBrand', [{ name: 'Landerlan', description: null, logoUrl: null, isActive: true }]]]);
+  await app.close();
+});
+
+test('create_brand com id (edição) é recusado em vez de criar duplicada', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('create_brand', { id: 3, brand_id: 3, p_brand_id: 3, name: 'Landerlan' }));
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(calls, []);
+  await app.close();
+});
+
+test('marca repetida volta 400 com a mensagem do banco (o front aceita "já existe")', async () => {
+  const error = Object.assign(new Error('Já existe uma marca com esse nome'), { code: 'P0001' });
+  const { app } = await appWith(makeCatalogRepo({ createBrand: async () => { throw error; } }));
+  const res = await app.inject(post('create_brand', { name: 'Landerlan' }));
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.json(), { success: false, message: 'Já existe uma marca com esse nome' });
   await app.close();
 });

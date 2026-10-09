@@ -183,7 +183,62 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
     },
   );
 
+  // Só produtos ativos, publicados no catálogo da Meta e com saldo em estoque.
+  app.post<{ Body: { search?: string } | undefined }>(
+    '/catalog/get-meta-products',
+    {
+      config: READ_RATE_LIMIT,
+      schema: { body: { type: 'object', properties: { search: { type: 'string', maxLength: 200 } } } },
+    },
+    async (request) => repo.getMetaProducts(request.body?.search?.trim() || null),
+  );
+
   // ── Marcas ──────────────────────────────────────────────────────────────────
+
+  // Só cria. A edição de marca usa a mesma rota na Hyperflow (o front manda id) e não existe
+  // função de edição no banco: com id, recusa em vez de criar uma marca duplicada.
+  app.post<{
+    Body: { name: string; description?: string | null; logo_url?: string | null; is_active?: boolean | null; id?: unknown; brand_id?: unknown; p_brand_id?: unknown };
+  }>(
+    '/catalog/create_brand',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['name'],
+          properties: {
+            name: { type: 'string', minLength: 1, maxLength: 200 },
+            description: text,
+            logo_url: text,
+            is_active: boolean,
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const body = request.body;
+      if (body.id != null || body.brand_id != null || body.p_brand_id != null) {
+        return reply.code(400).send({ success: false, message: 'Edição de marca não disponível nesta rota.' });
+      }
+      const name = body.name.trim();
+      if (!name) {
+        return reply.code(400).send({ success: false, message: 'Informe o nome da marca.' });
+      }
+      let row: unknown;
+      try {
+        row = await repo.createBrand({
+          name,
+          description: body.description?.trim() || null,
+          logoUrl: body.logo_url || null,
+          isActive: body.is_active ?? true,
+        });
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+      return { success: true, message: 'Marca criada com sucesso.', payload: [row] };
+    },
+  );
 
   app.post<{ Body: { p_limit?: number; p_page?: number } }>(
     '/catalog/list_active_brands',
