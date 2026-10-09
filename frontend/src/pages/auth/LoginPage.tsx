@@ -128,18 +128,20 @@ const LoginPage = () => {
   const fieldCls =
     'h-11 w-full rounded-lg bg-white/[0.045] px-3.5 text-[15px] text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
 
-  // Uma coluna só, alinhada à esquerda: logo, título, campos e botão no mesmo eixo.
-  // O bloco fica um pouco acima do centro (centro óptico) em vez de no centro matemático.
+  // Uma coluna de 340px: logo, título e subtítulo centralizados; campos e botão na largura
+  // toda, com rótulos à esquerda. O bloco fica um pouco acima do centro (centro óptico).
   return (
     <div className="login-view flex min-h-[100dvh] flex-col bg-background font-sans text-text-primary selection:bg-primary/30">
       <main className="flex flex-1 items-center justify-center px-6 pb-[max(14vh,3rem)] pt-12">
         <div className="w-full max-w-[340px]">
-          <AnimatedLogo className="h-auto w-[136px]" />
+          <div className="flex flex-col items-center text-center">
+            <AnimatedLogo className="h-auto w-[152px]" />
 
-          <h1 className="mt-12 text-[1.625rem] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
-            Acessar o Hub
-          </h1>
-          <p className="mt-2 text-sm text-text-secondary">Entre com seu e-mail e senha.</p>
+            <h1 className="mt-10 text-[1.625rem] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+              Acessar o Hub
+            </h1>
+            <p className="mt-2 text-sm text-text-secondary">Entre com seu e-mail e senha.</p>
+          </div>
 
           <form className="mt-8" onSubmit={handleSubmit}>
             <div className="space-y-5">
