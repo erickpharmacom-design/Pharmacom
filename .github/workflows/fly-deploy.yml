@@ -1,0 +1,41 @@
+# Deploy do backend no Fly (app pharmacom-hub-api, org Pharmacom) a cada merge na main
+# que mexa em backend/. Precisa do secret FLY_API_TOKEN no repositório:
+#   fly tokens create deploy -a pharmacom-hub-api
+# Também dá para rodar à mão em Actions → "Deploy backend (Fly)" → Run workflow.
+name: Deploy backend (Fly)
+
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**']
+  workflow_dispatch:
+
+# Um deploy por vez; um merge novo espera o anterior terminar.
+concurrency:
+  group: fly-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # Testes sem banco (repositórios falsos): nunca tocam a produção.
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - run: flyctl deploy --remote-only --ha=false
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
