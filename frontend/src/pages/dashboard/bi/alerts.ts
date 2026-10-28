@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, PackageX, TrendingDown, Wallet, type LucideIcon } from 'lucide-react';
 import { getCurrentUserId } from '@/lib/api';
+import { getAlertReads, markAlertsRead, SEED_SIGNATURE, type AlertReadsState } from '@/services/alerts.service';
 import { LOW_BALANCE } from '../MelhorEnvioBalanceCard';
 import { useCrmIndicators, useMelhorEnvioBalance, useSalesScoreboard } from '../dashboardQueries';
 import { brl, brlCompact, num, pct, share } from './format';
@@ -110,54 +112,63 @@ export const useAttentionAlerts = () => {
     return list;
   }, [scoreboard.data, crm.data, balance.data, balance.error]);
 
-  return { alerts, loading: scoreboard.isPending || crm.isPending };
+  return {
+    alerts,
+    loading: scoreboard.isPending || crm.isPending,
+    /** Todas as fontes responderam (com dado ou erro): a lista de alertas está completa. */
+    settled: !scoreboard.isPending && !crm.isPending && !balance.isPending
+  };
 };
 
-// ─── Leituras (por usuário, neste navegador) ──────────────────────────────────
+// ─── Leituras (por usuário, no banco: valem em qualquer aparelho) ─────────────
 
-const READ_EVENT = 'pharmacom:alerts-read';
-const storageKey = () => `pharmacom:alerts-read:v1:${getCurrentUserId() || 'anon'}`;
+const readsKey = (userId: string) => ['alert-reads', userId] as const;
 
-const loadRead = (): Set<string> => {
-  try {
-    const raw = window.localStorage.getItem(storageKey());
-    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
-  } catch {
-    return new Set();
-  }
-};
+/**
+ * Quais alertas o usuário marcou como lidos; o sino e a Visão executiva dividem o mesmo cache.
+ * Na primeira vez do usuário, tudo o que já está na tela começa como lido.
+ */
+export const useAlertReads = (alerts: AttentionAlert[], settled: boolean) => {
+  const userId = getCurrentUserId() || 'anon';
+  const queryClient = useQueryClient();
+  const key = readsKey(userId);
+  const reads = useQuery({ queryKey: key, queryFn: getAlertReads, staleTime: 60_000 });
 
-const saveRead = (read: Set<string>) => {
-  try {
-    // Guarda só as últimas leituras para a lista não crescer sem fim.
-    window.localStorage.setItem(storageKey(), JSON.stringify([...read].slice(-200)));
-  } catch {
-    // Armazenamento bloqueado: a leitura vale só até recarregar a página.
-  }
-  window.dispatchEvent(new Event(READ_EVENT));
-};
-
-/** Quais alertas o usuário marcou como lidos; sincroniza entre o sino e a Visão executiva. */
-export const useAlertReads = () => {
-  const [read, setRead] = useState<Set<string>>(loadRead);
-
-  useEffect(() => {
-    const sync = () => setRead(loadRead());
-    window.addEventListener(READ_EVENT, sync);
-    window.addEventListener('storage', sync);
-    return () => {
-      window.removeEventListener(READ_EVENT, sync);
-      window.removeEventListener('storage', sync);
-    };
-  }, []);
+  const mutation = useMutation({
+    mutationFn: markAlertsRead,
+    onMutate: async (signatures: string[]) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<AlertReadsState>(key);
+      queryClient.setQueryData<AlertReadsState>(key, (current) => ({
+        signatures: [...new Set([...(current?.signatures ?? []), ...signatures.filter((item) => item !== SEED_SIGNATURE)])],
+        seeded: (current?.seeded ?? false) || signatures.includes(SEED_SIGNATURE)
+      }));
+      return { previous };
+    },
+    onError: (_error, _signatures, context) => {
+      if (context?.previous) queryClient.setQueryData(key, context.previous);
+    }
+  });
+  const { mutate } = mutation;
 
   const markRead = useCallback((signatures: string[]) => {
-    const next = loadRead();
-    signatures.forEach((signature) => next.add(signature));
-    saveRead(next);
-  }, []);
+    if (signatures.length) mutate(signatures);
+  }, [mutate]);
 
-  const isRead = useCallback((alert: AttentionAlert) => read.has(alert.signature), [read]);
+  // Primeira vez: marca como lido o que está na tela, depois que todas as fontes responderam.
+  const seeding = useRef(false);
+  useEffect(() => {
+    if (!reads.data || reads.data.seeded || !settled || seeding.current) return;
+    seeding.current = true;
+    markRead([SEED_SIGNATURE, ...alerts.map((alert) => alert.signature)]);
+  }, [reads.data, settled, alerts, markRead]);
+
+  const read = useMemo(() => new Set(reads.data?.signatures ?? []), [reads.data]);
+  // Sem a resposta do banco (ou antes da primeira marcação), nada aparece como não lido.
+  const isRead = useCallback(
+    (alert: AttentionAlert) => !reads.data || !reads.data.seeded || read.has(alert.signature),
+    [reads.data, read]
+  );
 
   return { isRead, markRead };
 };

@@ -1,3 +1,4 @@
+import { createPgAlertReads } from './alerts/alert-reads.js';
 import { buildApp } from './app.js';
 import { createBroadcastSender } from './broadcasts/broadcasts.js';
 import { createPgAuthRepository } from './auth/auth.repository.js';
@@ -67,6 +68,7 @@ const app = await buildApp({
       : null,
   },
   webhooks: { repo: createPgPaymentsRepository(pool), queue },
+  alertReads: createPgAlertReads(pool),
   log: true,
 });
 

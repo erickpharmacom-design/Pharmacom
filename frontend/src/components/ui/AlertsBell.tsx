@@ -17,8 +17,8 @@ interface AlertsBellProps {
 /** Sino com os pontos de atenção: mostra os não lidos e deixa marcar como lido. */
 const AlertsBell = ({ className, children, side = 'right' }: AlertsBellProps) => {
   const navigate = useNavigate();
-  const { alerts, loading } = useAttentionAlerts();
-  const { isRead, markRead } = useAlertReads();
+  const { alerts, loading, settled } = useAttentionAlerts();
+  const { isRead, markRead } = useAlertReads(alerts, settled);
   const unread = alerts.filter((alert) => !isRead(alert));
   const hasDanger = unread.some((alert) => alert.tone === 'danger');
 
@@ -145,7 +145,7 @@ const AlertsBell = ({ className, children, side = 'right' }: AlertsBellProps) =>
             </div>
           )}
           <p className="border-t border-white/[0.06] px-3 py-2 text-[11.5px] text-text-muted">
-            Clique num ponto para abrir. Se ele mudar, volta a aparecer como não lido.
+            Clique num ponto para abrir. A leitura vale em qualquer aparelho; se o ponto mudar, volta como não lido.
           </p>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
