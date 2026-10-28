@@ -13,6 +13,7 @@ import { formatCurrency, formatPhoneBR } from '@/utils/format';
 import { useQueryClient } from '@tanstack/react-query';
 import { getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
 import RetryLabelButton from '@/components/orders/RetryLabelButton';
+import MelhorEnvioBalanceCard from './MelhorEnvioBalanceCard';
 import { requestFresh } from '@/lib/freshRequests';
 import { updateCachedOrders } from '@/utils/orderCache';
 import { dashboardKeys, errorMessage, useRefreshDashboard, useSalesOrders } from './dashboardQueries';
@@ -572,7 +573,7 @@ const DashboardPage = () => {
   if (loading) {
     return (
       <div className="space-y-5 lg:space-y-6">
-        <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} compact />
+        <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} action={<MelhorEnvioBalanceCard />} compact />
         <SalesScoreboard />
         <TopSellersCard />
         <AthletePerformanceSection />
@@ -589,6 +590,7 @@ const DashboardPage = () => {
       <PageHeader
         title="Início"
         description={`Vendas de ${dateRangeLabel}`}
+        action={<MelhorEnvioBalanceCard />}
         compact
       />
 

@@ -2,7 +2,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { SessionValidator } from '../auth/session-validator.js';
 import type { TtlCache } from '../cache/ttl-cache.js';
 import { bearerToken, requireClientId } from '../http/guards.js';
-import type { MelhorEnvioClient } from '../melhor-envio/melhor-envio.client.js';
+import { type MelhorEnvioClient, MelhorEnvioError } from '../melhor-envio/melhor-envio.client.js';
 import type { DashboardRepository } from './dashboard.repository.js';
 
 export interface DashboardRoutesOptions {
@@ -25,6 +25,7 @@ const TTL = {
   athletesPerformance: 5 * MINUTE,
   sales: 15 * SECOND,
   ordersWithSellers: 15 * SECOND,
+  melhorEnvioBalance: MINUTE,
 };
 
 const READ_RATE_LIMIT = { rateLimit: { max: 120, timeWindow: '1 minute' } };
@@ -199,6 +200,29 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
         cache.invalidate('athletes-performance');
       }
       return result;
+    },
+  );
+
+  // Saldo da conta do Melhor Envio (paga os fretes): card do Início.
+  app.post(
+    '/melhor_envio/get_balance',
+    { config: READ_RATE_LIMIT },
+    async (request, reply) => {
+      if (!melhorEnvio) {
+        return reply.code(503).send({ success: false, message: 'Integração com o Melhor Envio não configurada.' });
+      }
+      try {
+        const balance = await cached(request, 'melhor-envio:balance', TTL.melhorEnvioBalance, () => melhorEnvio.balance());
+        return { success: true, ...balance };
+      } catch (error) {
+        request.log.error({ err: error }, 'falha ao consultar saldo no Melhor Envio');
+        const status = error instanceof MelhorEnvioError ? error.status : 0;
+        const message =
+          status === 401 || status === 403
+            ? 'O token do Melhor Envio não tem permissão para consultar o saldo.'
+            : 'Não foi possível consultar o saldo no Melhor Envio.';
+        return reply.code(502).send({ success: false, message });
+      }
     },
   );
 

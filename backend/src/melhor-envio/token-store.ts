@@ -70,7 +70,8 @@ export function createMelhorEnvioTokenStore({
   return {
     async current() {
       if (cached && cached.until > now()) return cached.token;
-      const row = await read();
+      // Sem a tabela (banco antes da migration do hub) ou banco fora do ar: vale o token do .env.
+      const row = await read().catch(() => undefined);
       const token = row?.access_token ?? envToken;
       if (!token) throw new Error('Token do Melhor Envio não configurado (MELHOR_ENVIO_TOKEN)');
       cached = { token, until: now() + CACHE_MS };

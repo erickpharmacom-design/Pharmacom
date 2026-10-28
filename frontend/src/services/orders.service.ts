@@ -379,6 +379,36 @@ export const retryLabel = async (saleOrderId: number): Promise<RetryLabelResult>
   };
 };
 
+// ─── Saldo do Melhor Envio ───────────────────────────────────────────────────
+
+export interface MelhorEnvioBalance {
+  balance: number;
+  /** Fretes comprados e ainda reservados, quando o Melhor Envio informa. */
+  reserved: number | null;
+  debts: number | null;
+}
+
+const optionalAmount = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+export const getMelhorEnvioBalance = async (): Promise<MelhorEnvioBalance> => {
+  const accessToken = getAccessToken();
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
+
+  const response = await fetchWithAuth(`${websiteBackendHost}/melhor_envio/get_balance`, {
+    method: 'POST',
+    headers: dashboardHeaders(accessToken),
+    body: '{}',
+  });
+
+  const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!response.ok) throw new Error(getErrorMessage(data) || 'Falha ao consultar o saldo do Melhor Envio.');
+  const balance = optionalAmount(data?.balance);
+  if (balance === null) throw new Error('Resposta sem saldo.');
+  return { balance, reserved: optionalAmount(data?.reserved), debts: optionalAmount(data?.debts) };
+};
+
 // ─── Scoreboard (placar mês atual vs mês anterior) ────────────────────────────
 
 export interface ScoreboardMonthStats {
