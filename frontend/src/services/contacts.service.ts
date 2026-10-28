@@ -1,7 +1,7 @@
 import { Client, ClientDetails, Seller, Supplier } from '@/types/domain';
 import { findClientRecordById } from '@/utils/clientSelection';
 import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
-import { backendClientId, contactsWebsiteHost, getAccessToken, getErrorMessage } from '@/lib/api';
+import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage } from '@/lib/api';
 
 interface ClientsApiRecord {
   id: number;
@@ -167,7 +167,7 @@ export interface CreateSupplierInput {
   isActive: boolean;
 }
 
-const buildWebsiteUrl = (path: string) => `${contactsWebsiteHost}${path}`;
+const buildWebsiteUrl = (path: string) => `${websiteBackendHost}${path}`;
 
 const CLIENTS_ENDPOINT = buildWebsiteUrl('/clients/get_clients');
 const CREATE_CLIENT_ENDPOINT = buildWebsiteUrl('/clients/create_client');
@@ -331,7 +331,7 @@ const requestWithContactsMiddleware = async ({
 }) => {
   const accessToken = getAccessToken();
 
-  if (!contactsWebsiteHost || !backendClientId) {
+  if (!websiteBackendHost || !backendClientId) {
     throw new Error('Configuração do serviço indisponível. Tente novamente em instantes.');
   }
 

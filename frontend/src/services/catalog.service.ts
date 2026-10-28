@@ -1,4 +1,4 @@
-import { backendClientId, websiteBackendHost, operationsWebsiteHost, getAccessToken, getCurrentUserId, getCurrentUserName, getErrorMessage } from '@/lib/api';
+import { backendClientId, websiteBackendHost, getAccessToken, getCurrentUserId, getCurrentUserName, getErrorMessage } from '@/lib/api';
 import {
   buildManualSaleInsuranceFields,
   calculateManualSaleDiscount,
@@ -29,16 +29,7 @@ export interface CatalogClient {
 
 const CATALOG_ID = '955507900848313';
 
-// Estas vão para o backend próprio quando VITE_OPERATIONS_API_URL existe; o resto continua na Hyperflow.
-const OPERATIONS_PATHS = new Set([
-  '/catalog/get-meta-products',
-  '/clients/get-all-clients',
-  '/catalog/send_client_product',
-  '/catalog/send_manual_catalog',
-  '/orders/register_manual_sale',
-]);
-const buildUrl = (path: string) =>
-  `${OPERATIONS_PATHS.has(path) ? operationsWebsiteHost : websiteBackendHost}${path}`;
+const buildUrl = (path: string) => `${websiteBackendHost}${path}`;
 
 const request = async (endpoint: string, body: Record<string, unknown> = {}): Promise<Response> => {
   const accessToken = getAccessToken();

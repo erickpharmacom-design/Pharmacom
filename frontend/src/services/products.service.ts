@@ -4,7 +4,6 @@ import { sanitizeDateLikeFields } from '@/utils/payloadGuards';
 import { calculateSalesMarginRatio } from '@/utils/profitability';
 import {
   backendClientId,
-  catalogWebsiteHost,
   websiteBackendHost,
   getAccessToken,
   getErrorMessage,
@@ -19,64 +18,20 @@ export const getProductGroups = async (): Promise<ProductGroup[]> => productGrou
 export const getSuppliers = async (): Promise<Supplier[]> =>
   suppliers.filter((supplier) => supplier.isActive !== false);
 
-const DEFAULT_CREATE_PRODUCT_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/create-product';
-const CREATE_PRODUCT_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/catalog/create-product`
-  : DEFAULT_CREATE_PRODUCT_ENDPOINT;
-const DEFAULT_UPDATE_PRODUCT_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/update_product';
-const UPDATE_PRODUCT_ENDPOINT = catalogWebsiteHost
-  ? `${catalogWebsiteHost}/catalog/update_product`
-  : DEFAULT_UPDATE_PRODUCT_ENDPOINT;
-const DEFAULT_UPDATE_MINIMUM_STOCK_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/update_minimum_stock_service_role';
-const UPDATE_MINIMUM_STOCK_ENDPOINT = catalogWebsiteHost
-  ? `${catalogWebsiteHost}/catalog/update_minimum_stock_service_role`
-  : DEFAULT_UPDATE_MINIMUM_STOCK_ENDPOINT;
+const CREATE_PRODUCT_ENDPOINT = `${websiteBackendHost}/catalog/create-product`;
+const UPDATE_PRODUCT_ENDPOINT = `${websiteBackendHost}/catalog/update_product`;
+const UPDATE_MINIMUM_STOCK_ENDPOINT = `${websiteBackendHost}/catalog/update_minimum_stock_service_role`;
 
-const DEFAULT_LIST_PRODUCTS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/list_products';
-const LIST_PRODUCTS_ENDPOINT = catalogWebsiteHost
-  ? `${catalogWebsiteHost}/catalog/list_products`
-  : DEFAULT_LIST_PRODUCTS_ENDPOINT;
-const DEFAULT_SEARCH_PRODUCTS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/search_products';
-const SEARCH_PRODUCTS_ENDPOINT = catalogWebsiteHost
-  ? `${catalogWebsiteHost}/catalog/search_products`
-  : DEFAULT_SEARCH_PRODUCTS_ENDPOINT;
+const LIST_PRODUCTS_ENDPOINT = `${websiteBackendHost}/catalog/list_products`;
+const SEARCH_PRODUCTS_ENDPOINT = `${websiteBackendHost}/catalog/search_products`;
 
-const DEFAULT_GET_PRODUCT_GROUPS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/get_product_groups';
-const GET_PRODUCT_GROUPS_ENDPOINT = catalogWebsiteHost
-  ? `${catalogWebsiteHost}/catalog/get_product_groups`
-  : DEFAULT_GET_PRODUCT_GROUPS_ENDPOINT;
+const GET_PRODUCT_GROUPS_ENDPOINT = `${websiteBackendHost}/catalog/get_product_groups`;
 
-const DEFAULT_CREATE_PRODUCT_GROUP_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/create_product_group';
-const CREATE_PRODUCT_GROUP_ENDPOINT = catalogWebsiteHost
-  ? `${catalogWebsiteHost}/catalog/create_product_group`
-  : DEFAULT_CREATE_PRODUCT_GROUP_ENDPOINT;
-const DEFAULT_CREATE_BRAND_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/create_brand';
-const CREATE_BRAND_ENDPOINT = websiteBackendHost
-  ? `${websiteBackendHost}/catalog/create_brand`
-  : DEFAULT_CREATE_BRAND_ENDPOINT;
-const DEFAULT_LIST_ACTIVE_BRANDS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/list_active_brands';
-const LIST_ACTIVE_BRANDS_ENDPOINT = catalogWebsiteHost
-  ? `${catalogWebsiteHost}/catalog/list_active_brands`
-  : DEFAULT_LIST_ACTIVE_BRANDS_ENDPOINT;
-const DEFAULT_DEACTIVATE_BRAND_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/deactivate_brand_service_role';
-const DEACTIVATE_BRAND_ENDPOINT = catalogWebsiteHost
-  ? `${catalogWebsiteHost}/catalog/deactivate_brand_service_role`
-  : DEFAULT_DEACTIVATE_BRAND_ENDPOINT;
-const DEFAULT_DELETE_PRODUCT_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/catalog/delete_product';
-const DELETE_PRODUCT_ENDPOINT = catalogWebsiteHost
-  ? `${catalogWebsiteHost}/catalog/delete_product`
-  : DEFAULT_DELETE_PRODUCT_ENDPOINT;
+const CREATE_PRODUCT_GROUP_ENDPOINT = `${websiteBackendHost}/catalog/create_product_group`;
+const CREATE_BRAND_ENDPOINT = `${websiteBackendHost}/catalog/create_brand`;
+const LIST_ACTIVE_BRANDS_ENDPOINT = `${websiteBackendHost}/catalog/list_active_brands`;
+const DEACTIVATE_BRAND_ENDPOINT = `${websiteBackendHost}/catalog/deactivate_brand_service_role`;
+const DELETE_PRODUCT_ENDPOINT = `${websiteBackendHost}/catalog/delete_product`;
 
 export interface CreateProductInput {
   code: string;

@@ -23,17 +23,12 @@ await fs.writeFile(tempModulePath, transpiled.outputText, 'utf8');
 const { requestFresh, freshHeaders } = await import(pathToFileURL(tempModulePath).href);
 
 test('sem pedido de atualização não manda no-cache', () => {
-  assert.deepEqual(freshHeaders(true, 1_000), {});
+  assert.deepEqual(freshHeaders(1_000), {});
 });
 
 test('depois de "Atualizar" manda no-cache por 5 segundos', () => {
   requestFresh(10_000);
-  assert.deepEqual(freshHeaders(true, 10_000), { 'Cache-Control': 'no-cache' });
-  assert.deepEqual(freshHeaders(true, 14_999), { 'Cache-Control': 'no-cache' });
-  assert.deepEqual(freshHeaders(true, 15_000), {});
-});
-
-test('nunca manda no-cache para a Hyperflow', () => {
-  requestFresh(20_000);
-  assert.deepEqual(freshHeaders(false, 20_000), {});
+  assert.deepEqual(freshHeaders(10_000), { 'Cache-Control': 'no-cache' });
+  assert.deepEqual(freshHeaders(14_999), { 'Cache-Control': 'no-cache' });
+  assert.deepEqual(freshHeaders(15_000), {});
 });

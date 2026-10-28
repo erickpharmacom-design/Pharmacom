@@ -1,105 +1,43 @@
 import {
-  dashboardWebsiteHost,
   backendClientId,
   fetchWithAuth,
   getAccessToken,
   getErrorMessage,
   notifyUnauthorized,
-  usesOwnDashboardApi,
-  partnersWebsiteHost
+  websiteBackendHost
 } from '@/lib/api';
 import { freshHeaders } from '@/lib/freshRequests';
 import { normalizeOptionalDate } from '@/utils/payloadGuards';
 
-const DEFAULT_GET_ACTIVE_ATHLETES_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_active_athletes';
-const GET_ACTIVE_ATHLETES_ENDPOINT = partnersWebsiteHost
-  ? `${partnersWebsiteHost}/contacts/get_active_athletes`
-  : DEFAULT_GET_ACTIVE_ATHLETES_ENDPOINT;
+const GET_ACTIVE_ATHLETES_ENDPOINT = `${websiteBackendHost}/contacts/get_active_athletes`;
 
-const DEFAULT_CREATE_ATHLETE_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/create_athlete';
-const CREATE_ATHLETE_ENDPOINT = partnersWebsiteHost
-  ? `${partnersWebsiteHost}/contacts/create_athlete`
-  : DEFAULT_CREATE_ATHLETE_ENDPOINT;
+const CREATE_ATHLETE_ENDPOINT = `${websiteBackendHost}/contacts/create_athlete`;
 
-const DEFAULT_CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/create_partner_with_products';
-const CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT = partnersWebsiteHost
-  ? `${partnersWebsiteHost}/contacts/create_partner_with_products`
-  : DEFAULT_CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT;
+const CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT = `${websiteBackendHost}/contacts/create_partner_with_products`;
 
-const DEFAULT_UPDATE_ATHLETE_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/update_athlete';
-const UPDATE_ATHLETE_ENDPOINT = partnersWebsiteHost
-  ? `${partnersWebsiteHost}/contacts/update_athlete`
-  : DEFAULT_UPDATE_ATHLETE_ENDPOINT;
+const UPDATE_ATHLETE_ENDPOINT = `${websiteBackendHost}/contacts/update_athlete`;
 
-const DEFAULT_UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/update_partner_with_products';
-const UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT = partnersWebsiteHost
-  ? `${partnersWebsiteHost}/contacts/update_partner_with_products`
-  : DEFAULT_UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT;
+const UPDATE_PARTNER_WITH_PRODUCTS_ENDPOINT = `${websiteBackendHost}/contacts/update_partner_with_products`;
 
-const DEFAULT_DELETE_ATHLETE_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/delete_athlete';
-const DELETE_ATHLETE_ENDPOINT = partnersWebsiteHost
-  ? `${partnersWebsiteHost}/contacts/delete_athlete`
-  : DEFAULT_DELETE_ATHLETE_ENDPOINT;
+const DELETE_ATHLETE_ENDPOINT = `${websiteBackendHost}/contacts/delete_athlete`;
 
-const DEFAULT_GET_ATHLETE_LEADS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_athlete_leads';
-const GET_ATHLETE_LEADS_ENDPOINT = partnersWebsiteHost
-  ? `${partnersWebsiteHost}/contacts/get_athlete_leads`
-  : DEFAULT_GET_ATHLETE_LEADS_ENDPOINT;
+const GET_ATHLETE_LEADS_ENDPOINT = `${websiteBackendHost}/contacts/get_athlete_leads`;
 
-const DEFAULT_CREATE_ATHLETE_LEAD_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/create_athlete_lead';
-const CREATE_ATHLETE_LEAD_ENDPOINT = partnersWebsiteHost
-  ? `${partnersWebsiteHost}/contacts/create_athlete_lead`
-  : DEFAULT_CREATE_ATHLETE_LEAD_ENDPOINT;
+const CREATE_ATHLETE_LEAD_ENDPOINT = `${websiteBackendHost}/contacts/create_athlete_lead`;
 
-const DEFAULT_UPDATE_ATHLETE_LEAD_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/update_athlete_lead';
-const UPDATE_ATHLETE_LEAD_ENDPOINT = partnersWebsiteHost
-  ? `${partnersWebsiteHost}/contacts/update_athlete_lead`
-  : DEFAULT_UPDATE_ATHLETE_LEAD_ENDPOINT;
+const UPDATE_ATHLETE_LEAD_ENDPOINT = `${websiteBackendHost}/contacts/update_athlete_lead`;
 
-const DEFAULT_DELETE_ATHLETE_LEAD_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/delete_athlete_lead';
-const DELETE_ATHLETE_LEAD_ENDPOINT = partnersWebsiteHost
-  ? `${partnersWebsiteHost}/contacts/delete_athlete_lead`
-  : DEFAULT_DELETE_ATHLETE_LEAD_ENDPOINT;
+const DELETE_ATHLETE_LEAD_ENDPOINT = `${websiteBackendHost}/contacts/delete_athlete_lead`;
 
-const DEFAULT_GET_ATHLETES_PERFORMANCE_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_athletes_performance';
-const GET_ATHLETES_PERFORMANCE_ENDPOINT = dashboardWebsiteHost
-  ? `${dashboardWebsiteHost}/contacts/get_athletes_performance`
-  : DEFAULT_GET_ATHLETES_PERFORMANCE_ENDPOINT;
+const GET_ATHLETES_PERFORMANCE_ENDPOINT = `${websiteBackendHost}/contacts/get_athletes_performance`;
 
-const DEFAULT_GET_ATHLETE_ACQUISITION_SALES_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_athlete_acquisition_sales';
-const GET_ATHLETE_ACQUISITION_SALES_ENDPOINT = dashboardWebsiteHost
-  ? `${dashboardWebsiteHost}/contacts/get_athlete_acquisition_sales`
-  : DEFAULT_GET_ATHLETE_ACQUISITION_SALES_ENDPOINT;
+const GET_ATHLETE_ACQUISITION_SALES_ENDPOINT = `${websiteBackendHost}/contacts/get_athlete_acquisition_sales`;
 
-const DEFAULT_GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_sale_partner_link_context';
-const GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT = dashboardWebsiteHost
-  ? `${dashboardWebsiteHost}/contacts/get_sale_partner_link_context`
-  : DEFAULT_GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT;
+const GET_SALE_PARTNER_LINK_CONTEXT_ENDPOINT = `${websiteBackendHost}/contacts/get_sale_partner_link_context`;
 
-const DEFAULT_LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/link_sale_to_partner_manual';
-const LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT = dashboardWebsiteHost
-  ? `${dashboardWebsiteHost}/contacts/link_sale_to_partner_manual`
-  : DEFAULT_LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT;
+const LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT = `${websiteBackendHost}/contacts/link_sale_to_partner_manual`;
 
-const DEFAULT_GET_CLIENT_SALE_ORDERS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/contacts/get_client_sale_orders';
-const GET_CLIENT_SALE_ORDERS_ENDPOINT = dashboardWebsiteHost
-  ? `${dashboardWebsiteHost}/contacts/get_client_sale_orders`
-  : DEFAULT_GET_CLIENT_SALE_ORDERS_ENDPOINT;
+const GET_CLIENT_SALE_ORDERS_ENDPOINT = `${websiteBackendHost}/contacts/get_client_sale_orders`;
 
 export type PartnerProfileType = 'athlete' | 'influencer';
 
@@ -803,7 +741,7 @@ export const getAthletesPerformance = async (): Promise<AthletePerformanceRecord
   const response = await requestWithAthletesMiddleware({
     endpoint: GET_ATHLETES_PERFORMANCE_ENDPOINT,
     body: JSON.stringify({}),
-    extraHeaders: freshHeaders(usesOwnDashboardApi)
+    extraHeaders: freshHeaders()
   });
 
   const data = (await response.json().catch(() => null)) as unknown;

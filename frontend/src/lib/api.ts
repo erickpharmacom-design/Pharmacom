@@ -1,26 +1,11 @@
-import { resolveWebsiteHost } from '@/utils/websiteHost';
-
 const getEnv = (key: string) =>
   import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
 
-export const backendHost = getEnv('VITE_BACKEND_HOST') || getEnv('BACKEND_HOST');
+// Todas as rotas vão para o backend próprio (VITE_API_URL).
+const apiUrl = getEnv('VITE_API_URL')?.trim().replace(/\/+$/, '') ?? '';
 export const backendClientId =
   getEnv('VITE_BACKEND_CLIENT_ID') || getEnv('BACKEND_CLIENT_ID');
-export const websiteBackendHost = backendHost
-  ? `${backendHost.replace(/\/$/, '')}/website`
-  : '';
-export const authWebsiteHost = resolveWebsiteHost(getEnv('VITE_AUTH_API_URL'), websiteBackendHost);
-export const usesOwnDashboardApi = Boolean(getEnv('VITE_DASHBOARD_API_URL')?.trim());
-export const contactsWebsiteHost = resolveWebsiteHost(getEnv('VITE_CONTACTS_API_URL'), websiteBackendHost);
-export const partnersWebsiteHost = resolveWebsiteHost(getEnv('VITE_PARTNERS_API_URL'), websiteBackendHost);
-export const catalogWebsiteHost = resolveWebsiteHost(getEnv('VITE_CATALOG_API_URL'), websiteBackendHost);
-// Estoque, venda manual (clientes/produtos da Meta, registrar venda) e envio do catálogo ao cliente.
-export const usesOwnOperationsApi = Boolean(getEnv('VITE_OPERATIONS_API_URL')?.trim());
-export const operationsWebsiteHost = resolveWebsiteHost(getEnv('VITE_OPERATIONS_API_URL'), websiteBackendHost);
-export const dashboardWebsiteHost = resolveWebsiteHost(
-  getEnv('VITE_DASHBOARD_API_URL'),
-  websiteBackendHost
-);
+export const websiteBackendHost = apiUrl ? `${apiUrl}/website` : '';
 
 export const ACCESS_KEY = 'pharmacom_access_token';
 export const USER_ID_KEY = 'pharmacom_user_id';
@@ -84,10 +69,10 @@ const _processQueue = (token: string | null) => {
 const _doRefresh = async (): Promise<string | null> => {
   if (typeof window === 'undefined') return null;
   const refreshToken = window.localStorage.getItem(REFRESH_KEY);
-  if (!refreshToken || !authWebsiteHost || !backendClientId) return null;
+  if (!refreshToken || !websiteBackendHost || !backendClientId) return null;
 
   try {
-    const res = await fetch(`${authWebsiteHost}/users/refresh-token`, {
+    const res = await fetch(`${websiteBackendHost}/users/refresh-token`, {
       method: 'POST',
       headers: { client_id: backendClientId, 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: refreshToken }),

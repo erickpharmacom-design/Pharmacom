@@ -22,8 +22,7 @@ await fs.writeFile(path.join(tempDir, 'catalog.mjs'), moduleCode, 'utf8');
 await fs.writeFile(
   path.join(tempDir, 'api.mjs'),
   `export const backendClientId = 'test-client';
-   export const websiteBackendHost = 'https://hyperflow.example/website';
-   export const operationsWebsiteHost = 'https://api.example/website';
+      export const websiteBackendHost = 'https://api.example/website';
    export const getAccessToken = () => 'test-token';
    export const getCurrentUserId = () => 'user-1';
    export const getCurrentUserName = () => 'Usuário Teste';

@@ -10,8 +10,6 @@ import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGu
 import {
   backendClientId,
   websiteBackendHost,
-  operationsWebsiteHost,
-  usesOwnOperationsApi,
   getAccessToken,
   getCurrentUserId,
   getErrorMessage,
@@ -20,21 +18,8 @@ import {
   fetchWithAuth
 } from '@/lib/api';
 
-const getEnv = (key: string) => import.meta.env[key as keyof ImportMetaEnv] as string | undefined;
-const backendClientSecret =
-  getEnv('VITE_BACKEND_CLIENT_SECRET') || getEnv('BACKEND_CLIENT_SECRET') || '';
-
-const DEFAULT_GET_STOCK_MOVEMENTS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/inventory/get_stock_movements';
-const GET_STOCK_MOVEMENTS_CLIENT_ID = 'b61ec48c-9577-44c2-ac0a-a7f008384769';
-const GET_STOCK_MOVEMENTS_CLIENT_SECRECT = '9ac920ca-131f-423d-948c-e401bf5e3cbd';
-const DEFAULT_CREATE_STOCK_MOVEMENT_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/inventory/create_stock_movement';
-const CREATE_STOCK_MOVEMENT_ENDPOINT = usesOwnOperationsApi
-  ? `${operationsWebsiteHost}/inventory/create_stock_movement`
-  : websiteBackendHost
-    ? `${websiteBackendHost}/inventory/create_stock_movement`
-    : DEFAULT_CREATE_STOCK_MOVEMENT_ENDPOINT;
+const GET_STOCK_MOVEMENTS_ENDPOINT = `${websiteBackendHost}/inventory/get_stock_movements`;
+const CREATE_STOCK_MOVEMENT_ENDPOINT = `${websiteBackendHost}/inventory/create_stock_movement`;
 
 const STOCK_MOVEMENTS_CACHE_TTL_MS = 120_000;
 
@@ -130,8 +115,6 @@ const requestWithInventoryMiddleware = async ({
     headers: {
       'Content-Type': 'application/json',
       client_id: backendClientId,
-      // O backend próprio não usa client_secret (e o CORS dele não aceita esse header).
-      ...(backendClientSecret && !usesOwnOperationsApi ? { client_secret: backendClientSecret } : {}),
       Authorization: `Bearer ${accessToken}`
     },
     body
@@ -413,25 +396,15 @@ export const getStockMovements = async ({
 
   const fetchPeriod = async () => {
     const body = JSON.stringify({ start_date: startDate, end_date: endDate });
-    const response = usesOwnOperationsApi
-      ? await fetchWithAuth(`${operationsWebsiteHost}/inventory/get_stock_movements`, {
-          method: 'POST',
-          headers: {
-            client_id: backendClientId ?? '',
-            Authorization: `Bearer ${getAccessToken()}`,
-            'Content-Type': 'application/json'
-          },
-          body
-        })
-      : await fetch(DEFAULT_GET_STOCK_MOVEMENTS_ENDPOINT, {
-          method: 'POST',
-          headers: {
-            client_id: GET_STOCK_MOVEMENTS_CLIENT_ID,
-            client_secrect: GET_STOCK_MOVEMENTS_CLIENT_SECRECT,
-            'Content-Type': 'application/json'
-          },
-          body
-        });
+    const response = await fetchWithAuth(GET_STOCK_MOVEMENTS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        client_id: backendClientId ?? '',
+        Authorization: `Bearer ${getAccessToken()}`,
+        'Content-Type': 'application/json'
+      },
+      body
+    });
 
     const data = (await response.json().catch(() => null)) as unknown;
     const responseObject =
