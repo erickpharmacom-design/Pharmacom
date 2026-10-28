@@ -6,6 +6,8 @@ import { sendDbError } from '../http/db-errors.js';
 import { requireClientId, requireSession } from '../http/guards.js';
 import type { JobQueue } from '../jobs/job-queue.js';
 import { ManualSaleError, type ManualSaleInput, registerManualSale } from '../sales/manual-sale.js';
+import { CARRIERS } from '../shipping/carrier.js';
+import type { RetryLabel } from '../shipping/retry-label.js';
 
 export interface OperationsRoutesOptions {
   rpc: Rpc;
@@ -16,6 +18,8 @@ export interface OperationsRoutesOptions {
   metaCatalogId: string;
   /** Disparo imediato na Hyperflow (/broadcasts/<reason>); null = não configurado. */
   broadcast: BroadcastSender | null;
+  /** Reprocessar etiqueta de pedido pago; sem ele a rota responde 503. */
+  retryLabel?: RetryLabel;
 }
 
 const READ_RATE_LIMIT = { rateLimit: { max: 120, timeWindow: '1 minute' } };
@@ -30,7 +34,7 @@ const searchValue = (body: { search?: string | null } | undefined) => body?.sear
 // Rotas que o front ainda chamava na Hyperflow: estoque, catálogo da Meta e venda manual.
 export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = async (
   app,
-  { rpc, queue, clientId, sessions, metaCatalogId, broadcast },
+  { rpc, queue, clientId, sessions, metaCatalogId, broadcast, retryLabel },
 ) => {
   // Envio do carrinho (lista de produtos do catálogo da Meta) direto ao cliente no WhatsApp.
   const sendCart = async (reply: FastifyReply, cart: Record<string, unknown> & { phone: string }) => {
@@ -236,6 +240,7 @@ export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = asy
             user_phone: nullableText,
             catalog_id: nullableText,
             include_delivery: { type: 'boolean' },
+            carrier: { type: ['string', 'null'], enum: [...CARRIERS, null] },
             address: {
               type: ['object', 'null'],
               properties: Object.fromEntries(
@@ -273,6 +278,44 @@ export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = asy
         message: sale.labelScheduled ? 'Venda registrada. A etiqueta e o aviso ao cliente seguem em instantes.' : 'Venda registrada.',
         payload: [{ sale_order_id: sale.saleOrderId, payment_id: sale.paymentId, client_id: sale.clientId }],
       };
+    },
+  );
+  // ── Etiqueta ───────────────────────────────────────────────────────────────
+
+  // Reprocessa a etiqueta de um pedido pago que falhou (ex.: sem saldo no Melhor Envio).
+  app.post<{ Body: { sale_order_id: number | string } }>(
+    '/orders/retry_label',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: { body: { type: 'object', required: ['sale_order_id'], properties: { sale_order_id: id } } },
+    },
+    async (request, reply) => {
+      if (!retryLabel) {
+        return reply.code(503).send({ success: false, message: 'Reprocessamento de etiquetas não configurado.' });
+      }
+      let result;
+      try {
+        result = await retryLabel(String(request.body.sale_order_id));
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+      switch (result.status) {
+        case 'not_paid':
+          return reply.code(409).send({ success: false, message: 'Só dá para reenviar a etiqueta de um pedido pago.' });
+        case 'already_done':
+          return reply.code(409).send({ success: false, message: 'A etiqueta deste pedido já foi gerada.' });
+        case 'in_progress':
+          return { success: true, status: result.status, message: 'A etiqueta deste pedido já está sendo processada.' };
+        case 'queued':
+          return { success: true, status: result.status, message: 'Etiqueta enviada para processamento no Melhor Envio.' };
+        case 'requeued':
+          return {
+            success: true,
+            status: result.status,
+            message: 'Etiqueta reenviada ao Melhor Envio.',
+            last_error: result.lastError,
+          };
+      }
     },
   );
 };

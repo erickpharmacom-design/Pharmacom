@@ -2,10 +2,13 @@ import { enqueueBroadcast, firstName, onlyDigits } from '../broadcasts/broadcast
 import type { JobHandler } from '../jobs/worker.js';
 import { PermanentJobError } from '../jobs/worker.js';
 import type { MelhorEnvioShippingClient } from '../melhor-envio/melhor-envio.client.js';
-import { carrierLabel, extractTracking, NoCarrierError, normalizeState, normalizeText, quotePrice, selectQuote } from './carrier.js';
+import { carrierLabel, extractTracking, isCarrier, NoCarrierError, normalizeState, normalizeText, quotePrice, selectQuote } from './carrier.js';
 import type { Shipment, ShippingContext, ShippingRepository } from './shipping.repository.js';
 
 export const CREATE_LABEL_JOB = 'shipping.create_label';
+
+/** Uma tarefa de etiqueta por pedido: venda, pagamento e reenvio usam a mesma chave. */
+export const labelJobKey = (saleOrderId: string) => `label:${saleOrderId}`;
 
 // Embalagem padrão usada pela operação (mesmas medidas do fluxo da Hyperflow).
 const PACKAGE = { height: 8, width: 11, length: 16, weight: 0.1 };
@@ -66,6 +69,10 @@ export function createLabelHandler({
   return async (payload, { enqueue }) => {
     const saleOrderId = String(payload.sale_order_id ?? '');
     if (!/^\d+$/.test(saleOrderId)) throw new PermanentJobError(`sale_order_id inválido: ${saleOrderId}`);
+    // Transportadora escolhida na venda manual; sem ela vale a regra do estado.
+    const rawCarrier = payload.carrier;
+    if (rawCarrier != null && !isCarrier(rawCarrier)) throw new PermanentJobError(`Transportadora inválida: ${String(rawCarrier)}`);
+    const chosenCarrier = isCarrier(rawCarrier) ? rawCarrier : undefined;
 
     let shipment = await repo.getShipment(saleOrderId);
     if (shipment?.stage === 'saved') return { already_done: true, tracking_code: shipment.trackingCode };
@@ -99,7 +106,7 @@ export function createLabelHandler({
 
       let selection;
       try {
-        selection = selectQuote(quotes, destinationState);
+        selection = selectQuote(quotes, destinationState, chosenCarrier);
       } catch (error) {
         if (error instanceof NoCarrierError) {
           // O cliente pagou: avisa que o rastreio vem depois; a equipe resolve o frete manualmente.
@@ -157,7 +164,7 @@ export function createLabelHandler({
         carrierRule: selection.rule,
         selectedQuote: selection.quote as Record<string, unknown>,
         trackingCode: null,
-        data: { cart, destination_state: destinationState },
+        data: { cart, destination_state: destinationState, chosen_carrier: chosenCarrier ?? null },
       });
     }
 

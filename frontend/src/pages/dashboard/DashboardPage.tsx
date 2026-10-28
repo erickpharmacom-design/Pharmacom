@@ -12,6 +12,7 @@ import { DatePickerButton, toIsoDate, formatDateRange } from '@/components/ui/Da
 import { formatCurrency, formatPhoneBR } from '@/utils/format';
 import { useQueryClient } from '@tanstack/react-query';
 import { getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
+import RetryLabelButton from '@/components/orders/RetryLabelButton';
 import { requestFresh } from '@/lib/freshRequests';
 import { updateCachedOrders } from '@/utils/orderCache';
 import { dashboardKeys, errorMessage, useRefreshDashboard, useSalesOrders } from './dashboardQueries';
@@ -261,6 +262,10 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted, onO
 
         {/* Ações */}
         <div className="flex items-center justify-end gap-0.5 pt-px">
+          <RetryLabelButton
+            order={order}
+            className="flex h-7 w-7 items-center justify-center rounded-md text-amber-300/80 transition hover:bg-amber-500/[0.08] hover:text-amber-200 disabled:opacity-30 active:scale-95"
+          />
           <button
             type="button"
             onClick={handlePrintClick}
@@ -396,6 +401,10 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted, onO
           </div>
 
           <div className="flex items-center gap-0.5">
+            <RetryLabelButton
+              order={order}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-amber-300/80 transition hover:bg-amber-500/[0.08] hover:text-amber-200 disabled:opacity-30 active:scale-95"
+            />
             <button
               type="button"
               onClick={handlePrintClick}

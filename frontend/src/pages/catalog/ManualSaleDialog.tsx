@@ -14,6 +14,7 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Truck,
   ShoppingBag,
   Tag,
   UserCheck,
@@ -69,6 +70,7 @@ import {
   getMunicipalitiesByState,
   type BrazilMunicipality,
 } from '@/services/locations.service';
+import { CARRIERS, CARRIER_LABELS, suggestCarrier, type Carrier } from '@/utils/carrier';
 
 interface ManualSaleDialogProps {
   open: boolean;
@@ -216,6 +218,7 @@ const ManualSaleDialog = ({
   const [discountValue, setDiscountValue] = useState('');
   const [sendProductsToClient, setSendProductsToClient] = useState(false);
   const [shippingValueInput, setShippingValueInput] = useState('');
+  const [carrierOverride, setCarrierOverride] = useState<Carrier | null>(null);
   const [error, setErrorState] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const inPersonSaleIdempotencyKey = useRef('');
@@ -245,6 +248,7 @@ const ManualSaleDialog = ({
     setDiscountValue('');
     setSendProductsToClient(false);
     setShippingValueInput('');
+    setCarrierOverride(null);
     inPersonSaleIdempotencyKey.current = '';
     setError(null);
     setQuantities(
@@ -344,6 +348,17 @@ const ManualSaleDialog = ({
   const requiresWhatsAppRegistration = Boolean(
     selectedClient && (!Number.isInteger(selectedClient.client_id) || selectedClient.client_id <= 0)
   );
+
+  // Transportadora: a regra do estado de entrega já vem marcada; o usuário pode trocar.
+  const destinationState = (
+    (deliverySameAsMain ? clientForm.state : clientForm.deliveryState) || selectedClient?.state || ''
+  ).trim().toUpperCase();
+  const suggestedCarrier = suggestCarrier(destinationState);
+  const selectedCarrier = carrierOverride ?? suggestedCarrier;
+
+  useEffect(() => {
+    setCarrierOverride(null);
+  }, [selectedClient, destinationState]);
 
   const municipalityOptions = useMemo<SelectDropdownOption[]>(
     () => municipalities.map((municipality) => ({
@@ -768,6 +783,7 @@ const ManualSaleDialog = ({
         includeDelivery: sendProductsToClient,
         deliveryType: sendProductsToClient ? ('melhor_envio' as const) : undefined,
         deliveryAddress,
+        carrier: sendProductsToClient ? selectedCarrier : null,
         saleOrderId: undefined,
         paymentId: undefined,
         idempotencyKey,
@@ -1461,6 +1477,34 @@ const ManualSaleDialog = ({
                       ) : (
                         <p className="mt-2 text-[11px] text-[#9ec5df]">Informe o valor cobrado pelo envio.</p>
                       )}
+                      <div className="mt-3" role="radiogroup" aria-label="Transportadora">
+                        <span className={labelClassName}>Transportadora</span>
+                        <div className="grid grid-cols-3 gap-2">
+                          {CARRIERS.map((carrier) => {
+                            const active = selectedCarrier === carrier;
+                            return (
+                              <button
+                                key={carrier}
+                                type="button"
+                                role="radio"
+                                aria-checked={active}
+                                onClick={() => { setCarrierOverride(carrier); setError(null); }}
+                                className={`flex flex-col items-center gap-0.5 rounded-xl border px-2 py-2 text-xs font-semibold transition ${active ? 'border-primary/60 bg-primary/15 text-[#e5eef9]' : 'border-white/10 bg-white/[0.02] text-text-secondary hover:border-primary/30'}`}
+                              >
+                                <span className="inline-flex items-center gap-1.5"><Truck className="h-3.5 w-3.5" />{CARRIER_LABELS[carrier]}</span>
+                                {suggestedCarrier === carrier && <span className="text-[10px] font-medium text-primary">Regra {destinationState}</span>}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className="mt-2 text-[11px] text-[#9ec5df]">
+                          {suggestedCarrier
+                            ? `Pré-selecionada pela regra do estado (${destinationState}).`
+                            : 'Sem UF de entrega: sem escolha, vale a regra do estado do cadastro.'}
+                          {selectedCarrier === 'loggi' ? ' Sem cotação da Loggi, vai pelos Correios.' : ''}
+                          {selectedCarrier === 'jadlog' ? ' Sem cotação da Jadlog, a etiqueta não é gerada.' : ''}
+                        </p>
+                      </div>
                     </div>
                   )}
 

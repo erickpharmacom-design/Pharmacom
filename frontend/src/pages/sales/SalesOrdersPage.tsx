@@ -11,6 +11,7 @@ import {
   toggleLabelPrinted,
   type SaleOrderRecord,
 } from '@/services/orders.service';
+import RetryLabelButton from '@/components/orders/RetryLabelButton';
 import { formatCurrency, formatShortDate } from '@/utils/format';
 import { getAccessToken } from '@/lib/api';
 
@@ -180,6 +181,10 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
 
         {/* Ações */}
         <div className="flex items-center justify-end gap-2">
+          <RetryLabelButton
+            order={order}
+            className="flex items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 p-1.5 text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-40"
+          />
           <button
             type="button"
             onClick={onPrint}
@@ -258,6 +263,10 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <RetryLabelButton
+              order={order}
+              className="flex items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 p-1.5 text-amber-300 transition hover:bg-amber-500/20 disabled:opacity-40"
+            />
             <button
               type="button"
               onClick={onPrint}

@@ -1,7 +1,7 @@
 import type { InfinitePayClient } from '../infinitepay/infinitepay.client.js';
 import type { JobContext, JobHandler } from '../jobs/worker.js';
 import { PermanentJobError } from '../jobs/worker.js';
-import { CREATE_LABEL_JOB } from '../shipping/create-label.job.js';
+import { CREATE_LABEL_JOB, labelJobKey } from '../shipping/create-label.job.js';
 import type { PaymentsRepository } from './payments.repository.js';
 
 export const PROCESS_PAYMENT_JOB = 'payment.infinitepay';
@@ -14,7 +14,7 @@ export const saleOrderIdFromNsu = (orderNsu: unknown) => /sale-order-(\d+)/i.exe
 
 const scheduleLabel = (enqueue: JobContext['enqueue'], saleOrderId: string, payment: Record<string, unknown>) =>
   // Uma etiqueta por pedido, mesmo que o pagamento chegue de novo.
-  enqueue(CREATE_LABEL_JOB, { sale_order_id: saleOrderId, payment }, { dedupeKey: `label:${saleOrderId}`, maxAttempts: 12 });
+  enqueue(CREATE_LABEL_JOB, { sale_order_id: saleOrderId, payment }, { dedupeKey: labelJobKey(saleOrderId), maxAttempts: 12 });
 
 // Portado do fluxo "[ Webhook ] - Pagamentos". O webhook não tem assinatura, então:
 // - o pagamento é confirmado direto com a InfinitePay (payment_check);

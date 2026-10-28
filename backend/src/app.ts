@@ -21,6 +21,7 @@ import type { Rpc } from './db/rpc.js';
 import type { JobQueue } from './jobs/job-queue.js';
 import { operationsRoutes } from './operations/operations.routes.js';
 import type { PaymentsRepository } from './payments/payments.repository.js';
+import type { RetryLabel } from './shipping/retry-label.js';
 import { webhooksRoutes } from './payments/webhooks.routes.js';
 import type { PartnersRepository } from './partners/partners.repository.js';
 import { partnersRoutes } from './partners/partners.routes.js';
@@ -43,7 +44,13 @@ export interface BuildAppOptions {
   /** Rotas de produtos/marcas/grupos (registradas quando informado). */
   catalogRepo?: CatalogRepository;
   /** Estoque, catálogo da Meta e venda manual (registradas quando informado). */
-  operations?: { rpc: Rpc; queue: Pick<JobQueue, 'enqueue'>; metaCatalogId: string; broadcast: BroadcastSender | null };
+  operations?: {
+    rpc: Rpc;
+    queue: Pick<JobQueue, 'enqueue'>;
+    metaCatalogId: string;
+    broadcast: BroadcastSender | null;
+    retryLabel?: RetryLabel;
+  };
   /** Webhooks de pagamento (registrados quando informado). */
   webhooks?: { repo: PaymentsRepository; queue: Pick<JobQueue, 'enqueue'> };
   /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */

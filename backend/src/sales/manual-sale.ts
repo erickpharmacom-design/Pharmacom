@@ -1,7 +1,8 @@
 import { onlyDigits } from '../broadcasts/broadcasts.js';
 import type { Rpc } from '../db/rpc.js';
 import type { JobQueue } from '../jobs/job-queue.js';
-import { CREATE_LABEL_JOB } from '../shipping/create-label.job.js';
+import type { Carrier } from '../shipping/carrier.js';
+import { CREATE_LABEL_JOB, labelJobKey } from '../shipping/create-label.job.js';
 
 /** Tipo de contato padrão de cliente (o mesmo que o formulário de cadastro da Hyperflow usava). */
 const DEFAULT_CONTACT_TYPE_ID = 1;
@@ -27,6 +28,8 @@ export interface ManualSaleInput {
   catalog_id?: string | null;
   include_delivery?: boolean;
   address?: ManualSaleAddress | null;
+  /** Transportadora escolhida; sem ela, a etiqueta segue a regra do estado. */
+  carrier?: Carrier | null;
   products: Array<{ id: string | number; quantity: number }>;
   include_insurance?: boolean;
   insurance_value?: number;
@@ -164,7 +167,11 @@ export async function registerManualSale(
   let labelScheduled = false;
   if (input.include_delivery) {
     // A mesma venda reenviada (mesma idempotency_key) devolve o mesmo pedido: a chave impede 2 etiquetas.
-    await enqueue(CREATE_LABEL_JOB, { sale_order_id: saleOrderId, source: 'manual_sale' }, { dedupeKey: `label:${saleOrderId}`, maxAttempts: 12 });
+    await enqueue(
+      CREATE_LABEL_JOB,
+      { sale_order_id: saleOrderId, source: 'manual_sale', ...(input.carrier ? { carrier: input.carrier } : {}) },
+      { dedupeKey: labelJobKey(saleOrderId), maxAttempts: 12 },
+    );
     labelScheduled = true;
   }
 

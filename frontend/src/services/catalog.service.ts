@@ -7,6 +7,7 @@ import {
   isCompleteManualSaleAddress,
   normalizeManualSaleSellerId,
 } from '@/utils/manualSale';
+import type { Carrier } from '@/utils/carrier';
 
 export interface MetaProduct {
   product_id: number;
@@ -144,6 +145,8 @@ interface InPersonManualSaleOptions extends Omit<ManualSaleOptions, 'sendProduct
   includeDelivery: boolean;
   deliveryType?: 'melhor_envio';
   deliveryAddress?: ManualSaleAddress;
+  /** Transportadora da etiqueta; sem ela, o backend segue a regra do estado. */
+  carrier?: Carrier | null;
   saleOrderId?: number;
   paymentId?: number;
 }
@@ -293,6 +296,7 @@ export const registerManualSaleWithFreight = async (
     include_insurance: options.includeInsurance,
     ...insuranceFields,
     shipping_value: shippingValue,
+    carrier: options.includeDelivery ? options.carrier ?? null : null,
     include_discount: !!options.discount,
     discount_type: options.discount?.type ?? null,
     discount_value: options.discount?.value ?? 0,

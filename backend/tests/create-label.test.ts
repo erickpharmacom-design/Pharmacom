@@ -108,6 +108,26 @@ test('caminho completo: cota, compra, gera, grava e manda a mensagem com rastrei
   });
 });
 
+test('transportadora escolhida na venda substitui a regra do estado', async () => {
+  const { repo, state } = fakeRepo();
+  const me = fakeMelhorEnvio();
+  const { ctx } = fakeQueue();
+
+  const result = (await handler(repo, me.client)({ sale_order_id: '259', carrier: 'correios' }, ctx)) as Record<string, unknown>;
+
+  assert.equal(result.carrier_rule, 'correios_pac_fallback');
+  assert.equal(state.stages[0], 'carted');
+});
+
+test('transportadora desconhecida é falha definitiva', async () => {
+  const { repo } = fakeRepo();
+  const me = fakeMelhorEnvio();
+  const { ctx } = fakeQueue();
+
+  await assert.rejects(handler(repo, me.client)({ sale_order_id: '259', carrier: 'fedex' }, ctx), PermanentJobError);
+  assert.equal(me.calls.length, 0);
+});
+
 test('nova tentativa depois da compra não coloca no carrinho nem paga de novo', async () => {
   const { repo, state } = fakeRepo({
     saleOrderId: '259',

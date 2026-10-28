@@ -58,31 +58,53 @@ const cheapest = (quotes: Quote[]) => [...quotes].sort((a, b) => quotePrice(a) -
 
 export class NoCarrierError extends Error {}
 
+/** Transportadora que o usuário pode escolher na venda. */
+export const CARRIERS = ['jadlog', 'loggi', 'correios'] as const;
+export type Carrier = (typeof CARRIERS)[number];
+
+export const isCarrier = (value: unknown): value is Carrier => (CARRIERS as readonly unknown[]).includes(value);
+
+/** Transportadora da regra para o estado: Jadlog nos estados da lista, Loggi nos demais. */
+export const defaultCarrier = (destinationState: string): Carrier =>
+  JADLOG_STATES.has(normalizeState(destinationState)) ? 'jadlog' : 'loggi';
+
+type Step = [CarrierRule, (quote: Quote) => boolean];
+
+const CORREIOS_STEPS: Step[] = [
+  ['correios_sedex_fallback', (quote) => isCorreios(quote) && isSedex(quote)],
+  ['correios_outro_servico_fallback', (quote) => isCorreios(quote) && !isPac(quote)],
+  ['correios_pac_fallback', (quote) => isCorreios(quote) && isPac(quote)],
+];
+
+const STEPS: Record<Carrier, Step[]> = {
+  jadlog: [['jadlog', isJadlog]],
+  loggi: [['loggi_express', isLoggiExpress], ...CORREIOS_STEPS],
+  correios: CORREIOS_STEPS,
+};
+
+const NO_QUOTE: Record<Carrier, string> = {
+  jadlog: 'da Jadlog',
+  loggi: 'da Loggi Express nem dos Correios',
+  correios: 'dos Correios',
+};
+
 /**
- * Estados da lista Jadlog: menor cotação da Jadlog, senão erro.
- * Demais: Loggi Express → Correios SEDEX → outro serviço dos Correios (não PAC) → PAC → erro.
+ * Sem escolha, vale a regra do estado (defaultCarrier).
+ * Jadlog: menor cotação da Jadlog, senão erro.
+ * Loggi: Loggi Express → Correios SEDEX → outro serviço dos Correios (não PAC) → PAC → erro.
+ * Correios: SEDEX → outro serviço (não PAC) → PAC → erro.
  */
-export function selectQuote(quotes: Quote[], destinationState: string): { quote: Quote; rule: CarrierRule } {
+export function selectQuote(
+  quotes: Quote[],
+  destinationState: string,
+  carrier: Carrier = defaultCarrier(destinationState),
+): { quote: Quote; rule: CarrierRule } {
   const valid = quotes.filter((quote) => quote && !quote.error && quote.id && quotePrice(quote) > 0);
-  const state = normalizeState(destinationState);
-
-  if (JADLOG_STATES.has(state)) {
-    const quote = cheapest(valid.filter(isJadlog));
-    if (quote) return { quote, rule: 'jadlog' };
-    throw new NoCarrierError(`Nenhuma cotação válida da Jadlog para ${state}`);
-  }
-
-  const steps: Array<[CarrierRule, (quote: Quote) => boolean]> = [
-    ['loggi_express', isLoggiExpress],
-    ['correios_sedex_fallback', (quote) => isCorreios(quote) && isSedex(quote)],
-    ['correios_outro_servico_fallback', (quote) => isCorreios(quote) && !isPac(quote)],
-    ['correios_pac_fallback', (quote) => isCorreios(quote) && isPac(quote)],
-  ];
-  for (const [rule, accepts] of steps) {
+  for (const [rule, accepts] of STEPS[carrier]) {
     const quote = cheapest(valid.filter(accepts));
     if (quote) return { quote, rule };
   }
-  throw new NoCarrierError(`Nenhuma cotação válida da Loggi Express nem dos Correios para ${state}`);
+  throw new NoCarrierError(`Nenhuma cotação válida ${NO_QUOTE[carrier]} para ${normalizeState(destinationState)}`);
 }
 
 /** "Jadlog - Package": nome que vai na mensagem ao cliente. */
