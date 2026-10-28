@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ImageOff, Minus, Plus } from 'lucide-react';
 import { toast } from 'sonner';
+import Button from '@/components/ui/Button';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import SearchInput from '@/components/ui/SearchInput';
-import ColorTag from '@/components/ui/ColorTag';
 import { getCurrentUserId } from '@/lib/api';
 import {
   createPartnerProductPayment,
@@ -31,6 +31,10 @@ const normalizeSearchText = (value: string) =>
     .normalize('NFD')
     .replace(COMBINING_MARKS_REGEX, '')
     .toLocaleLowerCase('pt-BR');
+
+const labelClassName = 'block text-[13px] text-text-secondary';
+const fieldClassName =
+  'w-full rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted outline-none transition-colors hover:bg-white/[0.07] focus:ring-1 focus:ring-primary/60 disabled:opacity-50';
 
 const PartnerProductPaymentForm = ({
   partnerId,
@@ -127,163 +131,159 @@ const PartnerProductPaymentForm = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <button
         type="button"
         onClick={onBack}
         disabled={isSubmitting}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8fa0b8] transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+        className="-ml-1 inline-flex h-8 items-center gap-1.5 rounded-md px-1 text-[13px] text-text-secondary transition-colors hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <ArrowLeft className="h-3.5 w-3.5" />
+        <ArrowLeft className="h-4 w-4" />
         Voltar
       </button>
 
-      {submitError ? (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-          {submitError}
-        </div>
-      ) : null}
+      {submitError ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{submitError}</p> : null}
 
-      <SearchInput
-        placeholder="Buscar produto..."
-        value={searchTerm}
-        onChange={(event) => setSearchTerm(event.target.value)}
-      />
+      <div className="sm:[&>label]:w-full">
+        <SearchInput
+          placeholder="Buscar produto ou marca"
+          value={searchTerm}
+          onChange={(event) => setSearchTerm(event.target.value)}
+        />
+      </div>
 
       {loading ? (
         <div className="space-y-2">
           {Array.from({ length: 3 }).map((_, index) => (
-            <div key={index} className="h-16 w-full animate-pulse rounded-xl bg-white/[0.06]" />
+            <div key={index} className="h-14 w-full animate-pulse rounded-lg bg-white/[0.05]" />
           ))}
         </div>
       ) : loadError ? (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-          {loadError}
-        </div>
+        <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{loadError}</p>
       ) : !filteredProducts.length ? (
-        <p className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-8 text-center text-sm text-[#8fa0b8]">
+        <p className="border-t border-line py-6 text-sm text-text-secondary">
           {products.length ? 'Nenhum produto encontrado para essa busca.' : 'Nenhum produto disponível para pagamento.'}
         </p>
       ) : (
-        <div className="max-h-[22rem] space-y-2 overflow-y-auto pr-1">
+        <ul className="max-h-[22rem] overflow-y-auto overscroll-contain border-t border-line">
           {filteredProducts.map((product) => {
             const disabled = !product.isAvailable || product.stockQuantity <= 0;
             const quantity = quantities[product.productId] ?? 0;
 
             return (
-              <div
+              <li
                 key={product.productId}
-                className={`flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.02] p-3 ${
-                  disabled ? 'opacity-50' : ''
-                }`}
+                className={`flex items-center gap-3 border-b border-line py-3 last:border-b-0 ${disabled ? 'opacity-50' : ''}`}
               >
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/[0.04]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/[0.04]">
                   {product.imageUrl ? (
                     <img src={product.imageUrl} alt={product.productName} className="h-full w-full object-cover" />
                   ) : (
-                    <ImageOff className="h-5 w-5 text-[#8fa0b8]" />
+                    <ImageOff className="h-[18px] w-[18px] text-text-muted" strokeWidth={1.6} />
                   )}
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-[#eef5ff]" title={product.productName}>
+                  <p className="truncate text-sm font-medium text-text-primary" title={product.productName}>
                     {product.productName}
                   </p>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <ColorTag label={product.brandName} />
-                    <span className="text-xs text-[#8fa0b8]">Custo {formatCurrency(product.costPrice)}</span>
-                    <span className="text-xs text-[#8fa0b8]">
-                      Estoque {product.stockQuantity}
-                      {disabled ? ' · indisponível' : ''}
-                    </span>
-                  </div>
+                  <p className="mt-0.5 truncate text-[12.5px] text-text-secondary">{product.brandName}</p>
+                  <p className="text-[12.5px] text-text-muted">
+                    Custo <span className="tabular-nums">{formatCurrency(product.costPrice)}</span>
+                    {' · '}
+                    <span className="tabular-nums">{product.stockQuantity}</span> em estoque
+                    {disabled ? <span className="text-warn"> · indisponível</span> : null}
+                  </p>
+                  {/* Celular: subtotal abaixo, para caber o seletor de quantidade. */}
+                  {quantity > 0 ? (
+                    <p className="mt-0.5 text-[13px] font-medium tabular-nums text-text-primary sm:hidden">
+                      {formatCurrency(quantity * product.costPrice)}
+                    </p>
+                  ) : null}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
                     disabled={disabled || quantity <= 0}
                     onClick={() => setQuantity(product, quantity - 1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 text-[#d5e2f2] transition-colors hover:border-primary/60 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                    className="h-9 w-9"
                     aria-label={`Diminuir quantidade de ${product.productName}`}
                   >
                     <Minus className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="w-6 text-center text-sm font-medium tabular-nums text-[#eef5ff]">{quantity}</span>
-                  <button
-                    type="button"
+                  </Button>
+                  <span className="w-6 text-center text-sm font-medium tabular-nums text-text-primary">{quantity}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
                     disabled={disabled || quantity >= product.stockQuantity}
                     onClick={() => setQuantity(product, quantity + 1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 text-[#d5e2f2] transition-colors hover:border-primary/60 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                    className="h-9 w-9"
                     aria-label={`Aumentar quantidade de ${product.productName}`}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 </div>
 
-                <span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums text-[#eef5ff]">
+                <span className={`hidden w-24 shrink-0 text-right text-sm font-medium tabular-nums sm:block ${quantity > 0 ? 'text-text-primary' : 'text-text-muted'}`}>
                   {quantity > 0 ? formatCurrency(quantity * product.costPrice) : '—'}
                 </span>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
       <label className="block space-y-1.5">
-        <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]">
-          Observações (opcional)
-        </span>
+        <span className={labelClassName}>Observações (opcional)</span>
         <textarea
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
           rows={2}
           disabled={isSubmitting}
-          className="w-full resize-none rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-[#eef5ff] outline-none transition-colors focus:border-primary/45"
+          className={`${fieldClassName} resize-none py-2`}
         />
       </label>
 
-      <div className="space-y-1.5 rounded-xl border border-white/10 bg-white/[0.03] p-3.5 text-sm">
-        <div className="flex justify-between text-[#9fb2ca]">
-          <span>Saldo disponível do acordo</span>
-          <span className="font-medium text-[#eef5ff]">{formatCurrency(agreement.remainingBalance)}</span>
+      <dl className="space-y-1.5 border-t border-line pt-4 text-sm">
+        <div className="flex justify-between gap-3 text-text-secondary">
+          <dt>Saldo disponível do acordo</dt>
+          <dd className="tabular-nums text-text-primary">{formatCurrency(agreement.remainingBalance)}</dd>
         </div>
-        <div className="flex justify-between text-[#9fb2ca]">
-          <span>Pagamento estimado</span>
-          <span className="font-medium text-[#eef5ff]">{formatCurrency(previewTotal)}</span>
+        <div className="flex justify-between gap-3 text-text-secondary">
+          <dt>Pagamento estimado</dt>
+          <dd className="tabular-nums text-text-primary">{formatCurrency(previewTotal)}</dd>
         </div>
-        <div className="flex justify-between border-t border-white/10 pt-1.5 text-[#9fb2ca]">
-          <span>Saldo estimado após</span>
-          <span className={`font-semibold ${remainingAfter < 0 ? 'text-rose-300' : 'text-[#eef5ff]'}`}>
+        <div className="flex justify-between gap-3 text-text-secondary">
+          <dt>Saldo estimado após</dt>
+          <dd className={`font-semibold tabular-nums ${remainingAfter < 0 ? 'text-danger' : 'text-text-primary'}`}>
             {formatCurrency(remainingAfter)}
-          </span>
+          </dd>
         </div>
-      </div>
+      </dl>
 
-      <div className="flex flex-col-reverse gap-3 border-t border-white/10 pt-3 sm:flex-row sm:justify-end">
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={isSubmitting}
-          className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-        >
+      <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+        <Button variant="ghost" onClick={onCancel} disabled={isSubmitting} className="w-full sm:w-auto">
           Cancelar
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="primary"
           onClick={() => void handleConfirm()}
           disabled={!canConfirm}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[160px]"
+          className="w-full sm:w-auto sm:min-w-[160px]"
         >
           {isSubmitting ? (
             <Fragment>
-              <ButtonSpinner className="text-background" />
-              Confirmando...
+              <ButtonSpinner />
+              Confirmando…
             </Fragment>
           ) : (
             'Confirmar pagamento'
           )}
-        </button>
+        </Button>
       </div>
     </div>
   );

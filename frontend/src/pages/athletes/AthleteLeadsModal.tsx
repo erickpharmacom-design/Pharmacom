@@ -1,7 +1,8 @@
 import { FormEvent, Fragment, useEffect, useMemo, useState } from 'react';
-import { Phone, Plus, ShoppingBag, X } from 'lucide-react';
+import { Plus, ShoppingBag, X } from 'lucide-react';
 import { toast } from 'sonner';
 import ModalShell from '@/components/ui/ModalShell';
+import Button from '@/components/ui/Button';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import Tooltip from '@/components/ui/Tooltip';
 import PhoneNumberField, {
@@ -23,10 +24,8 @@ interface AthleteLeadsModalProps {
   onMutated: () => Promise<void> | void;
 }
 
-const labelClassName = 'text-[11px] font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]';
+const labelClassName = 'block text-[13px] text-text-secondary';
 
-const iconButtonClassName =
-  'inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/[0.03] text-[#d5e2f2] transition-colors';
 
 const EMPTY_PHONE_VALUE: PhoneFieldValue = { country: DEFAULT_PHONE_COUNTRY, nationalNumber: '' };
 
@@ -127,128 +126,103 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
           onClose();
         }}
         title={athlete ? `Leads de ${athlete.name} · ${getPartnerTypeLabel(athlete.profileType)}` : 'Leads'}
-        panelClassName="w-[min(640px,96vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+        panelClassName="w-[min(640px,96vw)]"
       >
         {athlete ? (
           formOpen ? (
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <p className="text-sm text-[#9fb2ca]">
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <p className="text-sm text-text-secondary">
                 Cadastre o telefone de um novo lead vinculado a este parceiro. Selecione o país para aplicar o DDI
                 correto automaticamente.
               </p>
 
-              {formError ? (
-                <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-                  {formError}
-                </div>
-              ) : null}
+              {formError ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{formError}</p> : null}
 
-              <label className="space-y-2">
+              <label className="block space-y-1.5">
                 <span className={labelClassName}>Telefone</span>
-                <p className="min-h-5 text-xs leading-5 text-[#8fa5bb]" aria-live="polite">
+                <PhoneNumberField value={phoneValue} onChange={setPhoneValue} disabled={saving} />
+                <p className="min-h-5 text-[12.5px] leading-5 text-text-muted" aria-live="polite">
                   {getPhoneFieldFeedback(phoneValue)}
                 </p>
-                <PhoneNumberField value={phoneValue} onChange={setPhoneValue} disabled={saving} />
               </label>
 
-              <div className="flex flex-col-reverse gap-3 border-t border-white/10 pt-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={resetForm}
-                  disabled={saving}
-                  className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                >
+              <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+                <Button variant="ghost" onClick={resetForm} disabled={saving} className="w-full sm:w-auto">
                   Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[160px]"
-                >
+                </Button>
+                <Button type="submit" variant="primary" disabled={saving} className="w-full sm:w-auto sm:min-w-[160px]">
                   {saving ? (
                     <Fragment>
-                      <ButtonSpinner className="text-background" />
-                      Adicionando...
+                      <ButtonSpinner />
+                      Adicionando…
                     </Fragment>
                   ) : (
                     'Adicionar lead'
                   )}
-                </button>
+                </Button>
               </div>
             </form>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <p className="text-sm text-[#9fb2ca]">
+                <p className="text-[13px] text-text-secondary">
                   {athleteLeads.length} lead{athleteLeads.length === 1 ? '' : 's'} vinculado{athleteLeads.length === 1 ? '' : 's'}
                 </p>
                 {athleteLeads.length ? (
-                  <button
-                    type="button"
-                    onClick={openCreateForm}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark"
-                  >
+                  <Button variant="primary" size="sm" onClick={openCreateForm}>
                     <Plus className="h-4 w-4" />
                     Adicionar lead
-                  </button>
+                  </Button>
                 ) : null}
               </div>
 
               {athleteLeads.length ? (
-                <div className="overflow-hidden rounded-xl border border-white/10 divide-y divide-white/5">
+                <ul className="border-t border-line">
                   {athleteLeads.map((lead) => (
-                    <div key={lead.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <li key={lead.id} className="flex items-center justify-between gap-3 border-b border-line py-3 last:border-b-0">
                       <div className="min-w-0">
-                        <p className="truncate font-mono text-sm font-medium text-[#edf5ff]">{formatPhoneDisplay(lead.phone)}</p>
+                        <p className="truncate text-[15px] font-medium tabular-nums text-text-primary">{formatPhoneDisplay(lead.phone)}</p>
                         {lead.createdAt ? (
-                          <p className="truncate text-xs text-[#8fa0b8]">Adicionado em {formatShortDate(lead.createdAt)}</p>
+                          <p className="truncate text-[13px] text-text-secondary">Adicionado em {formatShortDate(lead.createdAt)}</p>
                         ) : null}
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-1">
                         <Tooltip content="Vincular venda deste telefone a este parceiro">
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            iconOnly
                             onClick={() => setSalesSearchLead(lead)}
-                            className={`${iconButtonClassName} hover:border-emerald-400/60 hover:bg-emerald-500/10 hover:text-emerald-300`}
                             aria-label={`Vincular venda do telefone ${formatPhoneDisplay(lead.phone)} a este parceiro`}
                           >
                             <ShoppingBag className="h-4 w-4" />
-                          </button>
+                          </Button>
                         </Tooltip>
                         <Tooltip content="Remover lead">
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            iconOnly
                             onClick={() => {
                               setDeactivateError(null);
                               setLeadToDeactivate(lead);
                             }}
-                            className={`${iconButtonClassName} hover:border-rose-400/70 hover:bg-rose-500/10 hover:text-rose-300`}
+                            className="hover:bg-danger/10 hover:text-danger"
                             aria-label={`Remover lead ${formatPhoneDisplay(lead.phone)}`}
                           >
                             <X className="h-4 w-4" />
-                          </button>
+                          </Button>
                         </Tooltip>
                       </div>
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               ) : (
-                <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-6 py-10 text-center">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/12 text-primary">
-                    <Phone className="h-6 w-6" />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-base font-semibold text-[#eef5ff]">Nenhum lead vinculado a este parceiro.</p>
-                    <p className="text-sm text-[#8fa0b8]">Adicione o telefone do primeiro contato interessado.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={openCreateForm}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark"
-                  >
+                <div className="border-t border-line py-10 text-center">
+                  <p className="text-[15px] font-medium text-text-primary">Nenhum lead vinculado a este parceiro.</p>
+                  <p className="mt-1 text-sm text-text-secondary">Adicione o telefone do primeiro contato interessado.</p>
+                  <Button variant="primary" onClick={openCreateForm} className="mt-5 w-full sm:w-auto">
                     <Plus className="h-4 w-4" />
                     Adicionar lead
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -264,57 +238,55 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
           setDeactivateError(null);
         }}
         title="Desativar lead"
-        panelClassName="w-[min(480px,94vw)] border-[#223347] bg-[rgba(8,14,24,0.97)]"
+        panelClassName="w-[min(480px,94vw)]"
       >
         <div className="space-y-5">
           {deactivateError ? (
-            <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-              {deactivateError}
-            </div>
+            <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{deactivateError}</p>
           ) : null}
 
-          <div className="space-y-2 text-sm text-[#d8e5f4]">
+          <div className="space-y-2 text-sm text-text-primary">
             <p>
               Deseja realmente desativar o lead{' '}
-              <span className="font-semibold text-white">
+              <span className="font-semibold tabular-nums">
                 {leadToDeactivate ? formatPhoneDisplay(leadToDeactivate.phone) : ''}
               </span>
               ?
             </p>
-            <p className="text-[#9fb2ca]">
+            <p className="text-text-secondary">
               Ele deixará de aparecer na listagem de leads ativos, mas o registro não será apagado.
             </p>
           </div>
 
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <button
-              type="button"
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              variant="ghost"
               onClick={() => {
                 setLeadToDeactivate(null);
                 setDeactivateError(null);
               }}
               disabled={deactivating}
-              className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              className="w-full sm:w-auto"
             >
               Cancelar
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="danger"
               onClick={() => {
                 void handleDeactivateLead();
               }}
               disabled={deactivating}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-rose-500 px-5 py-2.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(244,63,94,0.28)] transition hover:bg-rose-400 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[170px]"
+              className="w-full bg-danger/10 sm:w-auto sm:min-w-[170px]"
             >
               {deactivating ? (
                 <Fragment>
-                  <ButtonSpinner className="text-white" />
-                  Removendo...
+                  <ButtonSpinner />
+                  Removendo…
                 </Fragment>
               ) : (
                 'Desativar lead'
               )}
-            </button>
+            </Button>
           </div>
         </div>
       </ModalShell>

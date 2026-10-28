@@ -25,6 +25,7 @@ function makeContactsRepo(overrides: Partial<ContactsRepository> = {}) {
     createOrUpdateSupplier: track('createOrUpdateSupplier', { id: 21 }),
     deactivateSupplier: track('deactivateSupplier', { success: true, message: 'Fornecedor inativado' }) as ContactsRepository['deactivateSupplier'],
     getSellers: track('getSellers', [{ id: 3, name: 'Erick' }]),
+    searchClientsWithAddress: track('searchClientsWithAddress', [{ client_id: 1, full_name: 'Ana', phone: '5511999990000' }]),
     ...overrides,
   };
   return { repo, calls };
@@ -311,5 +312,16 @@ test('get_suppliers com corpo vazio em text/plain (como o navegador envia)', asy
     payload: '',
   });
   assert.equal(res.statusCode, 200);
+  await app.close();
+});
+
+test('get-all-clients busca clientes com endereço (search opcional)', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('/clients/get-all-clients', { search: ' ana ' }));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), [{ client_id: 1, full_name: 'Ana', phone: '5511999990000' }]);
+  await app.inject(post('/clients/get-all-clients', {}));
+  assert.deepEqual(calls, [['searchClientsWithAddress', ['ana']], ['searchClientsWithAddress', [null]]]);
+  assert.equal((await app.inject(post('/clients/get-all-clients', {}, HEADERS))).statusCode, 401);
   await app.close();
 });

@@ -16,7 +16,7 @@ test('remove sslmode da URL para não sobrescrever a verificação', () => {
 
 test('mantém limites de conexão e tempo', () => {
   const config = poolConfig('postgresql://user:pass@host:5432/postgres', CA);
-  assert.equal(config.max, 5);
+  assert.equal(config.max, 10);
   assert.equal(config.connectionTimeoutMillis, 5_000);
   assert.equal(config.statement_timeout, 5_000);
 });

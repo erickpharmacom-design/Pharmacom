@@ -26,19 +26,20 @@ const SettingsPage = () => {
     <div className="space-y-6">
       <PageHeader title="Configurações" description="Base para governança do hub" />
       <SectionCard title="Categorias" subtitle="Estrutura pronta para expansão">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <ul className="border-t border-line">
           {items.map((item) => (
-            <div key={item.title} className="card-surface p-4 rounded-2xl border border-white/5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="font-semibold">{item.title}</p>
-                  <p className="text-sm text-text-secondary">{item.description}</p>
-                </div>
-                <StatusBadge label="Em breve" tone="info" subtle />
+            <li
+              key={item.title}
+              className="flex items-start justify-between gap-4 border-b border-line py-4 last:border-b-0"
+            >
+              <div className="min-w-0">
+                <p className="text-[15px] font-medium text-text-primary">{item.title}</p>
+                <p className="mt-0.5 text-[13px] text-text-secondary">{item.description}</p>
               </div>
-            </div>
+              <StatusBadge label="Em breve" tone="info" subtle />
+            </li>
           ))}
-        </div>
+        </ul>
       </SectionCard>
     </div>
   );

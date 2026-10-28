@@ -76,7 +76,7 @@ function DataTable<T>({
   }, [data, onReachEnd]);
 
   return (
-    <div className="responsive-data-table overflow-hidden rounded-xl border border-white/10 bg-[#101827]/90">
+    <div className="responsive-data-table">
       <div
         ref={scrollContainerRef}
         className={
@@ -115,7 +115,7 @@ function DataTable<T>({
               ))}
             </colgroup>
           ) : null}
-          <thead className="bg-[#182334]/95">
+          <thead>
             <tr>
               {columns.map((col) => (
                 <th
@@ -123,8 +123,8 @@ function DataTable<T>({
                   scope="col"
                   style={col.width ? { width: col.width } : undefined}
                   className={[
-                    stickyHeader ? 'sticky top-0 z-[2] bg-[#182334]/95 backdrop-blur-sm' : '',
-                    col.stickyRight ? 'table-sticky-right sticky right-0 z-[3] bg-[#182334]/95 backdrop-blur-sm' : '',
+                    stickyHeader ? 'sticky top-0 z-[2] bg-background' : '',
+                    col.stickyRight ? 'table-sticky-right sticky right-0 z-[3] bg-background' : '',
                     col.align === 'right'
                       ? 'text-right tabular-nums'
                       : col.align === 'center'
@@ -139,7 +139,7 @@ function DataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody className={dense ? '' : 'divide-y divide-white/5'}>
+          <tbody>
             {loading
               ? Array.from({ length: resolvedLoadingRows }, (_, rowIndex) => (
                 <tr key={`loading-${rowIndex}`} className="table-loading-row" aria-hidden="true">
@@ -148,7 +148,7 @@ function DataTable<T>({
                       key={col.key as string}
                       data-label={col.header}
                       className={[
-                        col.stickyRight ? 'table-sticky-right sticky right-0 z-[1] bg-[#101827]/95' : '',
+                        col.stickyRight ? 'table-sticky-right sticky right-0 z-[1] bg-background' : '',
                         col.align === 'right'
                           ? 'text-right'
                           : col.align === 'center'
@@ -159,7 +159,7 @@ function DataTable<T>({
                         .trim()}
                     >
                       <span
-                        className={`inline-block h-3.5 rounded-full bg-white/[0.08] ${skeletonWidths[(rowIndex + colIndex) % skeletonWidths.length]} ${
+                        className={`inline-block h-3.5 rounded-full bg-white/[0.06] ${skeletonWidths[(rowIndex + colIndex) % skeletonWidths.length]} ${
                           col.align === 'right' ? 'ml-auto' : col.align === 'center' ? 'mx-auto' : ''
                         }`}
                       />
@@ -174,8 +174,8 @@ function DataTable<T>({
                     key={col.key as string}
                     data-label={col.header}
                     className={[
-                      'text-[13px] text-[#edf5ff]',
-                      col.stickyRight ? 'table-sticky-right sticky right-0 z-[1] bg-[#101827]/95 backdrop-blur-sm' : '',
+                      'text-[13.5px]',
+                      col.stickyRight ? 'table-sticky-right sticky right-0 z-[1] bg-background' : '',
                       col.align === 'right'
                         ? 'text-right tabular-nums'
                         : col.align === 'center'

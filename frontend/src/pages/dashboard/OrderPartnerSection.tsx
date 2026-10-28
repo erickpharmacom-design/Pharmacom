@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
+import Button from '@/components/ui/Button';
 import PartnerTypeBadge from '@/components/ui/PartnerTypeBadge';
 import {
   getSalePartnerLinkContext,
@@ -68,41 +69,33 @@ const OrderPartnerSection = ({ order, clientPhone, onViewOtherOrders }: OrderPar
   };
 
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">
-        Parceiro de aquisição
-      </p>
+    <div>
+      <h4 className="text-[13px] text-text-secondary">Parceiro de aquisição</h4>
 
       {loading ? (
-        <div className="mt-3 space-y-2">
-          <div className="h-3.5 w-32 animate-pulse rounded-full bg-white/[0.07]" />
-          <div className="h-3 w-24 animate-pulse rounded-full bg-white/[0.05]" />
+        <div className="mt-3 space-y-2" aria-busy="true">
+          <div className="h-3.5 w-32 animate-pulse rounded bg-white/[0.07]" />
+          <div className="h-3 w-24 animate-pulse rounded bg-white/[0.05]" />
         </div>
       ) : error ? (
         <div className="mt-3 flex flex-col items-start gap-2">
-          <p className="text-[12.5px] text-rose-200/70">{error}</p>
-          <button
-            type="button"
-            onClick={() => setReloadKey((current) => current + 1)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] px-2.5 py-1.5 text-[11px] font-medium text-text-secondary/60 transition hover:border-white/[0.15] hover:text-white"
-          >
-            <RefreshCw className="h-3 w-3" />
+          <p className="text-sm text-danger">{error}</p>
+          <Button variant="ghost" size="sm" className="-ml-3" onClick={() => setReloadKey((current) => current + 1)}>
+            <RefreshCw className="h-3.5 w-3.5" />
             Tentar novamente
-          </button>
+          </Button>
         </div>
       ) : !context ? null : context.alreadyLinked ? (
         <div className="mt-3 flex items-start gap-2.5">
-          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-300/80">
-            <ShieldCheck className="h-3.5 w-3.5" />
-          </span>
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ok" aria-hidden="true" />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="truncate text-[13px] font-semibold text-white/90">
+              <p className="truncate text-[15px] font-medium text-text-primary">
                 {context.partner?.name ?? 'Parceiro'}
               </p>
               {context.partner && <PartnerTypeBadge profileType={context.partner.profileType} />}
             </div>
-            <p className="mt-0.5 text-[11px] text-text-secondary/50">
+            <p className="mt-0.5 text-[13px] text-text-secondary">
               {context.attribution?.source === 'manual'
                 ? 'Vinculado manualmente'
                 : context.attribution?.source
@@ -114,32 +107,24 @@ const OrderPartnerSection = ({ order, clientPhone, onViewOtherOrders }: OrderPar
       ) : (
         <>
           {context.canLink ? (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-[12.5px] text-text-secondary/50">Nenhum parceiro vinculado</p>
-              <button
-                type="button"
-                onClick={() => setLinkModalMode('link')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 px-3 py-1.5 text-[12px] font-semibold text-primary transition hover:bg-primary/10"
-              >
+            <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-text-secondary">Nenhum parceiro vinculado</p>
+              <Button variant="primary" size="sm" className="w-full sm:w-auto" onClick={() => setLinkModalMode('link')}>
                 <UserPlus className="h-3.5 w-3.5" />
                 Vincular parceiro
-              </button>
+              </Button>
             </div>
           ) : (
-            <div className="mt-3 space-y-2.5">
-              <p className="text-[12.5px] text-text-secondary/50">
+            <div className="mt-3 space-y-3">
+              <p className="text-sm text-text-secondary">
                 {getLinkReasonMessage(context.reason, {
                   previousAcquisitionSaleOrderId: context.previousAcquisitionSaleOrderId,
                 })}
               </p>
-              <button
-                type="button"
-                onClick={() => setLinkModalMode('override')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 px-3 py-1.5 text-[12px] font-semibold text-amber-200/90 transition hover:bg-amber-500/10"
-              >
+              <Button variant="secondary" size="sm" className="w-full text-warn sm:w-auto" onClick={() => setLinkModalMode('override')}>
                 <ShieldAlert className="h-3.5 w-3.5" />
                 Forçar vínculo manual
-              </button>
+              </Button>
             </div>
           )}
 
@@ -147,7 +132,7 @@ const OrderPartnerSection = ({ order, clientPhone, onViewOtherOrders }: OrderPar
             <button
               type="button"
               onClick={() => onViewOtherOrders(clientPhone)}
-              className="mt-3 text-[11px] font-medium text-primary/80 underline decoration-primary/30 underline-offset-2 transition hover:text-primary"
+              className="mt-3 block text-[13px] font-medium text-primary hover:underline"
             >
               Ver outros pedidos deste cliente
             </button>

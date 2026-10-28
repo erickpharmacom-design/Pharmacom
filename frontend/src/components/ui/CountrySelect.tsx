@@ -89,11 +89,11 @@ const CountrySelect = ({ value, onChange, disabled = false }: CountrySelectProps
           type="button"
           disabled={disabled}
           aria-label="País do telefone"
-          className="group flex h-[46px] shrink-0 items-center gap-1.5 rounded-lg border border-white/12 bg-surface/70 px-3 text-sm text-[#eef3f9] outline-none transition hover:border-white/25 disabled:cursor-not-allowed disabled:opacity-55 data-[state=open]:border-primary/80 data-[state=open]:ring-4 data-[state=open]:ring-primary/25"
+          className="group flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary outline-none transition-colors hover:bg-white/[0.07] focus-visible:ring-1 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-white/[0.07] data-[state=open]:ring-1 data-[state=open]:ring-primary/60"
         >
           <FlagIcon iso={value} />
           <span className="tabular-nums">+{selected?.callingCode ?? ''}</span>
-          <ChevronDown className="h-3.5 w-3.5 text-[#6f879f] transition-transform duration-200 group-data-[state=open]:rotate-180" />
+          <ChevronDown className="h-3.5 w-3.5 text-text-secondary transition-transform duration-200 group-data-[state=open]:rotate-180" />
         </button>
       </DropdownMenu.Trigger>
 
@@ -102,11 +102,11 @@ const CountrySelect = ({ value, onChange, disabled = false }: CountrySelectProps
           align="start"
           sideOffset={6}
           collisionPadding={16}
-          className="z-[10050] w-[300px] max-w-[88vw] overflow-hidden rounded-xl border border-[#294158] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/70 outline-none"
+          className="z-[10050] w-[300px] max-w-[88vw] overflow-hidden rounded-xl bg-surface-raised p-1 shadow-elevated outline-none ring-1 ring-white/[0.06]"
         >
-          <div className="p-1 pb-1.5">
-            <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#08121d] px-2.5 py-2 focus-within:border-primary/45">
-              <Search className="h-3.5 w-3.5 shrink-0 text-[#6f879f]" />
+          <div className="p-0.5 pb-1">
+            <div className="flex h-9 items-center gap-2 rounded-lg bg-white/[0.045] px-2.5 focus-within:ring-1 focus-within:ring-primary/60">
+              <Search className="h-3.5 w-3.5 shrink-0 text-text-secondary" />
               <input
                 ref={searchRef}
                 value={search}
@@ -115,7 +115,7 @@ const CountrySelect = ({ value, onChange, disabled = false }: CountrySelectProps
                   if (event.key !== 'Escape') event.stopPropagation();
                 }}
                 placeholder="Buscar país ou DDI"
-                className="min-w-0 flex-1 bg-transparent text-xs text-[#edf5ff] outline-none placeholder:text-[#60758b]"
+                className="min-w-0 flex-1 bg-transparent text-[13px] text-text-primary outline-none placeholder:text-text-muted"
               />
             </div>
           </div>
@@ -125,18 +125,18 @@ const CountrySelect = ({ value, onChange, disabled = false }: CountrySelectProps
               <DropdownMenu.Item
                 key={country.iso}
                 onSelect={() => onChange(country.iso)}
-                className="flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-[#b9c8d8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white"
+                className="flex h-9 cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 text-sm text-text-primary outline-none data-[highlighted]:bg-white/[0.07]"
               >
                 <FlagIcon iso={country.iso} />
-                <span className="min-w-0 flex-1 truncate font-medium leading-5">{country.name}</span>
-                <span className="shrink-0 text-xs text-[#8fa5bb] tabular-nums">+{country.callingCode}</span>
+                <span className="min-w-0 flex-1 truncate leading-5">{country.name}</span>
+                <span className="shrink-0 text-[12.5px] tabular-nums text-text-muted">+{country.callingCode}</span>
                 <span className="flex h-4 w-4 shrink-0 items-center justify-center">
                   {country.iso === value ? <Check className="h-4 w-4 text-primary" /> : null}
                 </span>
               </DropdownMenu.Item>
             ))}
             {filteredCountries.length === 0 && (
-              <p className="px-3 py-5 text-center text-xs text-[#7890a8]">Nenhum país encontrado.</p>
+              <p className="px-3 py-5 text-center text-[13px] text-text-secondary">Nenhum país encontrado.</p>
             )}
           </div>
         </DropdownMenu.Content>

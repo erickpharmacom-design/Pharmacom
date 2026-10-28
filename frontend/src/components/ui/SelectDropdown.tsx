@@ -70,21 +70,21 @@ const SelectDropdown = ({
         <button
           type="button"
           disabled={disabled || loading}
-          className="group relative flex min-h-11 w-full items-center rounded-xl border border-white/10 bg-[#0d1724] px-3.5 py-2.5 pr-11 text-left text-sm text-[#edf5ff] outline-none transition hover:border-white/20 disabled:cursor-not-allowed disabled:opacity-55 data-[state=open]:border-primary/60 data-[state=open]:ring-4 data-[state=open]:ring-primary/15"
+          className="group relative flex min-h-10 w-full items-center rounded-lg bg-white/[0.045] px-3 py-2 pr-10 text-left text-sm text-text-primary outline-none transition-colors hover:bg-white/[0.07] focus-visible:ring-1 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-white/[0.07] data-[state=open]:ring-1 data-[state=open]:ring-primary/60"
           aria-label={ariaLabel}
         >
-          <span className={`min-w-0 flex-1 leading-5 ${loading ? 'truncate whitespace-nowrap' : 'whitespace-normal break-words'} ${selectedOption ? 'text-[#edf5ff]' : 'text-[#70839a]'}`}>
+          <span className={`min-w-0 flex-1 leading-5 ${loading ? 'truncate whitespace-nowrap' : 'whitespace-normal break-words'} ${selectedOption ? 'text-text-primary' : 'text-text-muted'}`}>
             {loading ? loadingLabel : selectedOption?.label || placeholder}
           </span>
-          <span className="pointer-events-none absolute right-3.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center">
+          <span className="pointer-events-none absolute right-3 top-1/2 flex h-4 w-4 -translate-y-1/2 items-center justify-center">
             {loading ? (
               <span
                 role="status"
                 aria-label="Carregando opções"
-                className="block h-5 w-5 animate-spin rounded-full border-2 border-primary/25 border-t-primary"
+                className="block h-4 w-4 animate-spin rounded-full border-2 border-primary/25 border-t-primary"
               />
             ) : (
-              <ChevronDown className="h-4 w-4 text-[#6f879f] transition-transform duration-200 group-data-[state=open]:rotate-180 group-data-[state=open]:text-primary" />
+              <ChevronDown className="h-4 w-4 text-text-secondary transition-transform duration-200 group-data-[state=open]:rotate-180" />
             )}
           </span>
         </button>
@@ -96,12 +96,12 @@ const SelectDropdown = ({
           sideOffset={6}
           collisionPadding={16}
           style={contentMinWidth ? { minWidth: contentMinWidth } : undefined}
-          className="z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl border border-[#294158] bg-[#0b1622] p-1.5 shadow-2xl shadow-black/70 outline-none"
+          className="z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl bg-surface-raised p-1 shadow-elevated outline-none ring-1 ring-white/[0.06]"
         >
           {searchable && (
-            <div className="p-1 pb-1.5">
-              <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#08121d] px-2.5 py-2 focus-within:border-primary/45">
-                <Search className="h-3.5 w-3.5 shrink-0 text-[#6f879f]" />
+            <div className="p-0.5 pb-1">
+              <div className="flex h-9 items-center gap-2 rounded-lg bg-white/[0.045] px-2.5 focus-within:ring-1 focus-within:ring-primary/60">
+                <Search className="h-3.5 w-3.5 shrink-0 text-text-secondary" />
                 <input
                   ref={searchRef}
                   value={search}
@@ -110,7 +110,7 @@ const SelectDropdown = ({
                     if (event.key !== 'Escape') event.stopPropagation();
                   }}
                   placeholder={searchPlaceholder}
-                  className="min-w-0 flex-1 bg-transparent text-xs text-[#edf5ff] outline-none placeholder:text-[#60758b]"
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-text-primary outline-none placeholder:text-text-muted"
                 />
               </div>
             </div>
@@ -126,25 +126,25 @@ const SelectDropdown = ({
               return (
                 <Fragment key={option.value}>
                   {showGroup && (
-                    <DropdownMenu.Label className="px-2.5 pb-1 pt-2 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#60758b] first:pt-1">
+                    <DropdownMenu.Label className="px-2.5 pb-1 pt-2 text-[12px] text-text-muted first:pt-1">
                       Região {option.group}
                     </DropdownMenu.Label>
                   )}
                   <DropdownMenu.RadioItem
                     value={option.value}
-                    className="flex cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-sm text-[#b9c8d8] outline-none transition data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-white data-[state=checked]:bg-primary/[0.12] data-[state=checked]:text-[#9dd3fa]"
+                    className="flex min-h-9 cursor-pointer select-none items-center justify-between gap-3 rounded-md px-2.5 py-1.5 text-sm text-text-primary outline-none data-[highlighted]:bg-white/[0.07] data-[state=checked]:font-medium"
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
                       {option.badge && (
-                        <span className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.07] bg-white/[0.05] px-1.5 text-[10px] font-semibold uppercase text-[#8fa5bb]">
+                        <span className="w-7 shrink-0 text-[12px] tabular-nums text-text-muted">
                           {option.badge}
                         </span>
                       )}
-                      <span className="min-w-0 whitespace-normal break-words font-medium leading-5">{option.label}</span>
+                      <span className="min-w-0 whitespace-normal break-words leading-5">{option.label}</span>
                     </span>
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full">
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center">
                       <DropdownMenu.ItemIndicator>
-                        <Check className="h-4 w-4" />
+                        <Check className="h-4 w-4 text-primary" />
                       </DropdownMenu.ItemIndicator>
                     </span>
                   </DropdownMenu.RadioItem>
@@ -154,7 +154,7 @@ const SelectDropdown = ({
           </DropdownMenu.RadioGroup>
 
           {filteredOptions.length === 0 && (
-            <p className="px-3 py-5 text-center text-xs text-[#7890a8]">{emptyMessage}</p>
+            <p className="px-3 py-5 text-center text-[13px] text-text-secondary">{emptyMessage}</p>
           )}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

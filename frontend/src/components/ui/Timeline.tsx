@@ -8,25 +8,29 @@ export interface TimelineItem {
 }
 
 const dotTone: Record<NonNullable<TimelineItem['tone']>, string> = {
-  default: 'bg-accent-metal',
-  success: 'bg-emerald-400',
-  warning: 'bg-amber-300',
-  danger: 'bg-rose-400',
+  default: 'bg-text-muted',
+  success: 'bg-ok',
+  warning: 'bg-warn',
+  danger: 'bg-danger',
   info: 'bg-primary'
 };
 
 const Timeline = ({ items }: { items: TimelineItem[] }) => (
-  <ol className="relative space-y-5 border-l border-white/10 pl-4">
+  <ol className="relative space-y-5 border-l border-line pl-5">
     {items.map((item, idx) => (
-      <li key={idx} className="ml-2">
+      <li key={idx} className="relative">
         <span
-          className={clsx('absolute -left-[9px] mt-1 h-3 w-3 rounded-full', dotTone[item.tone || 'default'])}
+          className={clsx(
+            'absolute -left-[24.5px] top-1.5 h-2 w-2 rounded-full ring-4 ring-background',
+            dotTone[item.tone || 'default']
+          )}
+          aria-hidden="true"
         />
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-          <p className="text-sm font-medium">{item.title}</p>
-          <span className="text-xs text-text-secondary">{item.timestamp}</span>
+        <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+          <p className="text-sm font-medium text-text-primary">{item.title}</p>
+          <span className="shrink-0 text-[12.5px] tabular-nums text-text-muted">{item.timestamp}</span>
         </div>
-        {item.description && <p className="mt-1 text-sm text-text-secondary">{item.description}</p>}
+        {item.description && <p className="mt-1 text-[13px] text-text-secondary">{item.description}</p>}
       </li>
     ))}
   </ol>

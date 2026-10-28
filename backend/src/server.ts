@@ -11,6 +11,7 @@ import { createPgJobQueue } from './jobs/job-queue.js';
 import { buildHandlers, buildSchedules } from './jobs/registry.js';
 import { startScheduler } from './jobs/scheduler.js';
 import { createWorker } from './jobs/worker.js';
+import { createPgInventoryRepository } from './inventory/inventory.repository.js';
 import { createPgPartnersRepository } from './partners/partners.repository.js';
 import { createMelhorEnvioClient } from './melhor-envio/melhor-envio.client.js';
 import { createMelhorEnvioTokenStore } from './melhor-envio/token-store.js';
@@ -41,6 +42,7 @@ const app = await buildApp({
   contactsRepo: createPgContactsRepository(pool),
   partnersRepo: createPgPartnersRepository(pool),
   catalogRepo: createPgCatalogRepository(pool),
+  inventoryRepo: createPgInventoryRepository(pool),
   melhorEnvio:
     config.melhorEnvio && melhorEnvioTokens
       ? createMelhorEnvioClient({

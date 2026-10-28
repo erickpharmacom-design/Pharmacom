@@ -31,7 +31,8 @@ export function makeApp(
   log?: { stream: Writable },
   dashboardRepo: DashboardRepository = makeDashboardRepo().repo,
 ) {
-  return buildApp({ config: { allowedOrigins: [ORIGIN], clientId: CLIENT_ID }, repo, dashboardRepo, log });
+  // trustFlyClientIp: os testes de login simulam o proxy do Fly com o header.
+  return buildApp({ config: { allowedOrigins: [ORIGIN], clientId: CLIENT_ID, trustFlyClientIp: true }, repo, dashboardRepo, log });
 }
 
 export const AUTH_HEADERS = { ...HEADERS, authorization: `Bearer ${SESSION.access_token}` };

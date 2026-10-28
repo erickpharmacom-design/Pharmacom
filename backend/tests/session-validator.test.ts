@@ -94,3 +94,16 @@ test('logout durante uma validação em andamento não deixa o token em cache', 
   await validator.validate('tok');
   assert.equal(calls, 2);
 });
+
+test('peek só lê o cache, sem ir ao banco', async () => {
+  const time = clock();
+  const { tokens, repo } = recordingRepo();
+  const validator = createSessionValidator(repo, { ttlMs: 60_000, now: time.now });
+
+  assert.equal(validator.peek('tok'), null);
+  await validator.validate('tok');
+  assert.equal(validator.peek('tok'), 'u-1');
+  time.advance(60_001);
+  assert.equal(validator.peek('tok'), null);
+  assert.deepEqual(tokens, ['tok']);
+});

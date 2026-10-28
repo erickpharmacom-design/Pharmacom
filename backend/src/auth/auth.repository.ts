@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { isRaisedException } from '../http/db-errors.js';
 
 export interface SessionTokens {
   session_id: string;
@@ -45,10 +46,6 @@ const toSession = (row: SessionRow): SessionTokens => ({
   refresh_token: row.refresh_token,
   expires_at: new Date(row.expires_at).toISOString(),
 });
-
-// RAISE EXCEPTION sem SQLSTATE explícito chega como P0001 (ex.: 'invalid refresh token').
-const isRaisedException = (error: unknown) =>
-  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P0001';
 
 // Só chama funções já existentes no schema sessions_hub; nenhuma escrita direta.
 export function createPgAuthRepository(db: Pick<Pool, 'query'>): AuthRepository {

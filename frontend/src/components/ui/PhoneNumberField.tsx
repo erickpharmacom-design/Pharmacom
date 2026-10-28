@@ -53,7 +53,7 @@ export const getPhoneFieldFeedback = (value: PhoneFieldValue): string | null => 
 };
 
 const inputClassName =
-  'w-full min-w-0 rounded-lg border border-white/12 bg-surface/70 px-4 py-3 text-sm text-[#eef3f9] placeholder:text-[#8fa0b8] transition focus:border-primary/80 focus:outline-none focus:ring-4 focus:ring-primary/25 hover:border-white/25';
+  'h-10 w-full min-w-0 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50';
 
 // Carrega sob demanda: essa dependencia embute os ~250 SVGs de bandeiras
 // (country-flag-icons), entao so deve custar bundle quando o campo de
@@ -61,9 +61,9 @@ const inputClassName =
 const CountrySelect = lazy(() => import('./CountrySelect'));
 
 const CountrySelectFallback = () => (
-  <div className="flex h-[46px] w-[92px] shrink-0 animate-pulse items-center gap-1.5 rounded-lg border border-white/12 bg-surface/70 px-3">
-    <span className="h-4 w-6 rounded-sm bg-white/10" />
-    <span className="h-3 w-8 rounded bg-white/10" />
+  <div className="flex h-10 w-[92px] shrink-0 animate-pulse items-center gap-1.5 rounded-lg bg-white/[0.045] px-3">
+    <span className="h-4 w-6 rounded-sm bg-white/[0.08]" />
+    <span className="h-3 w-8 rounded bg-white/[0.08]" />
   </div>
 );
 

@@ -1,8 +1,9 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { SessionValidator } from '../auth/session-validator.js';
 import type { TtlCache } from '../cache/ttl-cache.js';
-import { sendDbError } from '../http/db-errors.js';
+import { safeDbMessage, sendDbError } from '../http/db-errors.js';
 import { requireClientId, requireSession } from '../http/guards.js';
+import { id, optionalId, READ_RATE_LIMIT, toId, WRITE_RATE_LIMIT } from '../http/route-schemas.js';
 import type { CatalogRepository } from './catalog.repository.js';
 
 export interface CatalogRoutesOptions {
@@ -12,27 +13,64 @@ export interface CatalogRoutesOptions {
   cache: TtlCache;
 }
 
-const READ_RATE_LIMIT = { rateLimit: { max: 120, timeWindow: '1 minute' } };
-const WRITE_RATE_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } };
 const PRODUCTS_TTL_MS = 60_000;
 
-// Ordem importa (coerceTypes usa a primeira opção que aceitar): null/'' antes de número.
-const digits = { type: 'string', pattern: '^\\d{1,18}$' };
-const id = { anyOf: [digits, { type: 'integer', minimum: 1 }] };
-const optionalId = { anyOf: [{ type: 'null' }, { type: 'string', maxLength: 0 }, digits, { type: 'integer', minimum: 1 }] };
 const text = { type: ['string', 'null'], maxLength: 2000 };
 const number = { type: ['number', 'null'] };
 const boolean = { type: ['boolean', 'null'] };
 const integer = { type: ['integer', 'null'] };
+// Campos de orders.register_manual_sale que o fluxo da Hyperflow repassava (fora products).
+const MANUAL_SALE_FIELDS = [
+  'header_client_id',
+  'client_id',
+  'user_id',
+  'user_phone',
+  'catalog_id',
+  'include_insurance',
+  'insurance_base_value',
+  'insurance_value',
+  'insurance_rate',
+  'include_discount',
+  'discount_type',
+  'discount_value',
+  'idempotency_key',
+];
+// A função converte e valida cada campo (texto vazio = ausente).
+const scalar = { type: ['string', 'number', 'boolean', 'null'], maxLength: 200 };
 
-const toId = (value: unknown) => (value == null || value === '' ? null : String(value));
+// Campos do formulário de produto (parâmetros de update_product1), usados no cadastro e na edição.
+const PRODUCT_FIELDS = {
+  code: text,
+  name: text,
+  supplier_id: optionalId,
+  group_id: optionalId,
+  cost_price: number,
+  sale_price: number,
+  margin_percent: number,
+  description: text,
+  brand_id: optionalId,
+  barcode: text,
+  product_type: text,
+  unit_type: text,
+  is_service: boolean,
+  minimum_stock: number,
+  notes: text,
+  image_url: text,
+  is_active: boolean,
+  replenishment_interval_days: integer,
+  replenishment_cadence_label: text,
+  replenishment_reminder_lead_days: integer,
+  replenishment_is_recurring: boolean,
+  replenishment_notes: text,
+};
 
 export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
   app,
   { repo, clientId, sessions, cache },
 ) => {
   app.addHook('onRequest', requireClientId(clientId));
-  app.addHook('onRequest', requireSession(sessions));
+  // preValidation (e não onRequest): o rate-limit roda antes, então token inválido também é contado.
+  app.addHook('preValidation', requireSession(sessions));
 
   // Produtos mudaram: a próxima listagem consulta o banco de novo.
   const productsChanged = () => cache.invalidate('products:');
@@ -106,31 +144,7 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
         body: {
           type: 'object',
           required: ['id'],
-          properties: {
-            id,
-            code: text,
-            name: text,
-            supplier_id: optionalId,
-            group_id: optionalId,
-            cost_price: number,
-            sale_price: number,
-            margin_percent: number,
-            description: text,
-            brand_id: optionalId,
-            barcode: text,
-            product_type: text,
-            unit_type: text,
-            is_service: boolean,
-            minimum_stock: number,
-            notes: text,
-            image_url: text,
-            is_active: boolean,
-            replenishment_interval_days: integer,
-            replenishment_cadence_label: text,
-            replenishment_reminder_lead_days: integer,
-            replenishment_is_recurring: boolean,
-            replenishment_notes: text,
-          },
+          properties: { id, ...PRODUCT_FIELDS },
         },
       },
     },
@@ -189,53 +203,22 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
     },
   );
 
-  app.post<{ Body: Record<string, unknown> }>(
-    '/catalog/create-product',
+  // Só produtos ativos, publicados no catálogo da Meta e com saldo em estoque.
+  app.post<{ Body: { search?: string } | undefined }>(
+    '/catalog/get-meta-products',
     {
-      config: WRITE_RATE_LIMIT,
-      schema: {
-        body: {
-          type: 'object',
-          required: ['code', 'name'],
-          properties: {
-            code: { type: 'string', minLength: 1, maxLength: 200 },
-            name: { type: 'string', minLength: 1, maxLength: 500 },
-            supplier_id: optionalId,
-            group_id: optionalId,
-            cost_price: number,
-            sale_price: number,
-            margin_percent: number,
-            description: text,
-            brand_id: optionalId,
-            barcode: text,
-            product_type: text,
-            unit_type: text,
-            is_service: boolean,
-            minimum_stock: number,
-            notes: text,
-            image_url: text,
-            is_active: boolean,
-          },
-        },
-      },
+      config: READ_RATE_LIMIT,
+      schema: { body: { type: 'object', properties: { search: { type: 'string', maxLength: 200 } } } },
     },
-    async (request, reply) => {
-      let row: unknown;
-      try {
-        row = await repo.createProduct(request.body);
-      } catch (error) {
-        return sendDbError(reply, error);
-      }
-      productsChanged();
-      return { success: true, message: 'Produto criado com sucesso.', payload: [row] };
-    },
+    async (request) => repo.getMetaProducts(request.body?.search?.trim() || null),
   );
 
   // ── Marcas ──────────────────────────────────────────────────────────────────
 
-  // O front usa a mesma rota para criar (sem id) e editar (com id) a marca.
+  // Criar e editar marca na mesma rota (o front manda id ao editar). Com id, atualiza a marca
+  // existente em vez de criar uma duplicada (era o que o fluxo da Hyperflow fazia).
   app.post<{
-    Body: { id?: unknown; brand_id?: unknown; p_brand_id?: unknown; name: string; description?: string | null; logo_url?: string | null; is_active?: boolean | null };
+    Body: { name: string; description?: string | null; logo_url?: string | null; is_active?: boolean | null; id?: unknown; brand_id?: unknown; p_brand_id?: unknown };
   }>(
     '/catalog/create_brand',
     {
@@ -245,9 +228,6 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
           type: 'object',
           required: ['name'],
           properties: {
-            id: optionalId,
-            brand_id: optionalId,
-            p_brand_id: optionalId,
             name: { type: 'string', minLength: 1, maxLength: 200 },
             description: text,
             logo_url: text,
@@ -258,11 +238,19 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
     },
     async (request, reply) => {
       const body = request.body;
-      const brandId = toId(body.id) ?? toId(body.brand_id) ?? toId(body.p_brand_id);
+      const rawId = body.id ?? body.brand_id ?? body.p_brand_id;
+      const brandId = rawId == null || rawId === '' ? null : String(rawId);
+      if (brandId !== null && !/^\d{1,18}$/.test(brandId)) {
+        return reply.code(400).send({ success: false, message: 'Marca inválida.' });
+      }
+      const name = body.name.trim();
+      if (!name) {
+        return reply.code(400).send({ success: false, message: 'Informe o nome da marca.' });
+      }
       const input = {
-        name: body.name.trim(),
+        name,
         description: body.description?.trim() || null,
-        logoUrl: body.logo_url ?? null,
+        logoUrl: body.logo_url || null,
         isActive: body.is_active ?? true,
       };
       let row: unknown;
@@ -271,11 +259,12 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
       } catch (error) {
         return sendDbError(reply, error);
       }
-      if (!row) return reply.code(404).send({ success: false, message: 'Marca não encontrada.' });
+      if (brandId && !row) {
+        return reply.code(404).send({ success: false, message: 'Marca não encontrada.' });
+      }
       return { success: true, message: brandId ? 'Marca atualizada com sucesso.' : 'Marca criada com sucesso.', payload: [row] };
     },
   );
-
 
   app.post<{ Body: { p_limit?: number; p_page?: number } }>(
     '/catalog/list_active_brands',
@@ -307,9 +296,123 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
     },
   );
 
+  // ── Cadastro de produto e venda manual (mesmos passos dos fluxos da Hyperflow) ──
+
+  // Grava o formulário inteiro (o fluxo da Hyperflow salvava só 6 campos e calculava o preço de venda).
+  app.post<{
+    Body: Record<string, unknown> & {
+      code: string;
+      name: string;
+      supplier_id: number | string;
+      group_id: number | string;
+      cost_price: number;
+      margin_percent: number;
+    };
+  }>(
+    '/catalog/create-product',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['code', 'name', 'supplier_id', 'group_id', 'cost_price', 'margin_percent'],
+          properties: {
+            ...PRODUCT_FIELDS,
+            code: { type: 'string', minLength: 1, maxLength: 200 },
+            name: { type: 'string', minLength: 1, maxLength: 500 },
+            supplier_id: id,
+            group_id: id,
+            cost_price: { type: 'number', minimum: 0 },
+            margin_percent: { type: 'number' },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const body = request.body;
+      const fields: Record<string, unknown> = Object.fromEntries(
+        Object.keys(PRODUCT_FIELDS).filter((name) => body[name] !== undefined).map((name) => [name, body[name]]),
+      );
+      let row: unknown;
+      try {
+        row = await repo.createProduct({
+          ...fields,
+          name: body.name.trim(),
+          code: body.code.trim(),
+          supplier_id: String(body.supplier_id),
+          group_id: String(body.group_id),
+          cost_price: body.cost_price,
+          margin_percent: body.margin_percent,
+        });
+      } catch (error) {
+        return sendDbError(reply, error, { foreignKey: 'Fornecedor ou grupo não encontrado.' });
+      }
+      productsChanged();
+      return { success: true, message: 'Produtos criados com sucesso', payload: [row] };
+    },
+  );
+
+  app.post<{ Body: { payload: Record<string, unknown> & { products: Array<{ id: unknown; quantity: unknown }> } } }>(
+    '/orders/register_manual_sale',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['payload'],
+          properties: {
+            payload: {
+              type: 'object',
+              required: ['products'],
+              properties: {
+                ...Object.fromEntries(MANUAL_SALE_FIELDS.map((name) => [name, scalar])),
+                products: {
+                  type: 'array',
+                  maxItems: 200,
+                  items: {
+                    type: 'object',
+                    required: ['id', 'quantity'],
+                    properties: { id: scalar, quantity: scalar },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const input = request.body.payload;
+      // Só os campos que o fluxo da Hyperflow repassava. Diferença proposital: ele mandava só
+      // products[0]; aqui vão todos os produtos (a função percorre a lista inteira).
+      const payload: Record<string, unknown> = Object.fromEntries(
+        MANUAL_SALE_FIELDS.filter((name) => input[name] !== undefined).map((name) => [name, input[name]]),
+      );
+      payload.products = input.products.map((product) => ({ id: product.id, quantity: product.quantity }));
+
+      let result: { sale_order_id?: unknown; message?: unknown; code?: unknown } | null;
+      try {
+        result = (await repo.registerManualSale(payload)) as typeof result;
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+      // A função não lança: em erro devolve { message, code } (a Hyperflow tratava isso como sucesso).
+      if (!result || result.sale_order_id == null) {
+        const message = typeof result?.message === 'string' && result.message ? safeDbMessage(result.message) : 'Falha ao criar';
+        return reply.code(400).send({ success: false, message, code: result?.code ?? null });
+      }
+      // Venda nova baixa estoque e entra nos números da tela Início.
+      for (const prefix of ['products:', 'sales:', 'orders-sellers:', 'sellers:', 'scoreboard:', 'crm:']) {
+        cache.invalidate(prefix);
+      }
+      return { success: true, message: 'Venda criada com sucesso', payload: [result] };
+    },
+  );
+
   // ── Grupos ──────────────────────────────────────────────────────────────────
 
-  app.post<{ Body: { client_id?: number | string; limit?: number; page?: number } }>(
+  // O front ainda manda client_id: 1, mas a função ignora esse parâmetro (base de um cliente só).
+  app.post<{ Body: { limit?: number; page?: number } }>(
     '/catalog/get_product_groups',
     {
       config: READ_RATE_LIMIT,
@@ -317,19 +420,13 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
         body: {
           type: 'object',
           properties: {
-            client_id: id,
             limit: { type: 'integer', minimum: 1, maximum: 500 },
             page: { type: 'integer', minimum: 1 },
           },
         },
       },
     },
-    async (request) =>
-      repo.getProductGroups({
-        clientId: String(request.body?.client_id ?? 1),
-        limit: request.body?.limit ?? 50,
-        page: request.body?.page ?? 1,
-      }),
+    async (request) => repo.getProductGroups({ limit: request.body?.limit ?? 50, page: request.body?.page ?? 1 }),
   );
 
   app.post<{ Body: { name: string; description?: string | null; is_active?: boolean | null } }>(
@@ -345,11 +442,16 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
       },
     },
     async (request, reply) => {
-      const result = (await repo.createProductGroup({
-        name: request.body.name,
-        description: request.body.description ?? null,
-        isActive: request.body.is_active ?? true,
-      })) as { success?: boolean; message?: string; product_group?: unknown } | null;
+      let result: { success?: boolean; message?: string; product_group?: unknown } | null;
+      try {
+        result = (await repo.createProductGroup({
+          name: request.body.name,
+          description: request.body.description ?? null,
+          isActive: request.body.is_active ?? true,
+        })) as typeof result;
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
       // O front só checa o status HTTP: recusa (ex.: nome repetido) precisa virar 400.
       if (!result || result.success === false) {
         return reply

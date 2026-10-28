@@ -29,6 +29,16 @@ export const PRODUCT_UPDATE_FIELDS: Array<[string, FieldType]> = [
   ['replenishment_notes', 'text'],
 ];
 
+/** Campos do formulário de cadastro: os mesmos de update_product1, sem o id. */
+export type NewProduct = Record<string, unknown> & {
+  name: string;
+  code: string;
+  supplier_id: string;
+  group_id: string;
+  cost_price: number;
+  margin_percent: number;
+};
+
 export interface ProductListFilter {
   search: string | null;
   groupId: string | null;
@@ -45,31 +55,30 @@ export interface CatalogRepository {
   softDeleteProduct(productId: string): Promise<unknown>;
   listActiveBrands(limit: number, page: number): Promise<unknown>;
   deactivateBrand(brandId: string): Promise<unknown>;
-  getProductGroups(input: { clientId: string; limit: number; page: number }): Promise<unknown>;
+  getProductGroups(input: { limit: number; page: number }): Promise<unknown>;
   createProductGroup(input: { name: string; description: string | null; isActive: boolean }): Promise<unknown>;
   updateMinimumStock(productId: string, minimumStock: number): Promise<void>;
-  /** Cria o produto com todos os campos do cadastro; devolve a linha criada. */
-  createProduct(fields: Record<string, unknown>): Promise<unknown>;
-  createBrand(input: BrandInput): Promise<unknown>;
+  getMetaProducts(search: string | null): Promise<unknown>;
+  createBrand(input: { name: string; description: string | null; logoUrl: string | null; isActive: boolean }): Promise<unknown>;
   /** null se a marca não existe (ou foi excluída). */
-  updateBrand(brandId: string, input: BrandInput): Promise<unknown>;
+  updateBrand(
+    brandId: string,
+    input: { name: string; description: string | null; logoUrl: string | null; isActive: boolean },
+  ): Promise<unknown>;
+  createProduct(input: NewProduct): Promise<unknown>;
+  registerManualSale(payload: Record<string, unknown>): Promise<unknown>;
 }
-
-export interface BrandInput {
-  name: string;
-  description: string | null;
-  logoUrl: string | null;
-  isActive: boolean;
-}
-
-// Campos que create_product recebe; o resto do cadastro entra em seguida por update_product1.
-const CREATED_FIELDS = new Set(['code', 'name', 'supplier_id', 'group_id', 'cost_price', 'margin_percent']);
 
 const cast = (type: FieldType) => (type === 'text' ? '' : `::${type}`);
 const LIST = (call: string) => `select coalesce(jsonb_agg(t), '[]'::jsonb) as result from ${call} t`;
 
+// update_product1 não tem padrões: todos os 23 campos vão (null quando ausentes ou vazios).
+const UPDATE_PRODUCT_CALL = `catalog.update_product1(${PRODUCT_UPDATE_FIELDS.map(([name, type], i) => `${name} => $${i + 1}${cast(type)}`).join(', ')})`;
+const updateProductParams = (fields: Record<string, unknown>) =>
+  PRODUCT_UPDATE_FIELDS.map(([name]) => (fields[name] === undefined || fields[name] === '' ? null : fields[name]));
+
 // Só chama funções existentes do schema catalog.
-export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepository {
+export function createPgCatalogRepository(db: Pick<Pool, 'query' | 'connect'>): CatalogRepository {
   const result = async (sql: string, params: unknown[]) => {
     const { rows } = await db.query(sql, params);
     return rows[0]?.result ?? null;
@@ -87,14 +96,7 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepos
     searchProducts: (search, limit) =>
       list(LIST('catalog.search_products(p_search => $1, p_limit => $2)'), [search, limit]),
 
-    // update_product1 não tem padrões: todos os 23 campos vão (null quando ausentes).
-    updateProduct: (fields) =>
-      list(
-        LIST(
-          `catalog.update_product1(${PRODUCT_UPDATE_FIELDS.map(([name, type], i) => `${name} => $${i + 1}${cast(type)}`).join(', ')})`,
-        ),
-        PRODUCT_UPDATE_FIELDS.map(([name]) => (fields[name] === undefined || fields[name] === '' ? null : fields[name])),
-      ),
+    updateProduct: (fields) => list(LIST(UPDATE_PRODUCT_CALL), updateProductParams(fields)),
 
     softDeleteProduct: (productId) =>
       result('select to_jsonb(t) as result from catalog.soft_delete_product(p_product_id => $1::bigint) t', [productId]),
@@ -105,12 +107,9 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepos
     deactivateBrand: (brandId) =>
       result('select catalog.deactivate_brand_service_role($1::jsonb) as result', [JSON.stringify({ id: brandId })]),
 
-    getProductGroups: ({ clientId, limit, page }) =>
-      list(LIST('catalog.get_product_groups(p_client_id => $1::bigint, p_limit => $2, p_page => $3)'), [
-        clientId,
-        limit,
-        page,
-      ]),
+    // Versão sem p_client_id (a outra sobrecarga é idêntica e ignora o parâmetro).
+    getProductGroups: ({ limit, page }) =>
+      list(LIST('catalog.get_product_groups(p_limit => $1, p_page => $2)'), [limit, page]),
 
     createProductGroup: ({ name, description, isActive }) =>
       result('select catalog.create_product_group(p_name => $1, p_description => $2, p_is_active => $3::boolean) as result', [
@@ -119,40 +118,25 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepos
         isActive,
       ]),
 
-    // create_product só grava 6 campos. Na mesma instrução (atômica), update_product1 grava o
-    // cadastro completo; campos não enviados mantêm o que create_product calculou (ex.: preço de venda).
-    async createProduct(fields) {
-      const value = (name: string) => (fields[name] === undefined || fields[name] === '' ? null : fields[name]);
-      const params: unknown[] = [
-        value('name'), value('code'), value('supplier_id'), value('group_id'), value('cost_price'), value('margin_percent'),
-      ];
-      const updateArgs = PRODUCT_UPDATE_FIELDS.map(([name, type]) => {
-        if (name === 'id') return 'id => c.id';
-        if (CREATED_FIELDS.has(name)) return `${name} => c.${name}`;
-        params.push(value(name));
-        const fallback = name === 'sale_price' || name === 'is_active' ? `c.${name}` : 'null';
-        return `${name} => coalesce($${params.length}${cast(type)}, ${fallback})`;
-      });
-      const { rows } = await db.query(
-        `with c as (
-           select * from catalog.create_product(
-             p_name => $1, p_code => $2, p_supplier_id => $3::bigint, p_group_id => $4::bigint,
-             p_cost_price => $5::numeric, p_margin_percent => $6::numeric)
-         )
-         select to_jsonb(u) as result
-           from c, lateral catalog.update_product1(${updateArgs.join(', ')}) u`,
-        params,
+    async updateMinimumStock(productId, minimumStock) {
+      await db.query(
+        'select catalog.update_minimum_stock_service_role(product_id => $1::bigint, minimum_stock => $2::numeric) as result',
+        [productId, minimumStock],
       );
-      return rows[0]?.result ?? null;
     },
 
+    // Produtos do catálogo da Meta com estoque, para a tela de envio de catálogo / venda manual.
+    getMetaProducts: (search) =>
+      list(LIST('catalog.get_available_meta_catalog_products(p_search => $1)'), [search]),
+
+    // Recusa nome repetido com RAISE ('Já existe uma marca com esse nome').
     createBrand: ({ name, description, logoUrl, isActive }) =>
       result(
         'select to_jsonb(t) as result from catalog.create_brand(p_name => $1, p_description => $2, p_logo_url => $3, p_is_active => $4::boolean) t',
         [name, description, logoUrl, isActive],
       ),
 
-    // Não existe função de atualizar marca: o salvar da Hyperflow criava uma marca duplicada.
+    // Não existe função de edição de marca no banco (a Hyperflow criava uma duplicada ao salvar).
     updateBrand: (brandId, { name, description, logoUrl, isActive }) =>
       result(
         `update catalog.brands
@@ -162,11 +146,33 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepos
         [brandId, name, description, logoUrl, isActive],
       ),
 
-    async updateMinimumStock(productId, minimumStock) {
-      await db.query(
-        'select catalog.update_minimum_stock_service_role(product_id => $1::bigint, minimum_stock => $2::numeric) as result',
-        [productId, minimumStock],
-      );
+    // create_product só aceita 6 campos (e calcula o preço de venda por markup); em seguida
+    // update_product1 grava o formulário inteiro, como na edição. Uma transação: se qualquer
+    // passo falhar (ex.: código ou código de barras repetido), o produto não é criado.
+    async createProduct(fields) {
+      const client = await db.connect();
+      try {
+        await client.query('begin');
+        const { rows } = await client.query(
+          'select t.id from catalog.create_product(p_name => $1, p_code => $2, p_supplier_id => $3::bigint, p_group_id => $4::bigint, p_cost_price => $5::numeric, p_margin_percent => $6::numeric) t',
+          [fields.name, fields.code, fields.supplier_id, fields.group_id, fields.cost_price, fields.margin_percent],
+        );
+        const updated = await client.query(
+          `select to_jsonb(t) as result from ${UPDATE_PRODUCT_CALL} t`,
+          updateProductParams({ ...fields, id: rows[0].id }),
+        );
+        await client.query('commit');
+        return updated.rows[0]?.result ?? null;
+      } catch (error) {
+        await client.query('rollback').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     },
+
+    // Valida cliente, vendedor, estoque, seguro e desconto; em erro devolve { message, code } sem lançar.
+    registerManualSale: (payload) =>
+      result('select orders.register_manual_sale($1::jsonb) as result', [JSON.stringify(payload)]),
   };
 }

@@ -10,18 +10,19 @@ interface InfoListProps {
   columns?: number;
 }
 
+// Pares rótulo/valor sem caixa, em grade.
 const InfoList = ({ items, columns = 2 }: InfoListProps) => (
-  <div
-    className="grid gap-3"
+  <dl
+    className="grid gap-x-6 gap-y-4"
     style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
   >
     {items.map((item) => (
-      <div key={item.label} className="rounded-xl bg-white/5 border border-white/10 p-3">
-        <p className="text-xs uppercase tracking-wide text-text-secondary">{item.label}</p>
-        <p className="mt-1 text-sm">{item.value}</p>
+      <div key={item.label} className="min-w-0">
+        <dt className="text-[13px] text-text-secondary">{item.label}</dt>
+        <dd className="mt-0.5 break-words text-sm text-text-primary">{item.value}</dd>
       </div>
     ))}
-  </div>
+  </dl>
 );
 
 export default InfoList;

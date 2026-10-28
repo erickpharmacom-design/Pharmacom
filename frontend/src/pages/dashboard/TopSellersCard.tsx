@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, RefreshCw, Trophy } from 'lucide-react';
+import { ChevronDown, RefreshCw } from 'lucide-react';
+import Button from '@/components/ui/Button';
 import {
   DatePickerButton,
   formatDateRange,
@@ -9,11 +10,8 @@ import type { SellerReportRecord } from '@/services/sellers-report.service';
 import { errorMessage, useSellersReport } from './dashboardQueries';
 import { formatCurrency } from '@/utils/format';
 
-const rankStyle = [
-  'border-amber-200/50 bg-gradient-to-br from-amber-200/30 via-amber-400/20 to-amber-700/20 text-amber-100 shadow-[0_0_16px_rgba(251,191,36,0.16)] ring-1 ring-inset ring-amber-100/10',
-  'border-slate-200/40 bg-gradient-to-br from-slate-100/25 via-slate-300/15 to-slate-600/20 text-slate-100 shadow-[0_0_16px_rgba(203,213,225,0.12)] ring-1 ring-inset ring-white/10',
-  'border-orange-300/40 bg-gradient-to-br from-orange-200/25 via-orange-500/15 to-orange-900/20 text-orange-100 shadow-[0_0_16px_rgba(249,115,22,0.12)] ring-1 ring-inset ring-orange-100/10',
-];
+// Desktop: colunas alinhadas sob cabeçalho discreto. Celular: nome primeiro, valor à direita.
+const SELLER_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_9rem_9rem_9rem] md:items-center md:gap-6';
 
 type DatePreset = 'today' | '7d' | '30d' | 'month' | 'last_month' | 'custom';
 
@@ -125,72 +123,66 @@ const TopSellersCard = () => {
     const leadingSeller = sellers[0];
 
     return (
-      <section className="overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.025]">
+      <section className="border-t border-line">
         <button
           type="button"
           onClick={() => setCollapsed(false)}
           title="Expandir performance por vendedores"
-          className="flex w-full flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 text-left transition hover:bg-white/[0.02]"
+          aria-expanded={false}
+          className="group flex min-h-[56px] w-full items-center gap-3 py-3 text-left"
         >
-          <span className="flex items-center gap-2">
-            <Trophy className="h-4 w-4 text-amber-300/70" />
-            <span className="text-[13px] font-semibold text-white/90">Performance por vendedores</span>
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="text-[15px] font-semibold text-text-primary">Performance por vendedores</span>
+            <span className="text-[13px] tabular-nums text-text-muted">{periodLabel}</span>
+            {!loading && !error && leadingSeller ? (
+              <span className="text-[13px] text-text-secondary">
+                Líder: <span className="font-medium text-text-primary">{leadingSeller.sellerName}</span>
+                {' · '}
+                <span className="tabular-nums">{formatCurrency(leadingSeller.revenue)}</span>
+              </span>
+            ) : null}
           </span>
-          <span className="text-[10px] text-text-secondary/45">{periodLabel}</span>
-          {!loading && !error && leadingSeller ? (
-            <span className="hidden text-[11px] text-text-secondary/55 sm:inline">
-              Líder: <span className="font-semibold text-white/85">{leadingSeller.sellerName}</span>
-              {' · '}
-              <span className="tabular-nums text-amber-100/90">{formatCurrency(leadingSeller.revenue)}</span>
-            </span>
-          ) : null}
-          <span className="ml-auto flex items-center gap-1 text-[10px] text-text-secondary/45">
-            <span className="hidden sm:inline">expandir</span>
-            <ChevronDown className="h-3.5 w-3.5" />
-          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-text-secondary transition-colors group-hover:text-text-primary" aria-hidden="true" />
         </button>
       </section>
     );
   }
 
   return (
-    <section className="overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.025]">
-      <div className="flex flex-col gap-3 border-b border-white/[0.05] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <div>
-          <div className="flex items-center gap-2">
-            <Trophy className="h-4 w-4 text-amber-300/70" />
-            <h2 className="text-[15px] font-semibold text-white">Performance por vendedores</h2>
-          </div>
-          <p className="mt-1 text-[10px] text-text-secondary/40">{periodLabel}</p>
-        </div>
-        <div className="flex max-w-full flex-col items-start gap-2 sm:items-end">
-          <div className="flex max-w-full items-center gap-2">
-            <div className="max-w-full overflow-x-auto">
-              <div className="flex w-max gap-0 rounded-lg border border-white/[0.07] bg-white/[0.02] p-0.5">
-                {DATE_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => setDatePreset(preset.id)}
-                    className={`whitespace-nowrap rounded-[5px] px-2.5 py-[5px] text-[11px] font-medium transition ${
-                      datePreset === preset.id
-                        ? 'bg-white/[0.09] text-white shadow-sm'
-                        : 'text-text-secondary/55 hover:text-white/80'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setCollapsed(true)}
-              title="Minimizar performance por vendedores"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-secondary/50 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
-            >
-              <ChevronDown className="h-3.5 w-3.5 rotate-180" />
-            </button>
+    <section className="border-t border-line pb-8">
+      <div className="flex min-h-[56px] items-center justify-between gap-3 py-2">
+        <button
+          type="button"
+          onClick={() => setCollapsed(true)}
+          title="Minimizar performance por vendedores"
+          aria-expanded
+          className="group flex min-w-0 items-baseline gap-x-3 py-1 text-left"
+        >
+          <h2 className="truncate text-[15px] font-semibold text-text-primary">Performance por vendedores</h2>
+          <span className="hidden text-[13px] tabular-nums text-text-muted sm:inline">{periodLabel}</span>
+          <ChevronDown className="h-4 w-4 shrink-0 translate-y-0.5 rotate-180 self-center text-text-secondary transition-colors group-hover:text-text-primary" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="-mx-4 flex min-w-0 items-center gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden" role="radiogroup" aria-label="Período dos vendedores">
+            {DATE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                role="radio"
+                aria-checked={datePreset === preset.id}
+                onClick={() => setDatePreset(preset.id)}
+                className={`h-8 shrink-0 whitespace-nowrap rounded-md px-3 text-[13px] transition-colors ${
+                  datePreset === preset.id
+                    ? 'bg-white/[0.08] font-medium text-text-primary'
+                    : 'text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
           </div>
           {datePreset === 'custom' ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -202,7 +194,7 @@ const TopSellersCard = () => {
                 rangeEnd={customEnd}
                 onChange={setCustomStart}
               />
-              <span className="text-xs text-[#2a4a68]">→</span>
+              <span className="text-text-muted" aria-hidden="true">→</span>
               <DatePickerButton
                 label="Até"
                 value={customEnd}
@@ -214,64 +206,72 @@ const TopSellersCard = () => {
               />
             </div>
           ) : null}
-          {error ? (
-            <button
-              type="button"
-              onClick={() => void refetch()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] px-2.5 py-1.5 text-[10px] font-medium text-text-secondary/50 transition hover:border-white/[0.13] hover:text-white"
-            >
-              <RefreshCw className="h-3 w-3" />
-              Tentar novamente
-            </button>
-          ) : null}
         </div>
-      </div>
 
-      {loading ? (
-        <div className="grid gap-3 p-4 md:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, index) => (
-            <div key={index} className="h-28 animate-pulse rounded-xl bg-white/[0.035]" />
-          ))}
-        </div>
-      ) : error ? (
-        <p className="px-5 py-8 text-center text-xs text-rose-200/60">{error}</p>
-      ) : sellers.length === 0 ? (
-        <p className="px-5 py-8 text-center text-xs text-text-secondary/40">
-          Nenhum vendedor com resultado no período.
-        </p>
-      ) : (
-        <div className="grid gap-3 p-4 md:grid-cols-3">
-          {sellers.map((seller, index) => (
-            <article
-              key={seller.sellerId}
-              className="rounded-xl border border-white/[0.065] bg-white/[0.025] p-4"
+        {loading ? (
+          <div aria-busy="true" aria-label="Carregando vendedores">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="flex items-center gap-3 border-b border-line py-4 last:border-b-0">
+                <span className="h-3.5 w-1/3 animate-pulse rounded bg-white/[0.06]" />
+                <span className="ml-auto h-3.5 w-24 animate-pulse rounded bg-white/[0.05]" />
+              </div>
+            ))}
+          </div>
+        ) : error ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="text-sm text-danger">{error}</p>
+            <Button variant="ghost" size="sm" onClick={() => void refetch()}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              Tentar novamente
+            </Button>
+          </div>
+        ) : sellers.length === 0 ? (
+          <p className="py-6 text-sm text-text-secondary">Nenhum vendedor com resultado no período.</p>
+        ) : (
+          <div>
+            <div
+              className={`hidden border-b border-line pb-2.5 text-[12.5px] text-text-secondary ${SELLER_GRID}`}
+              role="presentation"
             >
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-extrabold tabular-nums ${rankStyle[index]}`}
+              <span>Vendedor</span>
+              <span className="text-right">Número de vendas</span>
+              <span className="text-right">Ticket médio</span>
+              <span className="text-right">Valor</span>
+            </div>
+            <ol>
+              {sellers.map((seller, index) => (
+                <li
+                  key={seller.sellerId}
+                  className={`flex items-center gap-3 border-b border-line py-3.5 last:border-b-0 ${SELLER_GRID}`}
                 >
-                  {index + 1}
-                </span>
-                <p className="truncate text-sm font-semibold text-white/85">{seller.sellerName}</p>
-              </div>
-              <div className="mt-4 grid grid-cols-3 gap-3 border-t border-white/[0.05] pt-3">
-                <div>
-                  <p className="text-[9px] uppercase tracking-[0.08em] text-text-secondary/35">Número de vendas</p>
-                  <p className="mt-1 text-sm font-semibold text-white">{seller.sales.toLocaleString('pt-BR')}</p>
-                </div>
-                <div className="text-center">
-                  <p className="text-[9px] uppercase tracking-[0.08em] text-text-secondary/35">Valor</p>
-                  <p className="mt-1 text-sm font-semibold text-white">{formatCurrency(seller.revenue)}</p>
-                </div>
-                <div className="text-right">
-                  <p className="text-[9px] uppercase tracking-[0.08em] text-text-secondary/35">Ticket médio</p>
-                  <p className="mt-1 text-sm font-semibold text-white">{formatCurrency(seller.avgTicket)}</p>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <span
+                      className={`w-5 shrink-0 text-center text-sm font-semibold tabular-nums ${index === 0 ? 'text-primary' : 'text-text-muted'}`}
+                    >
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-medium text-text-primary">{seller.sellerName}</p>
+                      <p className="mt-0.5 truncate text-[13px] tabular-nums text-text-secondary md:hidden">
+                        {seller.sales.toLocaleString('pt-BR')} venda{seller.sales !== 1 ? 's' : ''} · ticket {formatCurrency(seller.avgTicket)}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="hidden text-right text-sm tabular-nums text-text-secondary md:block">
+                    {seller.sales.toLocaleString('pt-BR')}
+                  </span>
+                  <span className="hidden text-right text-sm tabular-nums text-text-secondary md:block">
+                    {formatCurrency(seller.avgTicket)}
+                  </span>
+                  <span className="shrink-0 text-right text-[15px] font-semibold tabular-nums text-text-primary">
+                    {formatCurrency(seller.revenue)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
     </section>
   );
 };

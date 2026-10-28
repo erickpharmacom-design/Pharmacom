@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
+import Button from '@/components/ui/Button';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
 import { getCurrentUserId, parseNumberSafe } from '@/lib/api';
@@ -19,6 +20,10 @@ interface PartnerCashPaymentFormProps {
   onCancel: () => void;
   onSuccess: () => void;
 }
+
+const labelClassName = 'block text-[13px] text-text-secondary';
+const fieldClassName =
+  'w-full rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted outline-none transition-colors hover:bg-white/[0.07] focus:ring-1 focus:ring-primary/60 disabled:opacity-50';
 
 const PartnerCashPaymentForm = ({ partnerId, agreement, onBack, onCancel, onSuccess }: PartnerCashPaymentFormProps) => {
   const [accounts, setAccounts] = useState<PartnerPaymentAccount[]>([]);
@@ -97,37 +102,29 @@ const PartnerCashPaymentForm = ({ partnerId, agreement, onBack, onCancel, onSucc
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <button
         type="button"
         onClick={onBack}
         disabled={isSubmitting}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8fa0b8] transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+        className="-ml-1 inline-flex h-8 items-center gap-1.5 rounded-md px-1 text-[13px] text-text-secondary transition-colors hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <ArrowLeft className="h-3.5 w-3.5" />
+        <ArrowLeft className="h-4 w-4" />
         Voltar
       </button>
 
-      {submitError ? (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-          {submitError}
-        </div>
-      ) : null}
+      {submitError ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{submitError}</p> : null}
 
       {loading ? (
-        <div className="h-11 w-full animate-pulse rounded-lg bg-white/[0.06]" />
+        <div className="h-10 w-full animate-pulse rounded-lg bg-white/[0.05]" />
       ) : loadError ? (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-          {loadError}
-        </div>
+        <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{loadError}</p>
       ) : !activeAccounts.length ? (
-        <p className="rounded-xl border border-dashed border-white/10 bg-white/[0.02] px-4 py-8 text-center text-sm text-[#8fa0b8]">
-          Nenhuma conta financeira disponível.
-        </p>
+        <p className="border-t border-line py-6 text-sm text-text-secondary">Nenhuma conta financeira disponível.</p>
       ) : (
         <Fragment>
           <label className="block space-y-1.5">
-            <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]">Conta</span>
+            <span className={labelClassName}>Conta</span>
             <SelectDropdown
               value={selectedAccountId}
               options={accountOptions}
@@ -139,7 +136,7 @@ const PartnerCashPaymentForm = ({ partnerId, agreement, onBack, onCancel, onSucc
           </label>
 
           <label className="block space-y-1.5">
-            <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]">Valor do pagamento</span>
+            <span className={labelClassName}>Valor do pagamento</span>
             <input
               type="text"
               inputMode="decimal"
@@ -147,76 +144,69 @@ const PartnerCashPaymentForm = ({ partnerId, agreement, onBack, onCancel, onSucc
               onChange={(event) => setAmountInput(event.target.value)}
               disabled={isSubmitting}
               placeholder="0,00"
-              className="w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-[#eef5ff] outline-none transition-colors focus:border-primary/45"
+              className={`${fieldClassName} h-10 tabular-nums`}
             />
           </label>
         </Fragment>
       )}
 
       <label className="block space-y-1.5">
-        <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]">
-          Observações (opcional)
-        </span>
+        <span className={labelClassName}>Observações (opcional)</span>
         <textarea
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
           rows={2}
           disabled={isSubmitting}
-          className="w-full resize-none rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-[#eef5ff] outline-none transition-colors focus:border-primary/45"
+          className={`${fieldClassName} resize-none py-2`}
         />
       </label>
 
-      <div className="space-y-1.5 rounded-xl border border-white/10 bg-white/[0.03] p-3.5 text-sm">
-        <div className="flex justify-between text-[#9fb2ca]">
-          <span>Saldo do acordo</span>
-          <span className="font-medium text-[#eef5ff]">{formatCurrency(agreement.remainingBalance)}</span>
+      <dl className="space-y-1.5 border-t border-line pt-4 text-sm">
+        <div className="flex justify-between gap-3 text-text-secondary">
+          <dt>Saldo do acordo</dt>
+          <dd className="tabular-nums text-text-primary">{formatCurrency(agreement.remainingBalance)}</dd>
         </div>
         {selectedAccount ? (
-          <div className="flex justify-between text-[#9fb2ca]">
-            <span>Saldo da conta</span>
-            <span className="font-medium text-[#eef5ff]">{formatCurrency(selectedAccount.currentBalance)}</span>
+          <div className="flex justify-between gap-3 text-text-secondary">
+            <dt>Saldo da conta</dt>
+            <dd className="tabular-nums text-text-primary">{formatCurrency(selectedAccount.currentBalance)}</dd>
           </div>
         ) : null}
-        <div className="flex justify-between border-t border-white/10 pt-1.5 text-[#9fb2ca]">
-          <span>Saldo do acordo após</span>
-          <span className={`font-semibold ${remainingAfterAgreement < 0 ? 'text-rose-300' : 'text-[#eef5ff]'}`}>
+        <div className="flex justify-between gap-3 text-text-secondary">
+          <dt>Saldo do acordo após</dt>
+          <dd className={`font-semibold tabular-nums ${remainingAfterAgreement < 0 ? 'text-danger' : 'text-text-primary'}`}>
             {formatCurrency(remainingAfterAgreement)}
-          </span>
+          </dd>
         </div>
         {remainingAfterAccount !== null ? (
-          <div className="flex justify-between text-[#9fb2ca]">
-            <span>Saldo da conta após</span>
-            <span className={`font-semibold ${remainingAfterAccount < 0 ? 'text-rose-300' : 'text-[#eef5ff]'}`}>
+          <div className="flex justify-between gap-3 text-text-secondary">
+            <dt>Saldo da conta após</dt>
+            <dd className={`font-semibold tabular-nums ${remainingAfterAccount < 0 ? 'text-danger' : 'text-text-primary'}`}>
               {formatCurrency(remainingAfterAccount)}
-            </span>
+            </dd>
           </div>
         ) : null}
-      </div>
+      </dl>
 
-      <div className="flex flex-col-reverse gap-3 border-t border-white/10 pt-3 sm:flex-row sm:justify-end">
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={isSubmitting}
-          className="w-full rounded-lg border border-white/20 px-4 py-2 text-sm font-medium text-[#cdd9e7] transition hover:border-white/40 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-        >
+      <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+        <Button variant="ghost" onClick={onCancel} disabled={isSubmitting} className="w-full sm:w-auto">
           Cancelar
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="primary"
           onClick={() => void handleConfirm()}
           disabled={!canConfirm}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_20px_rgba(63,169,245,0.35)] transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:min-w-[160px]"
+          className="w-full sm:w-auto sm:min-w-[160px]"
         >
           {isSubmitting ? (
             <Fragment>
-              <ButtonSpinner className="text-background" />
-              Confirmando...
+              <ButtonSpinner />
+              Confirmando…
             </Fragment>
           ) : (
             'Confirmar pagamento'
           )}
-        </button>
+        </Button>
       </div>
     </div>
   );

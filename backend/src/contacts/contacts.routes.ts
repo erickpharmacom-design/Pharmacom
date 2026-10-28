@@ -4,6 +4,7 @@ import type { TtlCache } from '../cache/ttl-cache.js';
 import type { CepClient } from '../cep/viacep.client.js';
 import { sendDbError as sendGenericDbError } from '../http/db-errors.js';
 import { requireClientId, requireSession } from '../http/guards.js';
+import { id, optionalId, READ_RATE_LIMIT, WRITE_RATE_LIMIT } from '../http/route-schemas.js';
 import type { ContactsRepository, DeactivateResult } from './contacts.repository.js';
 
 export interface ContactsRoutesOptions {
@@ -14,15 +15,8 @@ export interface ContactsRoutesOptions {
   cache: TtlCache;
 }
 
-const READ_RATE_LIMIT = { rateLimit: { max: 120, timeWindow: '1 minute' } };
-const WRITE_RATE_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } };
 const CEP_TTL_MS = 24 * 60 * 60 * 1_000;
 
-// Ordem importa: o Fastify converte tipos (coerceTypes) e usa a primeira opção que aceitar o valor.
-// null/'' primeiro evita que um id ausente vire 0; texto antes de número mantém '1' como veio.
-const digits = { type: 'string', pattern: '^\\d{1,18}$' };
-const id = { anyOf: [digits, { type: 'integer', minimum: 1 }] };
-const optionalId = { anyOf: [{ type: 'null' }, { type: 'string', maxLength: 0 }, digits, { type: 'integer', minimum: 1 }] };
 const field = { type: ['string', 'null'], maxLength: 500 };
 const optionalBoolean = { type: ['boolean', 'null'] };
 
@@ -79,7 +73,8 @@ export const contactsRoutes: FastifyPluginAsync<ContactsRoutesOptions> = async (
   });
 
   app.addHook('onRequest', requireClientId(clientId));
-  app.addHook('onRequest', requireSession(sessions));
+  // preValidation (e não onRequest): o rate-limit roda antes, então token inválido também é contado.
+  app.addHook('preValidation', requireSession(sessions));
 
   // ── Clientes ────────────────────────────────────────────────────────────────
 
@@ -257,5 +252,14 @@ export const contactsRoutes: FastifyPluginAsync<ContactsRoutesOptions> = async (
         offset: body.p_offset ?? 0,
       });
     },
+  );
+
+  app.post<{ Body: { search?: string } | undefined }>(
+    '/clients/get-all-clients',
+    {
+      config: READ_RATE_LIMIT,
+      schema: { body: { type: 'object', properties: { search: { type: 'string', maxLength: 200 } } } },
+    },
+    async (request) => repo.searchClientsWithAddress(request.body?.search?.trim() || null),
   );
 };

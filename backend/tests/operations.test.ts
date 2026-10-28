@@ -34,66 +34,8 @@ const post = async (app: ReturnType<typeof setup>['app'], url: string, payload: 
 
 test('exige login', async () => {
   const { app, calls } = setup();
-  const response = await post(app, '/inventory/get_stock_movements', {}, HEADERS);
+  const response = await post(app, '/catalog/send_client_product', { phone: '11988887777', products: [{ id: 1 }] }, HEADERS);
   assert.equal(response.statusCode, 401);
-  assert.equal(calls.length, 0);
-});
-
-test('lista movimentações do período', async () => {
-  const { app, calls } = setup([{ id: 1, quantity: 2 }]);
-  const response = await post(app, '/inventory/get_stock_movements', { start_date: '2026-10-01', end_date: '2026-10-28' });
-  assert.equal(response.statusCode, 200);
-  assert.deepEqual(response.json(), [{ id: 1, quantity: 2 }]);
-  assert.deepEqual(calls[0], ['inventory.get_inventory_movements', { p_start_date: '2026-10-01', p_end_date: '2026-10-28' }]);
-});
-
-test('movimentação de estoque grava o usuário da sessão, não o enviado', async () => {
-  const { app, calls } = setup(null);
-  const response = await post(app, '/inventory/create_stock_movement', {
-    product_id: 10,
-    movement_type_id: 2,
-    quantity: 5,
-    unit_cost: 12.5,
-    user_id: 'outro-usuario',
-  });
-  assert.equal(response.statusCode, 200);
-  assert.deepEqual(response.json(), { success: true, message: 'Movimentação realizada com sucesso' });
-  assert.equal(calls[0][1].p_user_id, SESSION.user_id);
-  assert.equal(calls[0][1].p_product_id, '10');
-});
-
-test('movimentação recusada pelo banco vira 400 legível', async () => {
-  const error = Object.assign(new Error('Estoque insuficiente'), { code: 'P0001' });
-  const { app } = setup(null, error);
-  const response = await post(app, '/inventory/create_stock_movement', { product_id: 1, movement_type_id: 2, quantity: 1 });
-  assert.equal(response.statusCode, 400);
-  assert.equal(response.json().message, 'Estoque insuficiente');
-});
-
-test('produtos do catálogo da Meta e clientes com busca', async () => {
-  const { app, calls } = setup([]);
-  await post(app, '/catalog/get-meta-products', { search: '  abc ' });
-  await post(app, '/clients/get-all-clients', {});
-  assert.deepEqual(calls, [
-    ['catalog.get_available_meta_catalog_products', { p_search: 'abc' }],
-    ['contacts.search_clients_with_address', { p_search: null }],
-  ]);
-});
-
-test('venda manual envia todos os produtos', async () => {
-  const { app, calls } = setup({ sale_order_id: 9 });
-  const payload = { client_id: 3, products: [{ id: 1, quantity: 2 }, { id: '5', quantity: 1 }] };
-  const response = await post(app, '/orders/register_manual_sale', { payload });
-  assert.equal(response.statusCode, 200);
-  // Ids chegam ao banco como texto, como a Hyperflow mandava.
-  const sent = { ...payload, products: [{ id: '1', quantity: 2 }, { id: '5', quantity: 1 }] };
-  assert.deepEqual(calls[0], ['orders.register_manual_sale', { payload: { value: sent, cast: 'jsonb' } }]);
-});
-
-test('venda manual sem produtos é recusada', async () => {
-  const { app, calls } = setup();
-  const response = await post(app, '/orders/register_manual_sale', { payload: { products: [] } });
-  assert.equal(response.statusCode, 400);
   assert.equal(calls.length, 0);
 });
 

@@ -194,8 +194,10 @@ test('preflight libera Cache-Control e fica em cache por 10 min', async () => {
   await app.close();
 });
 
-test('limita 120 leituras por minuto por IP', async () => {
+test('limita 120 leituras por minuto por usuário', async () => {
   const app = await makeApp();
+  // A 1ª requisição põe a sessão no cache e conta pelo IP; as seguintes contam pelo usuário.
+  await app.inject(SCOREBOARD);
   for (let i = 0; i < 120; i += 1) {
     assert.equal((await app.inject(SCOREBOARD)).statusCode, 200);
   }

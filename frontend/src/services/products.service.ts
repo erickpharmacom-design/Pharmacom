@@ -29,6 +29,8 @@ const GET_PRODUCT_GROUPS_ENDPOINT = `${websiteBackendHost}/catalog/get_product_g
 
 const CREATE_PRODUCT_GROUP_ENDPOINT = `${websiteBackendHost}/catalog/create_product_group`;
 const CREATE_BRAND_ENDPOINT = `${websiteBackendHost}/catalog/create_brand`;
+// Edição de marca usa a mesma rota: com id, o backend atualiza a marca existente.
+const UPDATE_BRAND_ENDPOINT = CREATE_BRAND_ENDPOINT;
 const LIST_ACTIVE_BRANDS_ENDPOINT = `${websiteBackendHost}/catalog/list_active_brands`;
 const DEACTIVATE_BRAND_ENDPOINT = `${websiteBackendHost}/catalog/deactivate_brand_service_role`;
 const DELETE_PRODUCT_ENDPOINT = `${websiteBackendHost}/catalog/delete_product`;
@@ -53,6 +55,11 @@ export interface CreateProductInput {
   notes?: string | null;
   image_url?: string | null;
   is_active?: boolean;
+  replenishment_interval_days?: number | null;
+  replenishment_cadence_label?: string | null;
+  replenishment_reminder_lead_days?: number | null;
+  replenishment_is_recurring?: boolean | null;
+  replenishment_notes?: string | null;
 }
 
 export interface UpdateProductInput {
@@ -1067,8 +1074,9 @@ const persistBrand = async (
     logo_url: input.logo_url ?? null,
     is_active: input.is_active ?? true
   });
+  const isUpdate = typeof (input as UpdateBrandInput).id === 'number';
   const response = await requestWithProductsMiddleware({
-    endpoint: CREATE_BRAND_ENDPOINT,
+    endpoint: isUpdate ? UPDATE_BRAND_ENDPOINT : CREATE_BRAND_ENDPOINT,
     body: JSON.stringify(requestPayload)
   });
 
@@ -1216,7 +1224,12 @@ export const createProduct = async (input: CreateProductInput): Promise<void> =>
     supplier_id: input.supplier_id,
     notes: input.notes ?? null,
     image_url: input.image_url ?? null,
-    is_active: input.is_active ?? true
+    is_active: input.is_active ?? true,
+    replenishment_interval_days: input.replenishment_interval_days ?? null,
+    replenishment_cadence_label: input.replenishment_cadence_label ?? null,
+    replenishment_reminder_lead_days: input.replenishment_reminder_lead_days ?? null,
+    replenishment_is_recurring: input.replenishment_is_recurring ?? null,
+    replenishment_notes: input.replenishment_notes ?? null
   });
   const response = await requestWithProductsMiddleware({
     endpoint: CREATE_PRODUCT_ENDPOINT,

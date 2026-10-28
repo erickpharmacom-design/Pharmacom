@@ -23,6 +23,7 @@ import {
 import { toast } from 'sonner';
 import whatsappLogo from '@/assets/icons/whatsapp.svg';
 import ModalShell from '@/components/ui/ModalShell';
+import Button from '@/components/ui/Button';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
 import PhoneNumberField, {
@@ -130,10 +131,23 @@ const emptyClientForm: QuickClientForm = {
   sellerId: '',
 };
 
-const inputClassName =
-  'w-full rounded-xl border border-white/10 bg-[#0d1724] px-3.5 py-2.5 text-sm text-[#edf5ff] outline-none transition placeholder:text-[#70839a] focus:border-primary/60 focus:ring-4 focus:ring-primary/15';
-const labelClassName =
-  'mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.1em] text-[#91a4bc]';
+const fieldClassName =
+  'w-full rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
+const inputClassName = `${fieldClassName} h-10`;
+const labelClassName = 'mb-1.5 block text-[13px] text-text-secondary';
+const hintClassName = 'mt-1.5 block text-[12.5px] text-text-secondary';
+const errorHintClassName = 'mt-1.5 text-[12.5px] text-danger';
+
+// Rodapé do modal sempre visível: compensa o padding da área de rolagem do ModalShell
+// (o ! na margem vence o margin-bottom: 0 que o space-y do pai aplica).
+const STICKY_FOOTER =
+  'sticky bottom-[calc(-1.25rem-env(safe-area-inset-bottom))] z-10 -mx-5 !mb-[calc(-1.25rem-env(safe-area-inset-bottom))] border-t border-line bg-surface px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 sm:-bottom-6 sm:-mx-6 sm:!-mb-6 sm:px-6 sm:pb-6';
+
+const Switch = ({ checked }: { checked: boolean }) => (
+  <span className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition-colors ${checked ? 'bg-primary' : 'bg-white/15'}`} aria-hidden="true">
+    <span className={`block h-4 w-4 rounded-full bg-[#fff] transition-transform ${checked ? 'translate-x-4' : ''}`} />
+  </span>
+);
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
@@ -350,7 +364,7 @@ const ManualSaleDialog = ({
     selectedClient && (!Number.isInteger(selectedClient.client_id) || selectedClient.client_id <= 0)
   );
 
-  // Transportadora: a regra do estado de entrega já vem marcada; o usuário pode trocar.
+  // Transportadora: a do estado de entrega (tela Envios) já vem marcada; o usuário pode trocar.
   const destinationState = (
     (deliverySameAsMain ? clientForm.state : clientForm.deliveryState) || selectedClient?.state || ''
   ).trim().toUpperCase();
@@ -821,6 +835,32 @@ const ManualSaleDialog = ({
     }
   };
 
+  const clientModes = [
+    { mode: 'existing' as const, label: 'Buscar cliente', icon: <Search className="h-3.5 w-3.5" /> },
+    { mode: 'create' as const, label: 'Novo cliente', icon: <UserPlus className="h-3.5 w-3.5" /> },
+    { mode: 'whatsapp' as const, label: 'Enviar cadastro', icon: <img src={whatsappLogo} alt="" className="h-3.5 w-3.5" /> },
+  ];
+
+  const selectClientMode = (mode: 'existing' | 'create' | 'whatsapp') => {
+    if (mode === 'existing') {
+      setClientMode('existing');
+      setError(null);
+    } else if (mode === 'create') {
+      setClientMode('create');
+      setSelectedClient(null);
+      setError(null);
+      setShowAdditionalClientDetails(true);
+    } else {
+      setClientMode('whatsapp');
+      setSelectedClient(null);
+      setError(null);
+    }
+  };
+
+  const errorAlert = error ? (
+    <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">{error}</p>
+  ) : null;
+
   return (
     <ModalShell
       open={open}
@@ -828,145 +868,133 @@ const ManualSaleDialog = ({
         if (!submitting && !savingClient) onClose();
       }}
       title="Registrar venda manual"
-      panelClassName="manual-sale-dialog max-w-none border-[#2a4058] bg-[rgba(8,14,24,0.98)]"
+      panelClassName="w-full sm:w-[min(900px,96vw)]"
     >
-      <div className="space-y-5 sm:space-y-6">
-        <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.07] bg-white/[0.02] p-1">
+      <div className="space-y-6">
+        <ol className="flex items-center gap-3 text-[13px]" aria-label="Etapas">
           {[
-            { number: 1 as const, label: 'Cliente', icon: UserCheck },
-            { number: 2 as const, label: 'Venda', icon: ShoppingBag },
-          ].map((item) => {
-            const Icon = item.icon;
+            { number: 1 as const, label: 'Cliente' },
+            { number: 2 as const, label: 'Venda' },
+          ].map((item, index) => {
             const active = step === item.number;
             const complete = item.number === 1 && step === 2;
             return (
-              <div
-                key={item.number}
-                className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                  active
-                    ? 'bg-primary/15 text-primary'
-                    : complete
-                      ? 'text-emerald-300'
-                      : 'text-text-secondary/55'
-                }`}
-              >
-                {complete ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
-                {item.number}. {item.label}
-              </div>
+              <li key={item.number} className="flex items-center gap-3" aria-current={active ? 'step' : undefined}>
+                {index > 0 ? <span className="h-px w-6 bg-line" aria-hidden="true" /> : null}
+                <span
+                  className={`flex items-center gap-2 ${
+                    active ? 'font-medium text-text-primary' : complete ? 'text-ok' : 'text-text-muted'
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums ${
+                      active ? 'bg-primary text-background' : complete ? 'bg-ok/15 text-ok' : 'bg-white/[0.06] text-text-muted'
+                    }`}
+                  >
+                    {complete ? <Check className="h-3 w-3" strokeWidth={3} /> : item.number}
+                  </span>
+                  {item.label}
+                </span>
+              </li>
             );
           })}
-        </div>
+        </ol>
 
         {step === 1 ? (
-          <div className="space-y-4 sm:space-y-5">
-            <div>
-              <h4 className="text-sm font-semibold text-[#edf4ff]">Quem está comprando?</h4>
-              <p className="mt-0.5 text-xs text-text-secondary">
-                Selecione um cadastro para liberar a venda.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-1 rounded-xl border border-white/[0.08] bg-white/[0.025] p-1 sm:grid-cols-3">
-              <button
-                type="button"
-                onClick={() => { setClientMode('existing'); setError(null); }}
-                className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition ${
-                  clientMode === 'existing'
-                    ? 'bg-primary/15 text-primary shadow-sm'
-                    : 'text-text-secondary hover:bg-white/[0.04] hover:text-white'
-                }`}
-              >
-                <Search className="h-3.5 w-3.5" />
-                Buscar cliente
-              </button>
-              <button
-                type="button"
-                onClick={() => { setClientMode('create'); setSelectedClient(null); setError(null); setShowAdditionalClientDetails(true); }}
-                className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition ${
-                  clientMode === 'create'
-                    ? 'bg-primary/15 text-primary shadow-sm'
-                    : 'text-text-secondary hover:bg-white/[0.04] hover:text-white'
-                }`}
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                Novo cliente
-              </button>
-              <button
-                type="button"
-                onClick={() => { setClientMode('whatsapp'); setSelectedClient(null); setError(null); }}
-                className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition ${
-                  clientMode === 'whatsapp'
-                    ? 'bg-primary/15 text-primary shadow-sm'
-                    : 'text-text-secondary hover:bg-white/[0.04] hover:text-white'
-                }`}
-              >
-                <img src={whatsappLogo} alt="" className="h-3.5 w-3.5" />
-                Enviar cadastro
-              </button>
+          <div className="space-y-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h4 className="text-[15px] font-semibold text-text-primary">Quem está comprando?</h4>
+                <p className="mt-0.5 text-[13px] text-text-secondary">
+                  Selecione um cadastro para liberar a venda.
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-1 sm:flex sm:items-center" role="radiogroup" aria-label="Como identificar o cliente">
+                {clientModes.map((item) => (
+                  <button
+                    key={item.mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={clientMode === item.mode}
+                    onClick={() => selectClientMode(item.mode)}
+                    className={`inline-flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-md px-2 text-[13px] transition-colors sm:h-8 sm:px-3 ${
+                      clientMode === item.mode
+                        ? 'bg-white/[0.08] font-medium text-text-primary'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    <span className="hidden shrink-0 sm:inline-flex">{item.icon}</span>
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
             {clientMode === 'existing' ? (
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {selectedClient ? (
-                  <div className="flex items-center gap-3 rounded-xl border border-emerald-400/30 bg-emerald-500/[0.07] p-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/15 text-sm font-bold text-emerald-300">
+                  <div className="flex items-center gap-3 border-y border-line py-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ok/15 text-sm font-semibold text-ok">
                       {selectedClient.full_name.charAt(0).toUpperCase()}
-                    </div>
+                    </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-[#eef7f2]">{selectedClient.full_name}</p>
-                      <p className="text-xs text-text-secondary">{formatPhoneDisplay(selectedClient.phone)}</p>
+                      <p className="truncate text-sm font-medium text-text-primary">{selectedClient.full_name}</p>
+                      <p className="text-[12.5px] tabular-nums text-text-secondary">{formatPhoneDisplay(selectedClient.phone)}</p>
                     </div>
-                    <span className="hidden items-center gap-1 text-[11px] font-semibold text-emerald-300 sm:flex">
+                    <span className="hidden items-center gap-1.5 text-[13px] text-ok sm:inline-flex">
                       <Check className="h-3.5 w-3.5" /> Confirmado
                     </span>
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
                       onClick={() => setSelectedClient(null)}
-                      className="rounded-lg p-1.5 text-text-secondary hover:bg-white/5 hover:text-white"
                       aria-label="Trocar cliente"
                     >
                       <X className="h-4 w-4" />
-                    </button>
+                    </Button>
                   </div>
                 ) : (
                   <>
                     <div className="relative">
-                      <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
+                      <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
                       <input
-                        className={`${inputClassName} pl-10`}
+                        className={`${inputClassName} pl-9`}
                         value={clientSearch}
                         onChange={(event) => setClientSearch(event.target.value)}
                         placeholder="Digite o nome ou telefone do cliente"
+                        aria-label="Buscar cliente por nome ou telefone"
                         autoFocus
                       />
                     </div>
-                    <div className="max-h-52 overflow-y-auto rounded-xl border border-white/10 bg-white/[0.015]">
+                    <div className="max-h-56 overflow-y-auto">
                       {loadingClients ? (
-                        <div className="px-5 py-7 text-center">
-                          <ButtonSpinner className="mx-auto text-primary" />
-                          <p className="mt-3 text-sm text-text-secondary">Buscando clientes...</p>
+                        <div className="flex items-center justify-center gap-2 py-8 text-sm text-text-secondary">
+                          <ButtonSpinner className="text-primary" />
+                          Buscando clientes…
                         </div>
                       ) : filteredClients.length > 0 ? (
-                        filteredClients.map((client, index) => (
-                          <button
-                            key={`${client.client_id}-${client.phone}`}
-                            type="button"
-                            onClick={() => { setSelectedClient(client); setError(null); }}
-                            className={`flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-white/[0.04] ${
-                              index < filteredClients.length - 1 ? 'border-b border-white/[0.05]' : ''
-                            }`}
-                          >
-                            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] text-[11px] font-semibold text-[#aac0d9]">
-                              {client.full_name.charAt(0).toUpperCase()}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium text-[#dce8f8]">{client.full_name}</p>
-                              <p className="text-xs text-text-secondary">{formatPhoneDisplay(client.phone)}</p>
-                            </div>
-                          </button>
-                        ))
+                        <ul>
+                          {filteredClients.map((client) => (
+                            <li key={`${client.client_id}-${client.phone}`} className="border-b border-line last:border-b-0">
+                              <button
+                                type="button"
+                                onClick={() => { setSelectedClient(client); setError(null); }}
+                                className="flex w-full items-center gap-3 px-1 py-2.5 text-left transition-colors hover:bg-white/[0.03]"
+                              >
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-xs font-semibold text-text-secondary">
+                                  {client.full_name.charAt(0).toUpperCase()}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm text-text-primary">{client.full_name}</span>
+                                  <span className="block text-[12.5px] tabular-nums text-text-secondary">{formatPhoneDisplay(client.phone)}</span>
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
                       ) : (
-                        <div className="px-5 py-7 text-center">
+                        <div className="py-8 text-center">
                           <p className="text-sm text-text-secondary">Nenhum cadastro encontrado.</p>
                           <button
                             type="button"
@@ -977,7 +1005,7 @@ const ManualSaleDialog = ({
                                 phone: phoneDigitsToFieldValue(clientSearch),
                               }));
                             }}
-                            className="mt-2 text-sm font-semibold text-primary hover:text-primary-dark"
+                            className="mt-1.5 text-sm font-medium text-primary hover:underline"
                           >
                             Cadastrar cliente no sistema
                           </button>
@@ -988,14 +1016,14 @@ const ManualSaleDialog = ({
                 )}
               </div>
             ) : clientMode === 'whatsapp' ? (
-              <div className="space-y-4 rounded-xl border border-primary/25 bg-primary/[0.05] p-4 sm:p-5">
+              <div className="space-y-5">
                 <div>
-                  <h5 className="text-sm font-semibold text-[#e5eef9]">Pedido com cadastro pelo WhatsApp</h5>
-                  <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                  <h5 className="text-sm font-medium text-text-primary">Pedido com cadastro pelo WhatsApp</h5>
+                  <p className="mt-1 max-w-[62ch] text-[13px] leading-relaxed text-text-secondary">
                     O backend verifica o cadastro antes de enviar as orientações ao cliente. O Melhor Envio só será liberado após o endereço estar completo.
                   </p>
                 </div>
-                <div className="space-y-6">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
                     <span className={labelClassName}>Nome do cliente *</span>
                     <input
@@ -1007,33 +1035,32 @@ const ManualSaleDialog = ({
                   </label>
                   <label className="block">
                     <span className={labelClassName}>Telefone com DDI e DDD *</span>
-                    <span className="mt-1 block text-xs text-[#8fa5bb]" aria-live="polite">
-                      {getPhoneFieldFeedback(clientForm.phone)}
-                    </span>
                     <PhoneNumberField
                       value={clientForm.phone}
                       onChange={(value) => updateClientForm('phone', value)}
                     />
+                    <span className={hintClassName} aria-live="polite">
+                      {getPhoneFieldFeedback(clientForm.phone)}
+                    </span>
                   </label>
                 </div>
-                <button
-                  type="button"
-                  onClick={goToSaleWithWhatsAppRegistration}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background transition hover:bg-primary-dark"
-                >
-                  Enviar cadastro ao cliente <ArrowRight className="h-4 w-4" />
-                </button>
+                {errorAlert}
+                <div className="flex justify-end border-t border-line pt-4">
+                  <Button variant="primary" onClick={goToSaleWithWhatsAppRegistration} className="w-full sm:w-auto">
+                    Enviar cadastro ao cliente <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             ) : (
-              <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
-                <div className="mb-3 flex items-start justify-between gap-3">
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <div>
-                    <h5 className="text-sm font-semibold text-[#e5eef9]">Dados essenciais</h5>
-                    <p className="mt-0.5 text-xs text-text-secondary">Preencha somente o necessário para liberar a venda.</p>
+                    <h5 className="text-sm font-medium text-text-primary">Dados essenciais</h5>
+                    <p className="mt-0.5 text-[13px] text-text-secondary">Preencha somente o necessário para liberar a venda.</p>
                   </div>
-                  <span className="shrink-0 rounded-full border border-primary/20 bg-primary/[0.08] px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-primary">Obrigatórios</span>
+                  <span className="text-[12.5px] text-text-muted">* obrigatório</span>
                 </div>
-                <div className="grid gap-3 min-[430px]:grid-cols-2">
+                <div className="grid gap-4 min-[430px]:grid-cols-2">
                   <label className="min-[430px]:col-span-2">
                     <span className={labelClassName}>Nome completo *</span>
                     <input
@@ -1045,19 +1072,16 @@ const ManualSaleDialog = ({
                   </label>
                   <label>
                     <span className={labelClassName}>Telefone com DDI e DDD *</span>
-                    <span className="mt-1 block text-xs text-[#8fa5bb]" aria-live="polite">
-                      {getPhoneFieldFeedback(clientForm.phone)}
-                    </span>
                     <PhoneNumberField
                       value={clientForm.phone}
                       onChange={(value) => updateClientForm('phone', value)}
                     />
+                    <span className={hintClassName} aria-live="polite">
+                      {getPhoneFieldFeedback(clientForm.phone)}
+                    </span>
                   </label>
                   <div>
                     <span className={labelClassName}>Vendedor responsável *</span>
-                    <span className="invisible mt-1 block text-xs text-[#8fa5bb]" aria-hidden="true">
-                      Espaço reservado para alinhamento.
-                    </span>
                     <SelectDropdown
                       value={clientForm.sellerId}
                       options={sellerOptions}
@@ -1067,7 +1091,7 @@ const ManualSaleDialog = ({
                       onChange={(value) => updateClientForm('sellerId', value)}
                     />
                   </div>
-                  <div className="min-[430px]:col-span-2">
+                  <div>
                     <span className={labelClassName}>Estado *</span>
                     <SelectDropdown
                       value={clientForm.state}
@@ -1079,7 +1103,7 @@ const ManualSaleDialog = ({
                       onChange={selectState}
                     />
                   </div>
-                  <div className="min-[430px]:col-span-2">
+                  <div>
                     <span className={labelClassName}>Cidade *</span>
                     <SelectDropdown
                       value={clientForm.city}
@@ -1095,24 +1119,24 @@ const ManualSaleDialog = ({
                       onChange={(value) => updateClientForm('city', value)}
                     />
                     {loadingMunicipalities && selectedState ? (
-                      <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-primary/85" aria-live="polite">
+                      <p className={`${hintClassName} flex items-center gap-1.5`} aria-live="polite">
                         <MapPin className="h-3.5 w-3.5 shrink-0" />
-                        <span>Consultando municípios oficiais do IBGE.</span>
-                      </div>
+                        Consultando municípios oficiais do IBGE.
+                      </p>
                     ) : null}
                     {!loadingMunicipalities && !municipalitiesError && selectedState && municipalities.length > 0 ? (
-                      <div className="mt-1.5 flex items-center gap-1.5 text-[10px] text-emerald-300/90">
+                      <p className="mt-1.5 flex items-center gap-1.5 text-[12.5px] text-ok">
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                         <span>{municipalities.length.toLocaleString('pt-BR')} cidades disponíveis em {selectedState.name}.</span>
-                      </div>
+                      </p>
                     ) : null}
                     {municipalitiesError && (
-                      <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-rose-400/15 bg-rose-500/[0.06] px-2.5 py-2 text-[11px] text-rose-200">
+                      <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger">
                         <span className="min-w-0 leading-4">{municipalitiesError}</span>
                         <button
                           type="button"
                           onClick={() => setMunicipalitiesRequest((current) => current + 1)}
-                          className="shrink-0 font-semibold text-[#8fd2ff] hover:text-white"
+                          className="shrink-0 font-medium text-primary hover:underline"
                         >
                           Tentar novamente
                         </button>
@@ -1121,454 +1145,489 @@ const ManualSaleDialog = ({
                   </div>
                 </div>
 
-                <div className="mt-3 rounded-xl border border-white/[0.08] bg-white/[0.015]">
+                <div className="border-t border-line">
                   <button
                     type="button"
                     onClick={() => setShowAdditionalClientDetails((current) => !current)}
                     aria-expanded={showAdditionalClientDetails}
                     aria-controls="additional-client-details"
-                    className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition hover:bg-white/[0.025]"
+                    className="flex w-full items-center justify-between gap-3 py-3.5 text-left"
                   >
                     <span>
-                      <span className="block text-sm font-semibold text-[#e5eef9]">Adicionar dados complementares</span>
-                      <span className="mt-0.5 block text-[11px] text-text-secondary">CPF, nascimento, origem, endereços e observações. Todos obrigatórios.</span>
+                      <span className="block text-sm font-medium text-text-primary">Dados complementares</span>
+                      <span className="mt-0.5 block text-[12.5px] text-text-secondary">CPF, nascimento, origem, endereços e observações. Todos obrigatórios.</span>
                     </span>
-                    <ChevronDown className={`h-4 w-4 shrink-0 text-[#9db0c7] transition-transform ${showAdditionalClientDetails ? 'rotate-180' : ''}`} />
+                    <ChevronDown className={`h-4 w-4 shrink-0 text-text-secondary transition-transform ${showAdditionalClientDetails ? 'rotate-180' : ''}`} />
                   </button>
 
                   {showAdditionalClientDetails && (
-                    <div id="additional-client-details" className="grid gap-3 border-t border-white/[0.07] p-3.5 min-[430px]:grid-cols-2">
-                  <label>
-                    <span className={labelClassName}>CPF *</span>
-                    <input
-                      className={inputClassName}
-                      value={clientForm.cpf}
-                      onChange={(event) => updateClientForm('cpf', formatCpfBR(event.target.value))}
-                      inputMode="numeric"
-                      placeholder="000.000.000-00"
-                    />
-                  </label>
-                  <label>
-                    <span className={labelClassName}>E-mail *</span>
-                    <input
-                      className={inputClassName}
-                      value={clientForm.email}
-                      onChange={(event) => updateClientForm('email', event.target.value)}
-                      type="email"
-                      placeholder="cliente@exemplo.com"
-                    />
-                  </label>
-
-                  <label>
-                    <span className={labelClassName}>Data de nascimento *</span>
-                    <input
-                      className={inputClassName}
-                      value={clientForm.birthDate}
-                      onChange={(event) => updateClientForm('birthDate', formatDateInputBR(event.target.value))}
-                      inputMode="numeric"
-                      maxLength={10}
-                      placeholder="dd/mm/aaaa"
-                    />
-                  </label>
-
-                  <div>
-                    <span className={labelClassName}>Origem do contato *</span>
-                    <SelectDropdown
-                      value={clientForm.contactSource}
-                      options={contactSourceOptions}
-                      placeholder="Selecione a origem"
-                      ariaLabel="Selecionar origem do contato"
-                      onChange={(value) => updateClientForm('contactSource', value)}
-                    />
-                  </div>
-
-                  <section className="space-y-3 rounded-xl border border-white/[0.08] bg-white/[0.015] p-3.5 min-[430px]:col-span-2">
-                    <div>
-                      <h5 className="text-sm font-semibold text-[#e5eef9]">Endereço principal</h5>
-                      <p className="mt-0.5 text-[11px] text-text-secondary">Use o CEP para preencher os dados automaticamente.</p>
-                    </div>
-
-                    <label>
-                      <span className={labelClassName}>CEP *</span>
-                      <div className="flex gap-2">
+                    <div id="additional-client-details" className="grid gap-4 pb-2 pt-1 min-[430px]:grid-cols-2">
+                      <label>
+                        <span className={labelClassName}>CPF *</span>
                         <input
                           className={inputClassName}
-                          value={clientForm.mainZipCode}
-                          onChange={(event) => updateClientForm('mainZipCode', formatZipCodeBR(event.target.value))}
+                          value={clientForm.cpf}
+                          onChange={(event) => updateClientForm('cpf', formatCpfBR(event.target.value))}
                           inputMode="numeric"
-                          maxLength={9}
-                          placeholder="00000-000"
+                          placeholder="000.000.000-00"
                         />
-                        <button
-                          type="button"
-                          onClick={() => void lookupAddressByCep('main')}
-                          disabled={addressLookup.mainLoading || !isValidZipCodeBR(clientForm.mainZipCode)}
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-[#b7c7d8] transition hover:border-primary/50 hover:text-primary disabled:cursor-not-allowed disabled:opacity-45"
-                          aria-label="Consultar CEP principal"
-                        >
-                          {addressLookup.mainLoading ? <ButtonSpinner className="text-primary" /> : <Search className="h-4 w-4" />}
-                        </button>
-                      </div>
-                      {addressLookup.mainError ? <p className="mt-1.5 text-[11px] text-rose-300">{addressLookup.mainError}</p> : null}
-                    </label>
+                      </label>
+                      <label>
+                        <span className={labelClassName}>E-mail *</span>
+                        <input
+                          className={inputClassName}
+                          value={clientForm.email}
+                          onChange={(event) => updateClientForm('email', event.target.value)}
+                          type="email"
+                          placeholder="cliente@exemplo.com"
+                        />
+                      </label>
 
-                    <label>
-                      <span className={labelClassName}>Rua *</span>
-                      <input className={inputClassName} value={clientForm.mainStreet} onChange={(event) => updateClientForm('mainStreet', event.target.value)} placeholder="Rua, avenida ou logradouro" />
-                    </label>
-                    <label>
-                      <span className={labelClassName}>Número *</span>
-                      <input className={inputClassName} value={clientForm.mainNumber} onChange={(event) => updateClientForm('mainNumber', event.target.value)} placeholder="Número" />
-                    </label>
-                    <label>
-                      <span className={labelClassName}>Bairro *</span>
-                      <input className={inputClassName} value={clientForm.mainNeighborhood} onChange={(event) => updateClientForm('mainNeighborhood', event.target.value)} placeholder="Bairro" />
-                    </label>
-                    <label>
-                      <span className={labelClassName}>Complemento *</span>
-                      <input className={inputClassName} value={clientForm.mainComplement} onChange={(event) => updateClientForm('mainComplement', event.target.value)} placeholder="Apartamento, bloco, referência" />
-                    </label>
-                  </section>
+                      <label>
+                        <span className={labelClassName}>Data de nascimento *</span>
+                        <input
+                          className={inputClassName}
+                          value={clientForm.birthDate}
+                          onChange={(event) => updateClientForm('birthDate', formatDateInputBR(event.target.value))}
+                          inputMode="numeric"
+                          maxLength={10}
+                          placeholder="dd/mm/aaaa"
+                        />
+                      </label>
 
-                  <section className="space-y-3 rounded-xl border border-white/[0.08] bg-white/[0.015] p-3.5 min-[430px]:col-span-2">
-                    <div className="flex items-start justify-between gap-3">
                       <div>
-                        <h5 className="text-sm font-semibold text-[#e5eef9]">Endereço de entrega</h5>
-                        <p className="mt-0.5 text-[11px] text-text-secondary">Informe outro endereço apenas se for diferente do principal.</p>
+                        <span className={labelClassName}>Origem do contato *</span>
+                        <SelectDropdown
+                          value={clientForm.contactSource}
+                          options={contactSourceOptions}
+                          placeholder="Selecione a origem"
+                          ariaLabel="Selecionar origem do contato"
+                          onChange={(value) => updateClientForm('contactSource', value)}
+                        />
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setDeliverySameAsMain((current) => !current)}
-                        className={`mt-0.5 h-5 w-9 shrink-0 rounded-full p-0.5 transition ${deliverySameAsMain ? 'bg-primary' : 'bg-white/15'}`}
-                        aria-pressed={deliverySameAsMain}
-                        aria-label="Usar endereço principal para entrega"
-                      >
-                        <span className={`block h-4 w-4 rounded-full bg-white transition ${deliverySameAsMain ? 'translate-x-4' : ''}`} />
-                      </button>
-                    </div>
-                    <p className="text-xs font-medium text-[#bcd0e5]">{deliverySameAsMain ? 'Usando o endereço principal para entrega.' : 'Preencha o endereço de entrega abaixo.'}</p>
 
-                    {!deliverySameAsMain && (
-                      <div className="space-y-3">
+                      <section className="grid gap-4 border-t border-line pt-5 min-[430px]:col-span-2 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                          <h5 className="text-sm font-medium text-text-primary">Endereço principal</h5>
+                          <p className="mt-0.5 text-[12.5px] text-text-secondary">Use o CEP para preencher os dados automaticamente.</p>
+                        </div>
+
                         <label>
-                          <span className={labelClassName}>CEP de entrega *</span>
+                          <span className={labelClassName}>CEP *</span>
                           <div className="flex gap-2">
                             <input
                               className={inputClassName}
-                              value={clientForm.deliveryZipCode}
-                              onChange={(event) => updateClientForm('deliveryZipCode', formatZipCodeBR(event.target.value))}
+                              value={clientForm.mainZipCode}
+                              onChange={(event) => updateClientForm('mainZipCode', formatZipCodeBR(event.target.value))}
                               inputMode="numeric"
                               maxLength={9}
                               placeholder="00000-000"
                             />
-                            <button
-                              type="button"
-                              onClick={() => void lookupAddressByCep('delivery')}
-                              disabled={addressLookup.deliveryLoading || !isValidZipCodeBR(clientForm.deliveryZipCode)}
-                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-[#b7c7d8] transition hover:border-primary/50 hover:text-primary disabled:cursor-not-allowed disabled:opacity-45"
-                              aria-label="Consultar CEP de entrega"
+                            <Button
+                              variant="secondary"
+                              iconOnly
+                              onClick={() => void lookupAddressByCep('main')}
+                              disabled={addressLookup.mainLoading || !isValidZipCodeBR(clientForm.mainZipCode)}
+                              aria-label="Consultar CEP principal"
                             >
-                              {addressLookup.deliveryLoading ? <ButtonSpinner className="text-primary" /> : <Search className="h-4 w-4" />}
-                            </button>
+                              {addressLookup.mainLoading ? <ButtonSpinner className="text-primary" /> : <Search className="h-4 w-4" />}
+                            </Button>
                           </div>
-                          {addressLookup.deliveryError ? <p className="mt-1.5 text-[11px] text-rose-300">{addressLookup.deliveryError}</p> : null}
+                          {addressLookup.mainError ? <p className={errorHintClassName}>{addressLookup.mainError}</p> : null}
                         </label>
-                        <label><span className={labelClassName}>Rua *</span><input className={inputClassName} value={clientForm.deliveryStreet} onChange={(event) => updateClientForm('deliveryStreet', event.target.value)} placeholder="Rua, avenida ou logradouro" /></label>
-                        <label><span className={labelClassName}>Número *</span><input className={inputClassName} value={clientForm.deliveryNumber} onChange={(event) => updateClientForm('deliveryNumber', event.target.value)} placeholder="Número" /></label>
-                        <label><span className={labelClassName}>Bairro *</span><input className={inputClassName} value={clientForm.deliveryNeighborhood} onChange={(event) => updateClientForm('deliveryNeighborhood', event.target.value)} placeholder="Bairro" /></label>
-                        <label><span className={labelClassName}>Cidade *</span><input className={inputClassName} value={clientForm.deliveryCity} onChange={(event) => updateClientForm('deliveryCity', event.target.value)} placeholder="Cidade" /></label>
-                        <label><span className={labelClassName}>UF *</span><input className={inputClassName} value={clientForm.deliveryState} onChange={(event) => updateClientForm('deliveryState', event.target.value.toUpperCase().slice(0, 2))} maxLength={2} placeholder="SP" /></label>
-                        <label><span className={labelClassName}>Complemento *</span><input className={inputClassName} value={clientForm.deliveryComplement} onChange={(event) => updateClientForm('deliveryComplement', event.target.value)} placeholder="Apartamento, bloco, referência" /></label>
-                      </div>
-                    )}
-                  </section>
 
-                  <label className="min-[430px]:col-span-2">
-                    <span className={labelClassName}>Observações *</span>
-                    <textarea
-                      className={`${inputClassName} min-h-24 resize-y`}
-                      value={clientForm.notes}
-                      onChange={(event) => updateClientForm('notes', event.target.value)}
-                      placeholder="Observações comerciais e operacionais"
-                    />
-                  </label>
+                        <label className="sm:col-span-2">
+                          <span className={labelClassName}>Rua *</span>
+                          <input className={inputClassName} value={clientForm.mainStreet} onChange={(event) => updateClientForm('mainStreet', event.target.value)} placeholder="Rua, avenida ou logradouro" />
+                        </label>
+                        <label>
+                          <span className={labelClassName}>Número *</span>
+                          <input className={inputClassName} value={clientForm.mainNumber} onChange={(event) => updateClientForm('mainNumber', event.target.value)} placeholder="Número" />
+                        </label>
+                        <label>
+                          <span className={labelClassName}>Bairro *</span>
+                          <input className={inputClassName} value={clientForm.mainNeighborhood} onChange={(event) => updateClientForm('mainNeighborhood', event.target.value)} placeholder="Bairro" />
+                        </label>
+                        <label className="sm:col-span-2">
+                          <span className={labelClassName}>Complemento *</span>
+                          <input className={inputClassName} value={clientForm.mainComplement} onChange={(event) => updateClientForm('mainComplement', event.target.value)} placeholder="Apartamento, bloco, referência" />
+                        </label>
+                      </section>
+
+                      <section className="space-y-4 border-t border-line pt-5 min-[430px]:col-span-2">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <h5 className="text-sm font-medium text-text-primary">Endereço de entrega</h5>
+                            <p className="mt-0.5 text-[12.5px] text-text-secondary">
+                              {deliverySameAsMain ? 'Usando o endereço principal para entrega.' : 'Preencha o endereço de entrega abaixo.'}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setDeliverySameAsMain((current) => !current)}
+                            className={`mt-0.5 h-5 w-9 shrink-0 rounded-full p-0.5 transition-colors ${deliverySameAsMain ? 'bg-primary' : 'bg-white/15'}`}
+                            aria-pressed={deliverySameAsMain}
+                            aria-label="Usar endereço principal para entrega"
+                          >
+                            <span className={`block h-4 w-4 rounded-full bg-[#fff] transition-transform ${deliverySameAsMain ? 'translate-x-4' : ''}`} />
+                          </button>
+                        </div>
+
+                        {!deliverySameAsMain && (
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <label>
+                              <span className={labelClassName}>CEP de entrega *</span>
+                              <div className="flex gap-2">
+                                <input
+                                  className={inputClassName}
+                                  value={clientForm.deliveryZipCode}
+                                  onChange={(event) => updateClientForm('deliveryZipCode', formatZipCodeBR(event.target.value))}
+                                  inputMode="numeric"
+                                  maxLength={9}
+                                  placeholder="00000-000"
+                                />
+                                <Button
+                                  variant="secondary"
+                                  iconOnly
+                                  onClick={() => void lookupAddressByCep('delivery')}
+                                  disabled={addressLookup.deliveryLoading || !isValidZipCodeBR(clientForm.deliveryZipCode)}
+                                  aria-label="Consultar CEP de entrega"
+                                >
+                                  {addressLookup.deliveryLoading ? <ButtonSpinner className="text-primary" /> : <Search className="h-4 w-4" />}
+                                </Button>
+                              </div>
+                              {addressLookup.deliveryError ? <p className={errorHintClassName}>{addressLookup.deliveryError}</p> : null}
+                            </label>
+                            <label className="sm:col-span-2"><span className={labelClassName}>Rua *</span><input className={inputClassName} value={clientForm.deliveryStreet} onChange={(event) => updateClientForm('deliveryStreet', event.target.value)} placeholder="Rua, avenida ou logradouro" /></label>
+                            <label><span className={labelClassName}>Número *</span><input className={inputClassName} value={clientForm.deliveryNumber} onChange={(event) => updateClientForm('deliveryNumber', event.target.value)} placeholder="Número" /></label>
+                            <label><span className={labelClassName}>Bairro *</span><input className={inputClassName} value={clientForm.deliveryNeighborhood} onChange={(event) => updateClientForm('deliveryNeighborhood', event.target.value)} placeholder="Bairro" /></label>
+                            <label><span className={labelClassName}>Cidade *</span><input className={inputClassName} value={clientForm.deliveryCity} onChange={(event) => updateClientForm('deliveryCity', event.target.value)} placeholder="Cidade" /></label>
+                            <label><span className={labelClassName}>UF *</span><input className={inputClassName} value={clientForm.deliveryState} onChange={(event) => updateClientForm('deliveryState', event.target.value.toUpperCase().slice(0, 2))} maxLength={2} placeholder="SP" /></label>
+                            <label className="sm:col-span-2"><span className={labelClassName}>Complemento *</span><input className={inputClassName} value={clientForm.deliveryComplement} onChange={(event) => updateClientForm('deliveryComplement', event.target.value)} placeholder="Apartamento, bloco, referência" /></label>
+                          </div>
+                        )}
+                      </section>
+
+                      <label className="border-t border-line pt-5 min-[430px]:col-span-2">
+                        <span className={labelClassName}>Observações *</span>
+                        <textarea
+                          className={`${fieldClassName} min-h-24 resize-y py-2.5`}
+                          value={clientForm.notes}
+                          onChange={(event) => updateClientForm('notes', event.target.value)}
+                          placeholder="Observações comerciais e operacionais"
+                        />
+                      </label>
                     </div>
                   )}
                 </div>
-                <div className="mt-4">
-                  <button
-                    type="button"
+
+                {errorAlert}
+
+                <div className={`${STICKY_FOOTER} flex justify-end`}>
+                  <Button
+                    variant="primary"
                     onClick={() => void handleCreateClient()}
                     disabled={savingClient}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background transition hover:bg-primary-dark disabled:opacity-60"
+                    className="w-full sm:w-auto"
                   >
                     {savingClient ? <ButtonSpinner /> : <UserPlus className="h-4 w-4" />}
-                    {savingClient ? 'Salvando cadastro...' : 'Salvar e continuar'}
-                  </button>
+                    {savingClient ? 'Salvando cadastro…' : 'Salvar e continuar'}
+                  </Button>
                 </div>
               </div>
-            )}
-
-            {error && (
-              <p className="rounded-xl border border-rose-400/30 bg-rose-500/[0.08] px-4 py-3 text-sm text-rose-200">{error}</p>
             )}
 
             {clientMode === 'existing' ? (
-              <div className="border-t border-white/[0.07] pt-4 sm:pt-5">
-                <button
-                  type="button"
-                  onClick={goToSale}
-                  disabled={!selectedClient}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-background transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-35"
-                >
-                  Configurar venda <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
+              <>
+                {errorAlert}
+                <div className={`${STICKY_FOOTER} flex justify-end`}>
+                  <Button
+                    variant="primary"
+                    onClick={goToSale}
+                    disabled={!selectedClient}
+                    className="w-full sm:w-auto"
+                  >
+                    Configurar venda <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </>
             ) : null}
           </div>
         ) : (
-          <div className="space-y-4">
-            <div className="flex items-center gap-3 rounded-xl border border-emerald-400/20 bg-emerald-500/[0.05] p-3">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <UserCheck className="h-5 w-5 shrink-0 text-emerald-300" />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[#e9f7ef]">{selectedClient?.full_name}</p>
-                  <p className="text-xs text-text-secondary">{formatPhoneDisplay(selectedClient?.phone ?? '')}</p>
-                </div>
+          <div className="space-y-6">
+            <div className="flex items-center gap-3 border-b border-line pb-4">
+              <UserCheck className="h-5 w-5 shrink-0 text-ok" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-text-primary">{selectedClient?.full_name}</p>
+                <p className="text-[12.5px] tabular-nums text-text-secondary">{formatPhoneDisplay(selectedClient?.phone ?? '')}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="text-xs font-semibold text-emerald-300 hover:text-emerald-200"
-              >
+              <Button variant="ghost" size="sm" onClick={() => setStep(1)}>
                 Trocar cliente
-              </button>
+              </Button>
             </div>
 
-            <div className="space-y-4">
-              <div className="space-y-4">
+            <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_15rem] md:items-start">
+              <div className="min-w-0 space-y-7">
                 <section>
-                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-[0.09em] text-[#9db0c7]">Vendedor responsável</h4>
-                  <div className="rounded-xl border border-white/10 bg-white/[0.015] p-3.5">
-                    <SelectDropdown
-                      value={selectedSellerId}
-                      options={sellerOptions}
-                      placeholder="Selecione o vendedor responsável"
-                      ariaLabel="Selecionar vendedor responsável"
-                      disabled={sellerOptions.length === 0}
-                      onChange={setSelectedSellerId}
-                    />
-                  </div>
+                  <h4 className={labelClassName}>Vendedor responsável</h4>
+                  <SelectDropdown
+                    value={selectedSellerId}
+                    options={sellerOptions}
+                    placeholder="Selecione o vendedor responsável"
+                    ariaLabel="Selecionar vendedor responsável"
+                    disabled={sellerOptions.length === 0}
+                    onChange={setSelectedSellerId}
+                  />
                 </section>
+
                 <section>
-                  <h4 className="mb-2 text-xs font-semibold uppercase tracking-[0.09em] text-[#9db0c7]">Produtos</h4>
-                  <div className="overflow-hidden rounded-xl border border-white/10 bg-white/[0.015]">
-                    {products.map((product, index) => {
+                  <h4 className="text-[15px] font-semibold text-text-primary">Produtos</h4>
+                  <ul className="mt-2 border-t border-line">
+                    {products.map((product) => {
                       const quantity = quantities[product.product_id] ?? 1;
                       const maxQuantity = Math.max(1, product.stock || 1);
                       return (
-                        <div
-                          key={product.product_id}
-                          className={`flex items-center gap-3 px-3 py-2.5 ${index < products.length - 1 ? 'border-b border-white/[0.05]' : ''}`}
-                        >
+                        <li key={product.product_id} className="flex items-center gap-3 border-b border-line py-2.5 last:border-b-0">
                           {product.image_link ? (
-                            <img src={product.image_link} alt="" className="h-10 w-10 rounded-lg object-contain" />
+                            <img src={product.image_link} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white/[0.04] object-contain" />
                           ) : (
-                            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/5"><Package className="h-4 w-4 text-text-secondary" /></div>
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-text-muted"><Package className="h-4 w-4" strokeWidth={1.6} /></span>
                           )}
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-[#e2edf9]">{product.title}</p>
-                            <p className="text-xs text-text-secondary">{formatCurrency(parsePrice(product.price))} · {product.stock} em estoque</p>
+                            <p className="truncate text-sm font-medium text-text-primary">{product.title}</p>
+                            <p className="truncate text-[12.5px] text-text-secondary">
+                              <span className="tabular-nums">{formatCurrency(parsePrice(product.price))}</span>
+                              {' · '}
+                              <span className={`tabular-nums ${product.stock <= 0 ? 'text-danger' : ''}`}>{product.stock} em estoque</span>
+                            </p>
                           </div>
-                          <div className="flex items-center rounded-lg border border-white/10 bg-white/[0.03] p-0.5">
-                            <button type="button" onClick={() => changeQuantity(product, -1)} disabled={quantity <= 1} className="rounded-md p-1.5 text-text-secondary hover:bg-white/5 hover:text-white disabled:opacity-30" aria-label={`Diminuir ${product.title}`}><Minus className="h-3.5 w-3.5" /></button>
-                            <span className="w-7 text-center text-sm font-semibold tabular-nums">{quantity}</span>
-                            <button type="button" onClick={() => changeQuantity(product, 1)} disabled={quantity >= maxQuantity} className="rounded-md p-1.5 text-text-secondary hover:bg-white/5 hover:text-white disabled:opacity-30" aria-label={`Aumentar ${product.title}`}><Plus className="h-3.5 w-3.5" /></button>
+                          <div className="flex shrink-0 items-center rounded-lg bg-white/[0.045]">
+                            <button type="button" onClick={() => changeQuantity(product, -1)} disabled={quantity <= 1} className="flex h-8 w-8 items-center justify-center rounded-lg text-text-secondary transition-colors hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-35" aria-label={`Diminuir ${product.title}`}><Minus className="h-3.5 w-3.5" /></button>
+                            <span className="w-6 text-center text-sm font-medium tabular-nums text-text-primary">{quantity}</span>
+                            <button type="button" onClick={() => changeQuantity(product, 1)} disabled={quantity >= maxQuantity} className="flex h-8 w-8 items-center justify-center rounded-lg text-text-secondary transition-colors hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-35" aria-label={`Aumentar ${product.title}`}><Plus className="h-3.5 w-3.5" /></button>
                           </div>
-                        </div>
+                        </li>
                       );
                     })}
-                  </div>
+                  </ul>
                 </section>
 
-                <section className="space-y-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-[0.09em] text-[#9db0c7]">Opções da venda</h4>
-                  <button
-                    type="button"
-                    onClick={() => setIncludeInsurance((current) => !current)}
-                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${includeInsurance ? 'border-emerald-400/35 bg-emerald-500/[0.07]' : 'border-white/10 bg-white/[0.02]'}`}
-                  >
-                    <ShieldCheck className={`h-5 w-5 ${includeInsurance ? 'text-emerald-300' : 'text-text-secondary'}`} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-[#e5eef9]">Seguro da venda</p>
-                      <p className="text-xs leading-relaxed text-text-secondary">Informe o valor exato que será cobrado pelo seguro.</p>
-                    </div>
-                    <span className={`h-5 w-9 rounded-full p-0.5 transition ${includeInsurance ? 'bg-emerald-500' : 'bg-white/15'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${includeInsurance ? 'translate-x-4' : ''}`} /></span>
-                  </button>
+                <section>
+                  <h4 className="text-[15px] font-semibold text-text-primary">Opções da venda</h4>
+                  <div className="mt-1">
+                    <button
+                      type="button"
+                      onClick={() => setIncludeInsurance((current) => !current)}
+                      aria-pressed={includeInsurance}
+                      className="flex w-full items-center gap-3 border-b border-line py-3 text-left"
+                    >
+                      <ShieldCheck className={`h-5 w-5 shrink-0 ${includeInsurance ? 'text-primary' : 'text-text-secondary'}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-text-primary">Seguro da venda</span>
+                        <span className="block text-[12.5px] text-text-secondary">Informe o valor exato que será cobrado pelo seguro.</span>
+                      </span>
+                      <Switch checked={includeInsurance} />
+                    </button>
 
-                  {includeInsurance && (
-                    <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.045] p-3">
-                      <label>
-                        <span className={labelClassName}>Valor do seguro *</span>
-                        <div className="relative">
-                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-emerald-300">R$</span>
-                          <input
-                            className={`${inputClassName} border-emerald-400/20 pl-9 focus:border-emerald-400/60 focus:ring-emerald-400/15`}
-                            value={insuranceValueInput ? (Number(insuranceValueInput) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}
-                            onChange={(event) => setInsuranceValueInput(event.target.value.replace(/\D/g, ''))}
-                            inputMode="decimal"
-                            placeholder="0,00"
-                            aria-describedby="insurance-base-help"
+                    {includeInsurance && (
+                      <div className="border-b border-line pb-4 pl-8 pt-3">
+                        <label className="block sm:max-w-xs">
+                          <span className={labelClassName}>Valor do seguro *</span>
+                          <div className="relative">
+                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-text-secondary">R$</span>
+                            <input
+                              className={`${inputClassName} pl-10 tabular-nums`}
+                              value={insuranceValueInput ? (Number(insuranceValueInput) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}
+                              onChange={(event) => setInsuranceValueInput(event.target.value.replace(/\D/g, ''))}
+                              inputMode="decimal"
+                              placeholder="0,00"
+                              aria-describedby="insurance-base-help"
+                            />
+                          </div>
+                        </label>
+                        <p id="insurance-base-help" className={hintClassName}>
+                          Este valor será enviado diretamente como o valor do seguro.
+                        </p>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSendProductsToClient((current) => {
+                          if (current) {
+                            setShippingValueInput('');
+                          }
+                          return !current;
+                        });
+                        setError(null);
+                      }}
+                      disabled={requiresWhatsAppRegistration}
+                      aria-pressed={sendProductsToClient}
+                      className="flex w-full items-center gap-3 border-b border-line py-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Send className={`h-5 w-5 shrink-0 ${sendProductsToClient ? 'text-primary' : 'text-text-secondary'}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-text-primary">Enviar pelo Melhor Envio</span>
+                        <span className="block text-[12.5px] text-text-secondary">
+                          {requiresWhatsAppRegistration
+                            ? 'Conclua o cadastro e o endereço do cliente antes de gerar o envio.'
+                            : 'Gere o envio pelo Melhor Envio somente quando houver frete.'}
+                        </span>
+                      </span>
+                      <Switch checked={sendProductsToClient} />
+                    </button>
+                    {sendProductsToClient && (
+                      <div className="border-b border-line pb-4 pl-8 pt-3">
+                        <label className="block sm:max-w-xs">
+                          <span className={labelClassName}>Valor do frete *</span>
+                          <div className="relative">
+                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-text-secondary">R$</span>
+                            <input
+                              className={`${inputClassName} pl-10 tabular-nums ${shippingValidationError ? 'ring-1 ring-danger/60' : ''}`}
+                              value={shippingValueInput ? (Number(shippingValueInput) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}
+                              onChange={(event) => {
+                                setShippingValueInput(event.target.value.replace(/\D/g, ''));
+                                setError(null);
+                              }}
+                              inputMode="decimal"
+                              placeholder="0,00"
+                              aria-invalid={Boolean(shippingValidationError)}
+                              aria-describedby={shippingValidationError ? 'manual-sale-shipping-error' : undefined}
+                            />
+                          </div>
+                        </label>
+                        {shippingValidationError ? (
+                          <p id="manual-sale-shipping-error" className={errorHintClassName}>{shippingValidationError}</p>
+                        ) : (
+                          <p className={hintClassName}>Informe o valor cobrado pelo envio.</p>
+                        )}
+                        <div className="mt-4 sm:max-w-md">
+                          <CarrierPicker
+                            selected={selectedCarrier}
+                            suggested={suggestedCarrier}
+                            state={destinationState}
+                            onSelect={(carrier) => { setCarrierOverride(carrier); setError(null); }}
+                            emptyHint="Sem UF de entrega: sem escolha, vale a regra do estado do cadastro."
                           />
                         </div>
-                      </label>
-                      <p id="insurance-base-help" className="mt-2 text-[11px] leading-4 text-[#a9c9b6]">
-                        Este valor será enviado diretamente como o valor do seguro.
-                      </p>
-                    </div>
-                  )}
+                      </div>
+                    )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSendProductsToClient((current) => {
-                        if (current) {
-                          setShippingValueInput('');
-                        }
-                        return !current;
-                      });
-                      setError(null);
-                    }}
-                    disabled={requiresWhatsAppRegistration}
-                    aria-pressed={sendProductsToClient}
-                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${sendProductsToClient ? 'border-primary/35 bg-primary/[0.07]' : 'border-white/10 bg-white/[0.02]'}`}
-                  >
-                    <Send className={`h-5 w-5 ${sendProductsToClient ? 'text-primary' : 'text-text-secondary'}`} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-[#e5eef9]">Enviar pelo Melhor Envio</p>
-                      <p className="text-xs text-text-secondary">
-                        {requiresWhatsAppRegistration
-                          ? 'Conclua o cadastro e o endereço do cliente antes de gerar o envio.'
-                          : 'Gere o envio pelo Melhor Envio somente quando houver frete.'}
-                      </p>
-                    </div>
-                    <span className={`h-5 w-9 rounded-full p-0.5 transition ${sendProductsToClient ? 'bg-primary' : 'bg-white/15'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${sendProductsToClient ? 'translate-x-4' : ''}`} /></span>
-                  </button>
-                  {sendProductsToClient && (
-                    <div className="rounded-xl border border-primary/20 bg-primary/[0.04] p-3">
-                      <label className="block">
-                        <span className={labelClassName}>Valor do frete *</span>
-                        <div className="relative">
-                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-primary">R$</span>
+                    <button
+                      type="button"
+                      onClick={() => { setDiscountEnabled((current) => !current); setError(null); }}
+                      aria-pressed={discountEnabled}
+                      className={`flex w-full items-center gap-3 py-3 text-left ${discountEnabled ? 'border-b border-line' : ''}`}
+                    >
+                      <Tag className={`h-5 w-5 shrink-0 ${discountEnabled ? 'text-primary' : 'text-text-secondary'}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-text-primary">Desconto opcional</span>
+                        <span className="block text-[12.5px] text-text-secondary">Aplicado sobre produtos, seguro e frete.</span>
+                      </span>
+                      <Switch checked={discountEnabled} />
+                    </button>
+
+                    {discountEnabled && (
+                      <div className="space-y-2 pb-1 pl-8 pt-3">
+                        <div className="flex items-center gap-1" role="radiogroup" aria-label="Tipo de desconto">
+                          {([
+                            { type: 'fixed' as const, label: 'Valor fixo', icon: <span className="text-xs font-semibold">R$</span> },
+                            { type: 'percentage' as const, label: 'Percentual', icon: <Percent className="h-3.5 w-3.5" /> },
+                          ]).map((option) => (
+                            <button
+                              key={option.type}
+                              type="button"
+                              role="radio"
+                              aria-checked={discountType === option.type}
+                              onClick={() => { setDiscountType(option.type); setDiscountValue(''); }}
+                              className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] transition-colors ${
+                                discountType === option.type
+                                  ? 'bg-white/[0.08] font-medium text-text-primary'
+                                  : 'text-text-secondary hover:text-text-primary'
+                              }`}
+                            >
+                              {option.icon}
+                              {option.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="relative sm:max-w-xs">
+                          {discountType === 'fixed'
+                            ? <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-text-secondary">R$</span>
+                            : <Percent className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-secondary" />}
                           <input
-                            className={`${inputClassName} border-primary/20 pl-9 focus:border-primary/60 focus:ring-primary/15 ${shippingValidationError ? 'border-rose-400/60' : ''}`}
-                            value={shippingValueInput ? (Number(shippingValueInput) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}
+                            className={`${inputClassName} pl-10 tabular-nums ${discountValidationError ? 'ring-1 ring-danger/60' : ''}`}
+                            value={discountType === 'fixed' && discountValue ? (Number(discountValue) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : discountValue}
                             onChange={(event) => {
-                              setShippingValueInput(event.target.value.replace(/\D/g, ''));
+                              const nextValue = discountType === 'fixed'
+                                ? event.target.value.replace(/\D/g, '')
+                                : normalizeManualPercentageInput(event.target.value);
+                              setDiscountValue(nextValue);
                               setError(null);
                             }}
                             inputMode="decimal"
-                            placeholder="0,00"
-                            aria-invalid={Boolean(shippingValidationError)}
-                            aria-describedby={shippingValidationError ? 'manual-sale-shipping-error' : undefined}
+                            placeholder={discountType === 'fixed' ? '0,00' : 'Ex.: 10'}
+                            aria-label="Valor do desconto"
+                            aria-invalid={Boolean(discountValidationError)}
+                            aria-describedby={discountValidationError ? 'manual-sale-discount-error' : undefined}
                           />
                         </div>
-                      </label>
-                      {shippingValidationError ? (
-                        <p id="manual-sale-shipping-error" className="mt-2 text-xs text-rose-300">{shippingValidationError}</p>
-                      ) : (
-                        <p className="mt-2 text-[11px] text-[#9ec5df]">Informe o valor cobrado pelo envio.</p>
-                      )}
-                      <div className="mt-3">
-                        <CarrierPicker
-                          selected={selectedCarrier}
-                          suggested={suggestedCarrier}
-                          state={destinationState}
-                          onSelect={(carrier) => { setCarrierOverride(carrier); setError(null); }}
-                          emptyHint="Sem UF de entrega: sem escolha, vale a regra do estado do cadastro."
-                        />
+                        {discountValidationError ? (
+                          <p id="manual-sale-discount-error" className="text-[12.5px] text-danger">
+                            {discountValidationError}
+                          </p>
+                        ) : (
+                          <p className="text-[12.5px] text-text-secondary">
+                            {discountType === 'percentage'
+                              ? 'Percentual entre 0 e 100%, aplicado sobre o valor total.'
+                              : 'Valor fixo descontado do valor total.'}
+                          </p>
+                        )}
                       </div>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => { setDiscountEnabled((current) => !current); setError(null); }}
-                    className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${discountEnabled ? 'border-violet-400/35 bg-violet-500/[0.07]' : 'border-white/10 bg-white/[0.02]'}`}
-                  >
-                    <Tag className={`h-5 w-5 ${discountEnabled ? 'text-violet-300' : 'text-text-secondary'}`} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-[#e5eef9]">Desconto opcional</p>
-                      <p className="text-xs text-text-secondary">Aplicado sobre produtos, seguro e frete.</p>
-                    </div>
-                    <span className={`h-5 w-9 rounded-full p-0.5 transition ${discountEnabled ? 'bg-violet-500' : 'bg-white/15'}`}><span className={`block h-4 w-4 rounded-full bg-white transition ${discountEnabled ? 'translate-x-4' : ''}`} /></span>
-                  </button>
-
-                  {discountEnabled && (
-                    <div className="grid gap-2 rounded-xl border border-violet-400/20 bg-violet-500/[0.04] p-3 sm:grid-cols-[180px_1fr]">
-                      <div className="flex rounded-lg border border-white/10 bg-white/[0.03] p-1">
-                        <button type="button" onClick={() => { setDiscountType('fixed'); setDiscountValue(''); }} className={`flex-1 rounded-md py-2 text-xs font-semibold ${discountType === 'fixed' ? 'bg-violet-500/20 text-violet-200' : 'text-text-secondary'}`}>R$ Fixo</button>
-                        <button type="button" onClick={() => { setDiscountType('percentage'); setDiscountValue(''); }} className={`flex-1 rounded-md py-2 text-xs font-semibold ${discountType === 'percentage' ? 'bg-violet-500/20 text-violet-200' : 'text-text-secondary'}`}>% Percentual</button>
-                      </div>
-                      <div className="relative">
-                        {discountType === 'fixed' ? <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-violet-300">R$</span> : <Percent className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-violet-300" />}
-                        <input
-                          className={`${inputClassName} pl-9 ${discountValidationError ? 'border-rose-400/60 focus:border-rose-400 focus:ring-rose-400/15' : ''}`}
-                          value={discountType === 'fixed' && discountValue ? (Number(discountValue) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : discountValue}
-                          onChange={(event) => {
-                            const nextValue = discountType === 'fixed'
-                              ? event.target.value.replace(/\D/g, '')
-                              : normalizeManualPercentageInput(event.target.value);
-                            setDiscountValue(nextValue);
-                            setError(null);
-                          }}
-                          inputMode="decimal"
-                          placeholder={discountType === 'fixed' ? '0,00' : 'Ex.: 10'}
-                          aria-invalid={Boolean(discountValidationError)}
-                          aria-describedby={discountValidationError ? 'manual-sale-discount-error' : undefined}
-                        />
-                      </div>
-                      {discountValidationError ? (
-                        <p id="manual-sale-discount-error" className="sm:col-span-2 text-xs text-rose-300">
-                          {discountValidationError}
-                        </p>
-                      ) : (
-                        <p className="sm:col-span-2 text-[11px] text-[#baa8d9]">
-                          {discountType === 'percentage'
-                            ? 'Percentual entre 0 e 100%, aplicado sobre o valor total.'
-                            : 'Valor fixo descontado do valor total.'}
-                        </p>
-                      )}
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </section>
               </div>
 
-              <aside className="rounded-xl border border-white/10 bg-[#0c1623] p-4 sm:p-5">
-                <h4 className="text-base font-semibold text-[#edf4ff]">Resumo</h4>
-                <dl className="mt-4 space-y-3.5 text-base">
-                  <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Subtotal</dt><dd className="font-semibold tabular-nums text-[#dce8f8]">{formatCurrency(totals.subtotal)}</dd></div>
-                  <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Seguro</dt><dd className="font-semibold tabular-nums text-emerald-300">{formatCurrency(insuranceValuePreview ?? 0)}</dd></div>
-                  <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Frete</dt><dd className="font-semibold tabular-nums text-primary">{shippingValidationError ? 'Valor inválido' : formatCurrency(shippingValuePreview)}</dd></div>
-                  <div className="flex justify-between gap-3 text-text-secondary"><dt className="font-semibold">Desconto</dt><dd className="font-semibold tabular-nums text-violet-300">{hasInvalidDiscount ? 'Valor inválido' : `− ${formatCurrency(manualSaleDiscount)}`}</dd></div>
-                  <div className="flex items-end justify-between gap-3 border-t border-white/10 pt-4">
-                    <dt className="text-base font-bold text-[#edf4ff]">Valor final</dt>
-                    <dd className="text-2xl font-bold tabular-nums text-primary">{formatCurrency(manualSaleGrandTotal)}</dd>
+              <aside className="md:sticky md:top-0" aria-label="Resumo da venda">
+                <h4 className="text-[15px] font-semibold text-text-primary">Resumo</h4>
+                <dl className="mt-3 space-y-2.5 text-sm">
+                  <div className="flex justify-between gap-3"><dt className="text-text-secondary">Subtotal</dt><dd className="tabular-nums text-text-primary">{formatCurrency(totals.subtotal)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-text-secondary">Seguro</dt><dd className="tabular-nums text-text-primary">{formatCurrency(insuranceValuePreview ?? 0)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-text-secondary">Frete</dt><dd className={`tabular-nums ${shippingValidationError ? 'text-danger' : 'text-text-primary'}`}>{shippingValidationError ? 'Valor inválido' : formatCurrency(shippingValuePreview)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-text-secondary">Desconto</dt><dd className={`tabular-nums ${hasInvalidDiscount ? 'text-danger' : 'text-text-primary'}`}>{hasInvalidDiscount ? 'Valor inválido' : `− ${formatCurrency(manualSaleDiscount)}`}</dd></div>
+                  <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
+                    <dt className="font-medium text-text-primary">Valor final</dt>
+                    <dd className="text-2xl font-semibold tabular-nums text-text-primary">{formatCurrency(manualSaleGrandTotal)}</dd>
                   </div>
                 </dl>
               </aside>
             </div>
 
-            {error && (
-              <p className="rounded-xl border border-rose-400/30 bg-rose-500/[0.08] px-4 py-3 text-sm text-rose-200">{error}</p>
-            )}
+            {errorAlert}
 
-            <div className="sticky -bottom-6 z-10 -mx-1 flex gap-2 border-t border-white/[0.07] bg-[rgba(8,14,24,0.96)] px-1 pb-1 pt-3 backdrop-blur-xl">
-              <button type="button" onClick={() => setStep(1)} disabled={submitting} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 text-[#cbd8e8] hover:bg-white/5 disabled:opacity-50" aria-label="Voltar"><ArrowLeft className="h-4 w-4" /></button>
-              <button type="button" onClick={() => void handleSubmit()} disabled={submitting || !selectedClient || hasInvalidDiscount || Boolean(shippingValidationError)} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-background shadow-[0_8px_24px_rgba(63,169,245,0.24)] transition hover:bg-primary-dark disabled:opacity-50">
-                {submitting ? <ButtonSpinner /> : <ShoppingBag className="h-4 w-4" />}
-                {submitting ? 'Registrando venda...' : 'Registrar venda manual'}
-              </button>
+            <div className={STICKY_FOOTER}>
+              {/* Celular: o resumo fica abaixo das opções, então o total acompanha a ação. */}
+              <div className="mb-2.5 flex items-baseline justify-between gap-3 md:hidden">
+                <span className="text-[13px] text-text-secondary">Valor final</span>
+                <span className="text-lg font-semibold tabular-nums text-text-primary">{formatCurrency(manualSaleGrandTotal)}</span>
+              </div>
+              <div className="flex items-center gap-2 sm:justify-end">
+                <Button variant="ghost" onClick={() => setStep(1)} disabled={submitting}>
+                  <ArrowLeft className="h-4 w-4" />
+                  Voltar
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={() => void handleSubmit()}
+                  disabled={submitting || !selectedClient || hasInvalidDiscount || Boolean(shippingValidationError)}
+                  className="flex-1 sm:flex-none"
+                >
+                  {submitting ? <ButtonSpinner /> : <ShoppingBag className="h-4 w-4" />}
+                  {submitting ? 'Registrando venda…' : 'Registrar venda manual'}
+                </Button>
+              </div>
             </div>
           </div>
         )}

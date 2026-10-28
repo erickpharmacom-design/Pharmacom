@@ -11,7 +11,9 @@ export function poolConfig(databaseUrl: string, ca: string): pg.PoolConfig {
 
   return {
     connectionString: url.toString(),
-    max: 5,
+    // Medido em 2026-10-08: as consultas do dashboard levam < 0,5 s mesmo com 7 anos de período,
+    // então 5 s de timeout sobra; 10 conexões aguentam a tela Início de vários usuários juntos.
+    max: 10,
     connectionTimeoutMillis: 5_000,
     statement_timeout: 5_000,
     // A conexão leva senhas de usuários: verificar o certificado do servidor.

@@ -18,15 +18,21 @@ const CommandPalette = () => {
   if (!open) return null;
 
   return (
-    <div className="command-palette-backdrop" role="dialog" aria-modal="true">
-      <div className="command-palette-panel scroll-area">
-        <div className="flex items-center gap-3 mb-2 text-text-secondary">
-          <Command className="h-5 w-5" />
-          <p className="text-sm">Paleta de comandos</p>
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-[12vh] backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Paleta de comandos"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) setOpen(false);
+      }}
+    >
+      <div className="w-full max-w-xl rounded-xl bg-surface p-4 shadow-elevated ring-1 ring-white/[0.06]">
+        <div className="flex items-center gap-2.5 text-text-secondary">
+          <Command className="h-4 w-4" aria-hidden="true" />
+          <p className="text-[13px]">Paleta de comandos</p>
         </div>
-        <div className="h-32 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-text-secondary">
-          Nenhuma ação disponível.
-        </div>
+        <p className="py-10 text-center text-sm text-text-secondary">Nenhuma ação disponível.</p>
       </div>
     </div>
   );

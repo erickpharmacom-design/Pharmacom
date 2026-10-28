@@ -18,10 +18,11 @@ const CARRIER_RULES: Record<Carrier, string> = {
   correios: 'SEDEX → outro serviço dos Correios → PAC.',
 };
 
+// Tons do tema (servem no claro e no escuro): cada transportadora com uma cor fixa.
 const CARRIER_TONE: Record<Carrier, string> = {
-  jadlog: 'border-rose-400/50 bg-rose-500/15 text-rose-100',
-  loggi: 'border-sky-400/50 bg-sky-500/15 text-sky-100',
-  correios: 'border-amber-400/50 bg-amber-500/15 text-amber-100',
+  jadlog: 'border-danger/40 bg-danger/10 text-danger',
+  loggi: 'border-primary/40 bg-primary/10 text-primary',
+  correios: 'border-warn/40 bg-warn/10 text-warn',
 };
 
 interface CarrierToggleProps {
@@ -32,7 +33,7 @@ interface CarrierToggleProps {
 }
 
 const CarrierToggle = ({ value, onChange, size = 'md', ariaLabel }: CarrierToggleProps) => (
-  <div role="radiogroup" aria-label={ariaLabel} className="inline-flex rounded-lg border border-white/10 bg-white/[0.02] p-0.5">
+  <div role="radiogroup" aria-label={ariaLabel} className="inline-flex rounded-lg border border-line p-0.5">
     {CARRIERS.map((carrier) => {
       const active = value === carrier;
       return (
@@ -43,7 +44,7 @@ const CarrierToggle = ({ value, onChange, size = 'md', ariaLabel }: CarrierToggl
           aria-checked={active}
           onClick={() => onChange(carrier)}
           className={`rounded-md border font-semibold transition ${size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'} ${
-            active ? CARRIER_TONE[carrier] : 'border-transparent text-text-secondary hover:text-white'
+            active ? CARRIER_TONE[carrier] : 'border-transparent text-text-secondary hover:text-text-primary'
           }`}
         >
           {CARRIER_LABELS[carrier]}
@@ -103,7 +104,7 @@ const ShippingPage = () => {
         type="button"
         onClick={() => setDraft(new Map())}
         disabled={changed.length === 0 || saving}
-        className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 px-3 py-2 text-sm font-semibold text-text-secondary transition hover:bg-white/5 hover:text-white disabled:opacity-40"
+        className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-2 text-sm font-medium text-text-secondary transition hover:bg-white/[0.04] hover:text-text-primary disabled:opacity-40"
       >
         <RotateCcw className="h-4 w-4" />
         Desfazer
@@ -112,7 +113,7 @@ const ShippingPage = () => {
         type="button"
         onClick={() => void handleSave()}
         disabled={changed.length === 0 || saving}
-        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-background transition hover:bg-primary-dark disabled:opacity-40"
+        className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-on-primary transition hover:bg-primary-hover disabled:opacity-40"
       >
         <Save className="h-4 w-4" />
         {saving ? 'Salvando...' : changed.length > 0 ? `Salvar (${changed.length})` : 'Salvar'}
@@ -132,13 +133,13 @@ const ShippingPage = () => {
       <SectionCard>
         <div className="grid gap-3 md:grid-cols-3">
           {counts.map(({ carrier, total }) => (
-            <div key={carrier} className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+            <div key={carrier} className="rounded-xl border border-line p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold ${CARRIER_TONE[carrier]}`}>
                   <Truck className="h-3.5 w-3.5" />
                   {CARRIER_LABELS[carrier]}
                 </span>
-                <span className="text-sm font-semibold tabular-nums text-white">
+                <span className="text-sm font-semibold tabular-nums text-text-primary">
                   {total} estado{total === 1 ? '' : 's'}
                 </span>
               </div>
@@ -153,7 +154,7 @@ const ShippingPage = () => {
       </SectionCard>
 
       {error ? (
-        <div className="rounded-xl border border-rose-400/30 bg-rose-500/[0.07] px-4 py-3 text-sm text-rose-200/90">
+        <div className="rounded-xl border border-danger/30 bg-danger/[0.07] px-4 py-3 text-sm text-danger">
           {error instanceof Error ? error.message : 'Não foi possível carregar a configuração de envios.'}
         </div>
       ) : isLoading ? (
@@ -183,17 +184,17 @@ const ShippingPage = () => {
                   </div>
                 }
               >
-                <ul className="divide-y divide-white/[0.05]">
+                <ul className="divide-y divide-line">
                   {states.map((state) => {
                     const value = current(state.code);
                     const dirty = draft.has(state.code) && saved.get(state.code) !== draft.get(state.code);
                     return (
                       <li key={state.code} className="flex items-center justify-between gap-3 py-2">
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="w-8 shrink-0 rounded-md bg-white/[0.06] py-0.5 text-center text-[11px] font-bold text-white">
+                          <span className="w-8 shrink-0 rounded-md bg-white/[0.06] py-0.5 text-center text-[11px] font-semibold text-text-primary">
                             {state.code}
                           </span>
-                          <span className="truncate text-sm text-[#dbe7f7]">{state.name}</span>
+                          <span className="truncate text-sm text-text-primary">{state.name}</span>
                           {dirty && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" title="Alterado, ainda não salvo" />}
                         </div>
                         <CarrierToggle

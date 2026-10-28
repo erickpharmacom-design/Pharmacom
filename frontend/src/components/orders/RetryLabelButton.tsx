@@ -42,7 +42,7 @@ const RetryLabelButton = ({ order, className }: RetryLabelButtonProps) => {
       aria-label="Reenviar etiqueta ao Melhor Envio"
       className={className}
     >
-      <RotateCw className={`h-3.5 w-3.5 ${sending ? 'animate-spin' : ''}`} />
+      <RotateCw className={`h-4 w-4 ${sending ? 'animate-spin' : ''}`} />
     </button>
   );
 };

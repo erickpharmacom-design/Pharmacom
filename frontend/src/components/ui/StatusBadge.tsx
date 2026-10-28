@@ -6,33 +6,33 @@ interface StatusBadgeProps {
   subtle?: boolean;
 }
 
-const toneMap: Record<NonNullable<StatusBadgeProps['tone']>, string> = {
-  default: 'bg-white/5 text-text-secondary badge-ring',
-  success: 'bg-emerald-500/15 text-emerald-200',
-  warning: 'bg-amber-400/15 text-amber-200',
-  danger: 'bg-rose-500/15 text-rose-200',
-  info: 'bg-primary/15 text-primary'
+const textTone: Record<NonNullable<StatusBadgeProps['tone']>, string> = {
+  default: 'text-text-secondary',
+  success: 'text-ok',
+  warning: 'text-warn',
+  danger: 'text-danger',
+  info: 'text-primary'
 };
 
+const dotTone: Record<NonNullable<StatusBadgeProps['tone']>, string> = {
+  default: 'bg-text-muted',
+  success: 'bg-ok',
+  warning: 'bg-warn',
+  danger: 'bg-danger',
+  info: 'bg-primary'
+};
+
+// Status sem caixa: texto colorido com um ponto.
 const StatusBadge = ({ label, tone = 'default', subtle = false }: StatusBadgeProps) => {
   return (
     <span
       className={clsx(
-        'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium uppercase tracking-wide',
-        toneMap[tone],
+        'inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] leading-5',
+        textTone[tone],
         subtle && 'opacity-80'
       )}
     >
-      <span
-        className={clsx(
-          'status-dot',
-          tone === 'success' && 'bg-emerald-400',
-          tone === 'warning' && 'bg-amber-300',
-          tone === 'danger' && 'bg-rose-400',
-          tone === 'info' && 'bg-primary',
-          tone === 'default' && 'bg-accent-metal'
-        )}
-      />
+      <span className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', dotTone[tone])} aria-hidden="true" />
       {label}
     </span>
   );
