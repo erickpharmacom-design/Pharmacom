@@ -157,7 +157,7 @@ const ToggleRow = ({
 const RowsSkeleton = ({ label }: { label: string }) => (
   <div className="space-y-2" aria-busy="true" aria-label={label}>
     {Array.from({ length: 6 }, (_, index) => (
-      <div key={index} className="flex items-center gap-4 rounded-xl border border-line px-4 py-3">
+      <div key={index} className="flex items-center gap-4 rounded-xl border border-white/[0.06] bg-white/[0.025] px-4 py-3">
         <span className="h-5 w-5 animate-pulse rounded-md bg-white/[0.05]" />
         <span className="h-10 w-10 animate-pulse rounded-lg bg-white/[0.05]" />
         <span className="flex flex-1 flex-col gap-2">
@@ -434,7 +434,7 @@ const CatalogSendPage = () => {
         {/* Lista de produtos */}
         <div className="min-w-0 space-y-3">
           <div className="flex min-w-0 items-center gap-2">
-            <label className="group flex h-12 min-w-0 flex-1 items-center gap-3 rounded-xl border border-line bg-surface px-4 transition-colors hover:border-white/20 focus-within:border-primary/60">
+            <label className="group flex h-12 min-w-0 flex-1 items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] backdrop-blur-md px-4 transition-colors hover:border-white/[0.12] focus-within:border-primary/40">
               <Search className="h-4 w-4 shrink-0 text-text-secondary transition-colors group-focus-within:text-primary" aria-hidden="true" />
               <input
                 className="min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-muted"
@@ -476,7 +476,7 @@ const CatalogSendPage = () => {
           {refreshing ? (
             <RowsSkeleton label="Atualizando produtos do catálogo" />
           ) : products.length === 0 ? (
-            <p className="rounded-xl border border-line py-12 text-center text-sm text-text-secondary">
+            <p className="rounded-xl border border-white/[0.06] bg-white/[0.025] py-12 text-center text-sm text-text-secondary">
               Nenhum produto encontrado. Ajuste a busca.
             </p>
           ) : (
@@ -492,8 +492,8 @@ const CatalogSendPage = () => {
                       aria-pressed={isSelected}
                       className={`group flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60 sm:gap-4 sm:px-4 ${
                         isSelected
-                          ? 'border-primary/50 bg-primary/[0.07]'
-                          : 'border-line bg-surface hover:border-white/20'
+                          ? 'border-primary/30 bg-primary/[0.06] backdrop-blur-md'
+                          : 'border-white/[0.06] bg-white/[0.025] backdrop-blur-md hover:border-white/[0.12] hover:bg-white/[0.04]'
                       }`}
                     >
                       <SelectMark selected={isSelected} />
@@ -523,7 +523,7 @@ const CatalogSendPage = () => {
 
         {/* Seleção fixa ao lado — só no desktop */}
         <aside
-          className="sticky top-6 hidden rounded-2xl border border-line bg-surface p-5 lg:block"
+          className="sticky top-6 hidden rounded-2xl border border-white/[0.06] bg-white/[0.025] backdrop-blur-md p-5 lg:block"
           aria-label="Produtos selecionados"
         >
           <div className="flex items-center justify-between gap-3">
@@ -545,7 +545,7 @@ const CatalogSendPage = () => {
             <>
               <ul className="mt-3 max-h-[24rem] overflow-y-auto">
                 {selectedProducts.map((p) => (
-                  <li key={p.product_id} className="flex items-center gap-2.5 border-b border-line py-3">
+                  <li key={p.product_id} className="flex items-center gap-2.5 border-b border-white/[0.06] py-3">
                     <Thumb src={p.image_link} size="sm" />
                     <span className="line-clamp-2 min-w-0 flex-1 text-[13px] text-text-primary">{p.title}</span>
                     <button
