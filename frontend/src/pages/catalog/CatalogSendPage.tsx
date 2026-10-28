@@ -40,19 +40,13 @@ import {
 import CarrierPicker from '@/components/orders/CarrierPicker';
 import { useStateCarriers } from '@/hooks/useStateCarriers';
 import { suggestCarrier, type Carrier } from '@/utils/carrier';
+import { GLASS_CARD, GLASS_DIVIDER, GLASS_FIELD } from '@/styles/glass';
 
 const parsePriceBRL = (price: string): string => {
   const num = parseFloat(price);
   if (!Number.isFinite(num)) return price;
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num);
 };
-
-// Padrão "vidro": linha translúcida suave, fundo levemente transparente e desfoque.
-// Usa a cor de contraste do tema (white = tinta escura no modo claro).
-const GLASS_CARD = 'rounded-xl border border-white/[0.06] bg-white/[0.025] backdrop-blur-md';
-const GLASS_FIELD =
-  'rounded-xl border border-white/[0.06] bg-white/[0.025] backdrop-blur-md transition-colors hover:border-white/[0.12] focus-within:border-primary/40';
-const GLASS_DIVIDER = 'border-white/[0.06]';
 
 const formatBRL = (value: number): string =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);

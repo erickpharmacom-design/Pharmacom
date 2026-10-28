@@ -12,6 +12,7 @@ import {
   type PartnerPaymentAccount
 } from '@/services/partnerPayments.service';
 import { formatCurrency } from '@/utils/format';
+import { GLASS_CARD, GLASS_INPUT } from '@/styles/glass';
 
 interface PartnerCashPaymentFormProps {
   partnerId: string;
@@ -22,8 +23,7 @@ interface PartnerCashPaymentFormProps {
 }
 
 const labelClassName = 'block text-[13px] text-text-secondary';
-const fieldClassName =
-  'w-full rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted outline-none transition-colors hover:bg-white/[0.07] focus:ring-1 focus:ring-primary/60 disabled:opacity-50';
+const fieldClassName = `w-full px-3.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT} disabled:opacity-50`;
 
 const PartnerCashPaymentForm = ({ partnerId, agreement, onBack, onCancel, onSuccess }: PartnerCashPaymentFormProps) => {
   const [accounts, setAccounts] = useState<PartnerPaymentAccount[]>([]);
@@ -120,7 +120,7 @@ const PartnerCashPaymentForm = ({ partnerId, agreement, onBack, onCancel, onSucc
       ) : loadError ? (
         <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{loadError}</p>
       ) : !activeAccounts.length ? (
-        <p className="border-t border-line py-6 text-sm text-text-secondary">Nenhuma conta financeira disponível.</p>
+        <p className={`px-4 py-6 text-sm text-text-secondary ${GLASS_CARD}`}>Nenhuma conta financeira disponível.</p>
       ) : (
         <Fragment>
           <label className="block space-y-1.5">
@@ -161,7 +161,7 @@ const PartnerCashPaymentForm = ({ partnerId, agreement, onBack, onCancel, onSucc
         />
       </label>
 
-      <dl className="space-y-1.5 border-t border-line pt-4 text-sm">
+      <dl className={`space-y-1.5 p-4 text-sm ${GLASS_CARD}`}>
         <div className="flex justify-between gap-3 text-text-secondary">
           <dt>Saldo do acordo</dt>
           <dd className="tabular-nums text-text-primary">{formatCurrency(agreement.remainingBalance)}</dd>
@@ -188,7 +188,7 @@ const PartnerCashPaymentForm = ({ partnerId, agreement, onBack, onCancel, onSucc
         ) : null}
       </dl>
 
-      <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+      <div className="flex flex-col-reverse gap-2 border-t border-white/[0.06] pt-4 sm:flex-row sm:justify-end">
         <Button variant="ghost" onClick={onCancel} disabled={isSubmitting} className="w-full sm:w-auto">
           Cancelar
         </Button>

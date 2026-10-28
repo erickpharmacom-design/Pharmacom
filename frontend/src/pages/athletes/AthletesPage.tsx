@@ -44,6 +44,7 @@ import {
   type PartnerPaymentProduct
 } from '@/services/partnerPayments.service';
 import { formatCurrency, isoToDateInputBR } from '@/utils/format';
+import { GLASS_CARD, GLASS_CARD_INTERACTIVE, GLASS_FIELD, GLASS_INPUT, MODAL_BG } from '@/styles/glass';
 
 type SponsorshipStatus = 'expired' | 'expiring' | 'active' | 'none';
 
@@ -122,14 +123,11 @@ type AthleteFormState = {
 };
 
 const labelClassName = 'block text-[13px] text-text-secondary';
-const inputClassName =
-  'h-10 w-full min-w-0 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
-const triggerClassName =
-  'group relative flex min-h-10 w-full items-center rounded-lg bg-white/[0.045] px-3 py-2 pr-10 text-left text-sm text-text-primary outline-none transition-colors hover:bg-white/[0.07] focus-visible:ring-1 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:ring-1 data-[state=open]:ring-primary/60';
+const inputClassName = `h-11 w-full min-w-0 px-3.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT}`;
+const triggerClassName = `group relative flex min-h-11 w-full items-center px-3.5 py-2 pr-10 text-left text-sm text-text-primary outline-none ${GLASS_INPUT} focus-visible:border-primary/40 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:border-primary/40`;
 const menuContentClassName =
   'z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl bg-surface-raised p-1 shadow-elevated outline-none ring-1 ring-white/[0.06]';
-const menuSearchClassName =
-  'flex h-9 items-center gap-2 rounded-lg bg-white/[0.045] px-2.5 focus-within:ring-1 focus-within:ring-primary/60';
+const menuSearchClassName = `flex h-9 items-center gap-2 px-2.5 ${GLASS_FIELD}`;
 const checkboxItemClassName =
   'flex cursor-pointer select-none items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm text-text-primary outline-none transition-colors data-[highlighted]:bg-white/[0.07] data-[state=checked]:text-primary';
 
@@ -465,7 +463,7 @@ const ProductQuantityInput = ({ product, quantity, onQuantityChange }: ProductQu
       onBlur={() => {
         if (!draftQuantity) setDraftQuantity(String(quantity));
       }}
-      className="h-9 w-16 rounded-lg bg-white/[0.045] px-2 text-center text-sm tabular-nums text-text-primary outline-none transition-colors hover:bg-white/[0.07] focus:ring-1 focus:ring-primary/60"
+      className={`h-9 w-16 px-2 text-center text-sm tabular-nums text-text-primary ${GLASS_INPUT}`}
       aria-label={`Quantidade de ${product.productName || product.shortName}`}
     />
   );
@@ -477,7 +475,7 @@ const ProductQuantityList = ({ entries, onQuantityChange }: ProductQuantityListP
   return (
     <ul>
       {entries.map(({ product, quantity }) => (
-        <li key={product.productId} className="flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-b-0">
+        <li key={product.productId} className="flex items-center justify-between gap-3 border-b border-white/[0.06] py-2.5 last:border-b-0">
           <div className="min-w-0">
             <p className="truncate text-sm text-text-primary">{product.productName || product.shortName}</p>
             <p className="text-[12.5px] text-text-secondary">
@@ -543,9 +541,9 @@ const PartnerRowMenu = ({ partner, onEdit, onLeads, onFinancial, onDeactivate }:
 );
 
 const PartnerListSkeleton = () => (
-  <div aria-busy="true" aria-label="Carregando parceiros">
+  <div className="space-y-2" aria-busy="true" aria-label="Carregando parceiros">
     {Array.from({ length: 6 }, (_, index) => (
-      <div key={index} className="flex items-center gap-3 border-b border-line py-4">
+      <div key={index} className={`flex items-center gap-3 px-4 py-4 ${GLASS_CARD}`}>
         <span className="flex flex-1 flex-col gap-2">
           <span className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.06]" />
           <span className="h-3 w-1/3 animate-pulse rounded bg-white/[0.04]" />
@@ -1106,11 +1104,11 @@ const AthletesPage = () => {
         <dt className="text-[13px] text-text-secondary">Parceiros ativos</dt>
         <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{athletes.length}</dd>
       </div>
-      <div className="min-w-0 sm:order-last sm:border-l sm:border-line sm:px-6">
+      <div className="min-w-0 sm:order-last sm:border-l sm:border-white/[0.06] sm:px-6">
         <dt className="text-[13px] text-text-secondary">Leads captados</dt>
         <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{athleteLeads.length}</dd>
       </div>
-      <div className="col-span-2 min-w-0 sm:col-span-1 sm:border-l sm:border-line sm:px-6">
+      <div className="col-span-2 min-w-0 sm:col-span-1 sm:border-l sm:border-white/[0.06] sm:px-6">
         <dt className="text-[13px] text-text-secondary">Custo total em permutas</dt>
         <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{formatCurrency(totalBarterCostSum)}</dd>
       </div>
@@ -1212,7 +1210,7 @@ const AthletesPage = () => {
         ) : filteredAthletes.length ? (
           <div className={clsx('min-w-0 transition-opacity', refreshing && 'opacity-60')} aria-busy={refreshing}>
             <div
-              className={clsx('hidden border-b border-line pb-2.5 text-[12.5px] text-text-secondary', PARTNER_GRID)}
+              className={clsx('hidden px-4 pb-2.5 text-[12.5px] text-text-secondary', PARTNER_GRID)}
               role="presentation"
             >
               <span>Parceiro</span>
@@ -1224,7 +1222,7 @@ const AthletesPage = () => {
               <span />
             </div>
 
-            <ul>
+            <ul className="space-y-2">
               {filteredAthletes.map((row) => {
                 const status = getSponsorshipStatus(row.sponsorshipDueDate);
                 const leadsCount = leadCountByAthleteId.get(row.id) ?? 0;
@@ -1235,7 +1233,8 @@ const AthletesPage = () => {
                     key={row.id}
                     onClick={() => openEditEditor(row)}
                     className={clsx(
-                      'flex cursor-pointer flex-wrap items-start gap-x-3 gap-y-1.5 border-b border-line py-3.5 transition-colors last:border-b-0 lg:hover:bg-white/[0.025]',
+                      'flex cursor-pointer flex-wrap items-start gap-x-3 gap-y-1.5 px-4 py-3.5',
+                      GLASS_CARD_INTERACTIVE,
                       PARTNER_GRID
                     )}
                   >
@@ -1303,7 +1302,7 @@ const AthletesPage = () => {
             </ul>
           </div>
         ) : (
-          <div className="border-t border-line py-12 text-center">
+          <div className={`py-12 text-center ${GLASS_CARD}`}>
             <p className="text-[15px] font-medium text-text-primary">
               {athletes.length ? 'Nenhum parceiro encontrado' : 'Nenhum parceiro cadastrado'}
             </p>
@@ -1320,7 +1319,7 @@ const AthletesPage = () => {
         open={isEditorOpen}
         onClose={closeEditor}
         title={editingAthlete ? 'Editar parceiro' : 'Novo parceiro patrocinado'}
-        panelClassName="w-[min(760px,96vw)]"
+        panelClassName={`w-[min(760px,96vw)] lg:w-[min(1000px,94vw)] ${MODAL_BG}`}
       >
         <form onSubmit={handleFormSubmit} className="space-y-6">
           <p className="text-sm text-text-secondary">
@@ -1410,11 +1409,11 @@ const AthletesPage = () => {
                 ) : deliveredProductsError ? (
                   <p className="text-sm text-danger">{deliveredProductsError}</p>
                 ) : deliveredProducts.length ? (
-                  <ul>
+                  <ul className={`px-3 ${GLASS_CARD}`}>
                     {deliveredProducts.map((product) => (
                       <li
                         key={`${product.paymentId}-${product.itemId}`}
-                        className="flex items-center justify-between gap-3 border-b border-line py-2 text-sm last:border-b-0"
+                        className="flex items-center justify-between gap-3 border-b border-white/[0.06] py-2 text-sm last:border-b-0"
                       >
                         <span className="min-w-0 truncate text-text-primary">
                           {product.productName || product.shortName}
@@ -1490,7 +1489,7 @@ const AthletesPage = () => {
             </div>
           </div>
 
-          <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2 border-t border-white/[0.06] pt-4 sm:flex-row sm:justify-end">
             <Button variant="ghost" onClick={closeEditor} className="w-full sm:w-auto">
               Cancelar
             </Button>
@@ -1518,7 +1517,7 @@ const AthletesPage = () => {
           setDeleteError(null);
         }}
         title="Desativar parceiro"
-        panelClassName="w-[min(520px,94vw)]"
+        panelClassName={`w-[min(520px,94vw)] ${MODAL_BG}`}
       >
         <div className="space-y-5">
           {deleteError ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{deleteError}</p> : null}

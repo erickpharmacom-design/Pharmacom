@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import clsx from 'clsx';
 import useBodyScrollLock from '@/hooks/useBodyScrollLock';
 
 interface SideDrawerProps {
@@ -8,10 +9,12 @@ interface SideDrawerProps {
   onClose: () => void;
   title?: string;
   children: ReactNode;
+  /** Classes extras do painel; um fundo (bg-*) vindo daqui substitui o bg-surface padrão. */
+  panelClassName?: string;
 }
 
 // Painel lateral limpo: superfície única, cabeçalho com título e botão de fechar discreto.
-const SideDrawer = ({ open, onClose, title, children }: SideDrawerProps) => {
+const SideDrawer = ({ open, onClose, title, children, panelClassName }: SideDrawerProps) => {
   const titleId = useId();
   useBodyScrollLock(open);
 
@@ -40,7 +43,11 @@ const SideDrawer = ({ open, onClose, title, children }: SideDrawerProps) => {
       role="presentation"
     >
       <div
-        className="ml-auto flex h-full w-full max-w-xl flex-col bg-surface text-text-primary shadow-elevated sm:rounded-l-xl"
+        className={clsx(
+          'ml-auto flex h-full w-full max-w-xl flex-col text-text-primary shadow-elevated sm:rounded-l-xl',
+          !/(^|\s)bg-/.test(panelClassName ?? '') && 'bg-surface',
+          panelClassName
+        )}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}

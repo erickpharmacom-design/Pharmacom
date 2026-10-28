@@ -73,6 +73,7 @@ import {
 import CarrierPicker from '@/components/orders/CarrierPicker';
 import { useStateCarriers } from '@/hooks/useStateCarriers';
 import { suggestCarrier, type Carrier } from '@/utils/carrier';
+import { GLASS_CARD, GLASS_INPUT } from '@/styles/glass';
 
 interface ManualSaleDialogProps {
   open: boolean;
@@ -131,11 +132,7 @@ const emptyClientForm: QuickClientForm = {
   sellerId: '',
 };
 
-// Padrão "vidro" (igual ao Enviar catálogo): linha translúcida suave, fundo levemente
-// transparente e desfoque. Usa a cor de contraste do tema (white = tinta escura no claro).
-const GLASS_CARD = 'rounded-xl border border-white/[0.06] bg-white/[0.025] backdrop-blur-md';
-const fieldClassName =
-  'w-full rounded-xl border border-white/[0.06] bg-white/[0.025] px-3.5 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:border-white/[0.12] focus:border-primary/40 focus:outline-none';
+const fieldClassName = `w-full px-3.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT}`;
 const inputClassName = `${fieldClassName} h-11`;
 const labelClassName = 'mb-1.5 block text-[13px] text-text-secondary';
 const hintClassName = 'mt-1.5 block text-[12.5px] text-text-secondary';
