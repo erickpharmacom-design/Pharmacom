@@ -2,9 +2,20 @@ node_modules
 .DS_Store
 dist
 .vscode
+*.tsbuildinfo
+
+# Env files: nunca versionar segredos (vale para frontend/ e backend/).
+# Apenas os .env.example entram no git.
 .env
+.env.*
+!.env.example
+
+# Supabase CLI (estado local / credenciais)
+backend/supabase/.temp/
+backend/supabase/.branches/
 
 .serena
+.tmp/
 
 # MCP / Stitch artifacts
 stitch-assets/
@@ -15,3 +26,6 @@ stitch-assets/
 .claude/
 .mcp.json
 skills-lock.json
+
+# Backups do banco (dados reais de clientes/vendas): nunca versionar
+backend/backups/

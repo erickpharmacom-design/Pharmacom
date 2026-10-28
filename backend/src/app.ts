@@ -1,0 +1,168 @@
+import type { Writable } from 'node:stream';
+import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import type { AuthRepository } from './auth/auth.repository.js';
+import { authRoutes } from './auth/auth.routes.js';
+import { createSessionValidator } from './auth/session-validator.js';
+import { createTtlCache } from './cache/ttl-cache.js';
+import type { CatalogRepository } from './catalog/catalog.repository.js';
+import { catalogRoutes } from './catalog/catalog.routes.js';
+import type { CepClient } from './cep/viacep.client.js';
+import { createViaCepClient } from './cep/viacep.client.js';
+import { clientIp } from './client-ip.js';
+import { bearerToken } from './http/guards.js';
+import type { ContactsRepository } from './contacts/contacts.repository.js';
+import { contactsRoutes } from './contacts/contacts.routes.js';
+import type { DashboardRepository } from './dashboard/dashboard.repository.js';
+import type { MelhorEnvioClient } from './melhor-envio/melhor-envio.client.js';
+import { dashboardRoutes } from './dashboard/dashboard.routes.js';
+import type { InventoryRepository } from './inventory/inventory.repository.js';
+import { inventoryRoutes } from './inventory/inventory.routes.js';
+import type { PartnersRepository } from './partners/partners.repository.js';
+import { partnersRoutes } from './partners/partners.routes.js';
+
+export interface AppConfig {
+  allowedOrigins: string[];
+  clientId: string;
+  /** Confiar no header Fly-Client-IP (só rodando atrás do proxy do Fly). Padrão: false. */
+  trustFlyClientIp?: boolean;
+}
+
+export interface BuildAppOptions {
+  config: AppConfig;
+  repo: AuthRepository;
+  dashboardRepo: DashboardRepository;
+  melhorEnvio?: MelhorEnvioClient | null;
+  /** Rotas de clientes/fornecedores/vendedores (registradas quando informado). */
+  contactsRepo?: ContactsRepository;
+  cepClient?: CepClient;
+  /** Rotas de atletas/parceiros (registradas quando informado). */
+  partnersRepo?: PartnersRepository;
+  /** Rotas de produtos/marcas/grupos (registradas quando informado). */
+  catalogRepo?: CatalogRepository;
+  /** Rotas de movimentações de estoque (registradas quando informado). */
+  inventoryRepo?: InventoryRepository;
+  /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */
+  log?: boolean | { stream: Writable };
+}
+
+export const TOO_MANY_REQUESTS = 'Muitas tentativas. Aguarde um minuto e tente novamente.';
+const INVALID_REQUEST = 'Requisição inválida.';
+const INTERNAL_ERROR = 'Erro interno. Tente novamente.';
+
+const REDACT_PATHS = [
+  'req.headers.authorization',
+  'password',
+  '*.password',
+  'access_token',
+  '*.access_token',
+  'refresh_token',
+  '*.refresh_token',
+];
+
+export async function buildApp({
+  config,
+  repo,
+  dashboardRepo,
+  melhorEnvio = null,
+  contactsRepo,
+  cepClient = createViaCepClient(),
+  partnersRepo,
+  catalogRepo,
+  inventoryRepo,
+  log,
+}: BuildAppOptions): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: log
+      ? { level: 'info', redact: REDACT_PATHS, ...(typeof log === 'object' ? { stream: log.stream } : {}) }
+      : false,
+    bodyLimit: 10 * 1024,
+  });
+  app.decorateRequest('sessionUserId', null);
+
+  await app.register(cors, {
+    origin: config.allowedOrigins,
+    methods: ['GET', 'POST'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'client_id', 'Cache-Control'],
+    // O navegador reaproveita o preflight por 10 min em vez de repetir antes de cada POST.
+    maxAge: 600,
+  });
+
+  const trustFly = config.trustFlyClientIp ?? false;
+  const sessions = createSessionValidator(repo);
+
+  await app.register(rateLimit, {
+    global: false,
+    // Com sessão já validada (no cache), o limite é por usuário: um escritório inteiro atrás
+    // do mesmo IP não divide a cota. Sem ela (login, token novo ou inválido), vale o IP.
+    // peek não vai ao banco: token inventado não gera consulta extra.
+    keyGenerator: (request) => {
+      const token = bearerToken(request.headers.authorization);
+      const userId = token ? sessions.peek(token) : null;
+      return userId ? `user:${userId}` : `ip:${clientIp(request, trustFly)}`;
+    },
+    // statusCode é obrigatório: o objeto retornado é lançado como erro.
+    errorResponseBuilder: () => ({ statusCode: 429, success: false, message: TOO_MANY_REQUESTS }),
+  });
+
+  app.setErrorHandler<FastifyError>((error, request, reply) => {
+    const statusCode = error.statusCode ?? 500;
+    if (statusCode === 429) {
+      return reply.code(429).send({ success: false, message: TOO_MANY_REQUESTS });
+    }
+    if (statusCode < 500) {
+      return reply.code(statusCode).send({ success: false, message: INVALID_REQUEST });
+    }
+    request.log.error({ err: error }, 'erro inesperado');
+    return reply.code(500).send({ success: false, message: INTERNAL_ERROR });
+  });
+
+  app.get('/health', async (request, reply) => {
+    try {
+      await repo.ping();
+      return { ok: true };
+    } catch (error) {
+      request.log.error({ err: error }, 'health check falhou');
+      return reply.code(503).send({ ok: false });
+    }
+  });
+
+  // Cache único: uma gravação em uma área pode limpar dados de outra (ex.: parceiro → tela Início).
+  const cache = createTtlCache({ maxEntries: 300 });
+  await app.register(authRoutes, { prefix: '/website/users', repo, clientId: config.clientId, sessions, trustFly });
+  await app.register(dashboardRoutes, {
+    prefix: '/website',
+    repo: dashboardRepo,
+    clientId: config.clientId,
+    sessions,
+    cache,
+    melhorEnvio,
+  });
+
+  if (contactsRepo) {
+    await app.register(contactsRoutes, {
+      prefix: '/website',
+      repo: contactsRepo,
+      cep: cepClient,
+      clientId: config.clientId,
+      sessions,
+      // CEP tem cache próprio (24 h, nada invalida): não disputa espaço com os dados das telas.
+      cache: createTtlCache(),
+    });
+  }
+
+  if (catalogRepo) {
+    await app.register(catalogRoutes, { prefix: '/website', repo: catalogRepo, clientId: config.clientId, sessions, cache });
+  }
+
+  if (inventoryRepo) {
+    await app.register(inventoryRoutes, { prefix: '/website', repo: inventoryRepo, clientId: config.clientId, sessions, cache });
+  }
+
+  if (partnersRepo) {
+    await app.register(partnersRoutes, { prefix: '/website', repo: partnersRepo, clientId: config.clientId, sessions, cache });
+  }
+
+  return app;
+}

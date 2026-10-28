@@ -1,0 +1,714 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Temas: os tokens são canais RGB ("R G B") lidos pelo Tailwind com rgb(var(--c-x) / alpha).
+   Escuro é o padrão; <html data-theme="light"> troca tudo. O tema é aplicado antes da
+   primeira pintura por um script em index.html (sem piscar). */
+:root {
+  color-scheme: dark;
+  /* Paleta do logo Pharmacom: azul #1FA8FF + prata #E6ECF2 sobre azul-noite. */
+  --c-primary: 31 168 255;
+  --c-primary-hover: 77 186 255;
+  --c-primary-dark: 11 134 214;
+  --c-on-primary: 4 18 31;
+  --c-background: 7 11 17;
+  --c-surface: 14 21 32;
+  --c-surface-raised: 19 28 41;
+  --c-line: 26 35 48;
+  --c-text-primary: 230 236 242;
+  --c-text-secondary: 138 151 168;
+  --c-text-muted: 93 104 120;
+  --c-ok: 61 214 140;
+  --c-warn: 245 181 68;
+  --c-danger: 242 84 91;
+  /* "Contraste": base das sobreposições (bg-white/[x]) — branco no escuro, tinta no claro. */
+  --c-contrast: 255 255 255;
+  --shadow-elevated: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --autofill-bg: #161d27;
+  /* Gráficos: azul da marca, neutros e status. */
+  --chart-1: 31 168 255;
+  --chart-2: 191 195 199;
+  --chart-3: 61 214 140;
+  --chart-4: 245 181 68;
+  --chart-5: 124 203 255;
+  --chart-6: 138 151 168;
+  --chart-7: 11 134 214;
+  --chart-other: 93 104 120;
+
+  --color-primary: rgb(var(--c-primary));
+  --color-background: rgb(var(--c-background));
+  --color-surface: rgb(var(--c-surface));
+  --color-line: rgb(var(--c-line));
+  --color-text-primary: rgb(var(--c-text-primary));
+  --color-text-secondary: rgb(var(--c-text-secondary));
+  --overlay-spacing: clamp(1rem, 2vw, 1.5rem);
+  --scrollbar-size: 10px;
+  --scrollbar-size-compact: 8px;
+  --scrollbar-track: transparent;
+  --scrollbar-track-hover: rgb(var(--c-contrast) / 0.04);
+  --scrollbar-thumb: rgb(var(--c-contrast) / 0.14);
+  --scrollbar-thumb-hover: rgb(var(--c-contrast) / 0.26);
+  --scrollbar-thumb-active: rgb(var(--c-primary) / 0.7);
+}
+
+/* Claro: mesma marca, azul mais escuro para texto legível em fundo branco (4,7:1),
+   como o azul do sistema da Apple (#007AFF claro / #0A84FF escuro). */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --c-primary: 0 119 204;
+  --c-primary-hover: 0 102 176;
+  --c-primary-dark: 0 90 156;
+  --c-on-primary: 255 255 255;
+  --c-background: 247 249 251;
+  --c-surface: 255 255 255;
+  --c-surface-raised: 255 255 255;
+  --c-line: 228 233 240;
+  --c-text-primary: 11 20 36;
+  --c-text-secondary: 91 102 118;
+  --c-text-muted: 138 148 163;
+  --c-ok: 14 124 69;
+  --c-warn: 161 92 7;
+  --c-danger: 198 47 55;
+  --c-contrast: 11 20 36;
+  --shadow-elevated: 0 16px 48px rgba(11, 20, 36, 0.14), 0 2px 6px rgba(11, 20, 36, 0.06);
+  --autofill-bg: #eef1f5;
+  --chart-1: 0 119 204;
+  --chart-2: 120 132 148;
+  --chart-3: 14 150 84;
+  --chart-4: 201 138 18;
+  --chart-5: 84 172 232;
+  --chart-6: 168 178 192;
+  --chart-7: 0 82 145;
+  --chart-other: 196 204 214;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html, body, #root {
+  height: 100%;
+  max-width: 100%;
+  scrollbar-width: auto;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#root::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track,
+#root::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb,
+#root::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid var(--color-background);
+}
+
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  font-feature-settings: 'tnum' 0;
+  @apply antialiased;
+}
+
+.login-hub-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  overflow: hidden;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(52, 169, 245, 0.2), transparent 34%),
+    #07111e;
+}
+
+.login-hub-transition.is-visible {
+  visibility: visible;
+  opacity: 1;
+}
+
+.login-hub-transition::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(71, 185, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(71, 185, 255, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at center, black, transparent 72%);
+}
+
+.login-hub-transition__beam {
+  position: absolute;
+  inset: -35%;
+  background: linear-gradient(105deg, transparent 42%, rgba(71, 185, 255, 0.18) 50%, transparent 58%);
+  transform: translateX(-55%);
+  animation: login-hub-beam 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.login-hub-transition__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+.login-hub-transition__video.hidden {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .login-hub-transition__video {
+    /* Fill the whole portrait viewport without letterboxing during the handoff. */
+    object-fit: cover;
+    object-position: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-hub-transition,
+  .login-hub-transition__beam {
+    animation: none;
+  }
+}
+
+.app-shell {
+  @apply bg-background text-text-primary min-h-screen flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.pharmacom-toaster [data-sonner-toast][data-styled='true'] {
+  min-height: 5.75rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0.9rem;
+  padding-right: 3.75rem;
+  box-shadow: var(--shadow-elevated);
+}
+
+.pharmacom-toaster [data-sonner-toast][data-styled='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  height: 3px;
+  transform-origin: left;
+  animation: toast-progress 5s linear forwards;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.pharmacom-toaster [data-sonner-toast][data-styled='true']:hover::before {
+  animation-play-state: paused;
+}
+
+.pharmacom-toaster [data-sonner-toast][data-type='success'] {
+  background: #159447;
+  color: #fff;
+}
+
+.pharmacom-toaster [data-sonner-toast][data-type='error'] {
+  background: #bd2635;
+  color: #fff;
+}
+
+.pharmacom-toaster [data-sonner-toast][data-type='warning'] {
+  background: #b97714;
+  color: #fff;
+}
+
+.pharmacom-toaster [data-sonner-toast][data-type='info'] {
+  background: #197fc1;
+  color: #fff;
+}
+
+.pharmacom-toaster [data-sonner-toast] [data-description] {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.pharmacom-toaster [data-sonner-toast] [data-close-button] {
+  top: 50%;
+  right: 0.85rem;
+  left: auto;
+  width: 2rem;
+  height: 2rem;
+  transform: translateY(-50%);
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.pharmacom-toaster [data-sonner-toast] [data-close-button]:hover {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #fff;
+}
+
+.pharmacom-toaster [data-sonner-toast] [data-close-button] svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  stroke: currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pharmacom-toaster [data-sonner-toast][data-styled='true']::before {
+    animation: none;
+  }
+}
+
+.scroll-area {
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scroll-behavior: smooth;
+}
+
+.scroll-area::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+.scroll-area::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+  transition: background-color 160ms ease;
+}
+
+.scroll-area::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 9999px;
+  border: 2px solid var(--color-background);
+}
+
+.scroll-area:hover::-webkit-scrollbar-track {
+  background: var(--scrollbar-track-hover);
+}
+
+.scroll-area:hover::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+.scroll-area::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
+}
+
+/* Plano sutil, sem borda nem sombra: separa pelo tom, não por caixa. */
+
+[data-variant="muted"] {
+  color: var(--color-text-secondary);
+}
+
+.table-grid th,
+.table-grid td {
+  @apply px-4 py-3.5 text-left text-sm align-middle;
+  vertical-align: middle;
+}
+
+.table-grid th:first-child,
+.table-grid td:first-child {
+  padding-left: 0;
+}
+
+/* Cabeçalho discreto: tamanho normal, sem caixa alta, só uma linha fina embaixo. */
+.table-grid th {
+  @apply text-[12.5px] font-medium;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--color-line);
+  white-space: nowrap;
+}
+
+.table-grid th.text-center,
+.table-grid td.text-center {
+  text-align: center;
+}
+
+.table-grid th.text-right,
+.table-grid td.text-right {
+  text-align: right;
+}
+
+.table-grid td {
+  color: var(--color-text-primary);
+  line-height: 1.5;
+  border-bottom: 1px solid var(--color-line);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.table-grid--fixed {
+  table-layout: fixed;
+}
+
+.table-grid--fixed td {
+  overflow: hidden;
+}
+
+.table-grid--fixed th {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  line-height: 1.35;
+}
+
+.table-grid:not(.table-grid--dense) tbody tr {
+  height: 3.75rem;
+}
+
+.table-loading-row td {
+  pointer-events: none;
+}
+
+.table-loading-row td > span {
+  animation: table-loading-pulse 1.15s ease-in-out infinite;
+}
+
+.table-grid tbody tr:hover td {
+  background: rgb(var(--c-contrast) / 0.03);
+}
+
+.table-scroll-area:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px rgb(var(--c-primary) / 0.6);
+}
+
+.table-scroll-area {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.table-scroll-area::-webkit-scrollbar {
+  width: var(--scrollbar-size-compact);
+  height: var(--scrollbar-size-compact);
+}
+
+.table-scroll-area::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+  transition: background-color 160ms ease;
+}
+
+.table-scroll-area::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid var(--color-background);
+}
+
+.table-scroll-area:hover::-webkit-scrollbar-track {
+  background: var(--scrollbar-track-hover);
+}
+
+.table-scroll-area:hover::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+.table-scroll-area::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
+}
+
+.table-scroll-area::-webkit-scrollbar-button {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  body {
+    overflow-x: hidden;
+  }
+
+  .app-shell main {
+    min-width: 0;
+    overflow-x: clip;
+  }
+
+  .table-grid {
+    font-size: 0.8125rem;
+  }
+
+  .table-grid th,
+  .table-grid td {
+    padding: 0.875rem 1rem;
+  }
+
+  .responsive-data-table {
+    border-radius: 0;
+  }
+
+  .responsive-data-table .table-scroll-area {
+    max-height: none !important;
+    overflow-x: hidden !important;
+    overflow-y: visible !important;
+    scrollbar-gutter: auto !important;
+  }
+
+  .responsive-data-table table,
+  .responsive-data-table thead,
+  .responsive-data-table tbody,
+  .responsive-data-table tr,
+  .responsive-data-table td {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+
+  .responsive-data-table table {
+    min-width: 0 !important;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .responsive-data-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* Celular: cada linha da tabela vira um item de lista separado por um traço fino,
+     sem caixa. O primeiro campo é o título; os demais, pares rótulo/valor compactos. */
+  .responsive-data-table tbody {
+    display: block;
+    padding: 0;
+  }
+
+  /* Especificidade maior que .table-grid:not(.table-grid--dense) tbody tr (altura fixa),
+     que antes cortava tudo depois do primeiro campo. */
+  .responsive-data-table .table-grid tbody tr {
+    height: auto;
+    overflow: visible;
+    padding: 0.875rem 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-line);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .responsive-data-table tbody tr:nth-child(even) td,
+  .responsive-data-table tbody tr:hover td {
+    background: transparent;
+  }
+
+  .responsive-data-table .table-grid td {
+    display: grid;
+    grid-template-columns: minmax(6rem, 40%) minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.2rem 0;
+    border-bottom: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+    color: var(--color-text-primary);
+  }
+
+  .responsive-data-table .table-grid td:first-child {
+    display: block;
+    padding-bottom: 0.4rem;
+    text-align: left;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  .responsive-data-table .table-grid td:first-child::before {
+    content: none;
+  }
+
+  .responsive-data-table .table-grid--fixed td {
+    overflow: visible;
+  }
+
+  .responsive-data-table td::before {
+    content: attr(data-label);
+    min-width: 0;
+    text-align: left;
+    color: var(--color-text-secondary);
+    font-size: 0.8rem;
+    font-weight: 400;
+  }
+
+  .responsive-data-table td[data-label=''] {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .responsive-data-table td[data-label='']::before {
+    content: none;
+  }
+
+  .responsive-data-table .table-sticky-right {
+    position: static !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+  }
+
+}
+
+@media (max-width: 1280px) {
+  .table-sticky-right {
+    position: static !important;
+    backdrop-filter: none !important;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .scroll-area,
+  .table-scroll-area {
+    scrollbar-width: auto;
+    scrollbar-color: var(--scrollbar-thumb-hover) var(--scrollbar-track);
+  }
+
+  .scroll-area::-webkit-scrollbar,
+  .table-scroll-area::-webkit-scrollbar {
+    width: var(--scrollbar-size);
+    height: var(--scrollbar-size);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .scroll-area,
+  .table-scroll-area {
+    scrollbar-color: rgba(164, 227, 255, 0.98) rgba(255, 255, 255, 0.2);
+  }
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--autofill-bg) inset;
+  -webkit-text-fill-color: var(--color-text-primary);
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .products-view {
+    animation: fade-up-soft 260ms ease-out both;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .athletes-view {
+    animation: fade-up-soft 260ms ease-out both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table-loading-row td > span {
+    animation: none;
+  }
+}
+
+/* The manual-sale flow keeps a larger desktop width while still adapting for smaller screens. */
+
+/* Animações ainda usadas (tabela carregando, transição pós-login, toast). */
+@keyframes login-hub-beam {
+  from { transform: translateX(-55%); }
+  to { transform: translateX(55%); }
+}
+
+@keyframes toast-progress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@keyframes table-loading-pulse {
+  0%, 100% { opacity: 0.42; }
+  50% { opacity: 0.95; }
+}
+
+@keyframes fade-up-soft {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Celular com cara de app (padrões do iOS) ─────────────────────────────── */
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Sem o atraso do toque duplo (zoom) em controles. */
+a, button, [role='button'], [role='radio'], [role='tab'], label, summary {
+  touch-action: manipulation;
+}
+
+@media (max-width: 767px) {
+  /* Safari aumenta o zoom ao focar campo com fonte < 16px: no celular os campos usam 16px. */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Alvo de toque mínimo de 44px (diretriz da Apple). */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select {
+    min-height: 44px;
+  }
+}
+
+/* Telas de toque: o feedback é ao pressionar (não há hover). */
+@media (hover: none) {
+  :is(a, button, [role='button'], [role='radio'], [role='tab'], li[class*='cursor-pointer']):active:not(:disabled) {
+    opacity: 0.6;
+    transition: opacity 0s;
+  }
+}
+
+/* Folha (modal) subindo da base com a curva do iOS; no desktop, só aparece. */
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes sheet-fade {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.sheet-enter {
+  animation: sheet-up 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@media (min-width: 640px) {
+  .sheet-enter {
+    animation: sheet-fade 0.18s ease-out;
+  }
+}
