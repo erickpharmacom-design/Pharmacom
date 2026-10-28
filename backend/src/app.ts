@@ -3,6 +3,8 @@ import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { AuthRepository } from './auth/auth.repository.js';
+import type { AlertReads } from './alerts/alert-reads.js';
+import { alertsRoutes } from './alerts/alerts.routes.js';
 import { authRoutes } from './auth/auth.routes.js';
 import { createSessionValidator } from './auth/session-validator.js';
 import { createTtlCache } from './cache/ttl-cache.js';
@@ -62,6 +64,8 @@ export interface BuildAppOptions {
     carrierChoices?: Pick<CarrierChoices, 'save'>;
     stateCarriers?: Pick<StateCarriers, 'list' | 'save'>;
   };
+  /** Leitura dos pontos de atenção do sino (registrada quando informado). */
+  alertReads?: AlertReads;
   /** Webhooks de pagamento (registrados quando informado). */
   webhooks?: { repo: PaymentsRepository; queue: Pick<JobQueue, 'enqueue'> };
   /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */
@@ -94,6 +98,7 @@ export async function buildApp({
   inventoryRepo,
   operations,
   webhooks,
+  alertReads,
   log,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -189,6 +194,10 @@ export async function buildApp({
 
   if (operations) {
     await app.register(operationsRoutes, { prefix: '/website', clientId: config.clientId, sessions, ...operations });
+  }
+
+  if (alertReads) {
+    await app.register(alertsRoutes, { prefix: '/website', clientId: config.clientId, sessions, reads: alertReads });
   }
 
   if (webhooks) {

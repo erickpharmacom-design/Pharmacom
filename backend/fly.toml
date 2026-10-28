@@ -1,6 +1,6 @@
 # Segredos (DB_URL, CLIENT_ID, ALLOWED_ORIGINS) vão por `fly secrets set`, nunca aqui.
 app = "pharmacom-hub-api"
-primary_region = "sea" # Supabase está na AWS us-west-2
+primary_region = "sjc" # Supabase está na AWS us-west-2 (sea foi descontinuada no Fly)
 
 [env]
   PORT = "8080"
@@ -8,7 +8,7 @@ primary_region = "sea" # Supabase está na AWS us-west-2
 [http_service]
   internal_port = 8080
   force_https = true
-  # Máquina sempre ligada (~US$ 2,19/mês). Para pagar só pelo uso:
+  # Máquina sempre ligada. Para pagar só pelo uso:
   # auto_stop_machines = "stop" e min_machines_running = 0 (primeiro login fica mais lento).
   auto_stop_machines = "off"
   auto_start_machines = true
@@ -23,4 +23,4 @@ primary_region = "sea" # Supabase está na AWS us-west-2
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "256mb"
+  memory = "512mb" # 256 MB fica no limite para o Node; 512 MB ≈ US$ 3,3/mês

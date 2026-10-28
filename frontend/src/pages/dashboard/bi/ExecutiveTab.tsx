@@ -366,8 +366,8 @@ const PartnersSummary = ({ startDate, endDate, onOpen }: { startDate: string; en
 // ─── Pontos de atenção ────────────────────────────────────────────────────────
 
 const Alerts = () => {
-  const { alerts } = useAttentionAlerts();
-  const { isRead, markRead } = useAlertReads();
+  const { alerts, settled } = useAttentionAlerts();
+  const { isRead, markRead } = useAlertReads(alerts, settled);
   const unread = alerts.filter((alert) => !isRead(alert));
 
   return (
