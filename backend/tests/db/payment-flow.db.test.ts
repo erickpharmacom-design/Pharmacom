@@ -118,7 +118,7 @@ test('pagamento confirmado: pedido pago, estoque baixado, etiqueta gravada e men
   assert.deepEqual(tracking, { tracking_code: 'LG123BR', carrier_name: 'Loggi', melhor_envio_order_id: 'me-501', label_pdf_url: 'https://me/label.pdf' });
   assert.deepEqual(jobs[1].payload, {
     reason: 'pagamento_aprovado',
-    body: { phone: '5511988887777', name: 'Ana', sale_order_id: String(ORDER), tracking_code: 'LG123BR', carrier: 'Loggi - Loggi express' },
+    body: { phone: '5511988887777', first_name: 'Ana', order_id: String(ORDER), track_id: 'LG123BR', transportadora: 'Loggi - Loggi express' },
   });
 });
 

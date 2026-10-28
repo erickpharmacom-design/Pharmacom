@@ -102,7 +102,7 @@ test('caminho completo: cota, compra, gera, grava e manda a mensagem com rastrei
     kind: 'broadcast.send',
     payload: {
       reason: 'pagamento_aprovado',
-      body: { phone: '5511988887777', name: 'João', sale_order_id: '259', tracking_code: 'AD123BR', carrier: 'Loggi - Loggi express' },
+      body: { phone: '5511988887777', first_name: 'João', order_id: '259', track_id: 'AD123BR', transportadora: 'Loggi - Loggi express' },
     },
     dedupeKey: 'broadcast:pagamento_aprovado:259',
   });

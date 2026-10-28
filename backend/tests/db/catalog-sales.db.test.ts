@@ -29,6 +29,8 @@ beforeEach(async () => {
     insert into catalog.product_groups (id, name) overriding system value values (5, 'Suplementos');
     insert into contacts.clients (id, contact_type_id, full_name, phone) overriding system value
       values (1, 1, 'Ana Souza', '5511988887777');
+    -- id fixo acima não avança a sequência: sem isso, o próximo cadastro tenta o id 1 de novo.
+    select setval(pg_get_serial_sequence('contacts.clients', 'id'), 1000);
     delete from inventory.movement_types;
     insert into inventory.movement_types (id, code, name, operation) overriding system value
       values (1, 'entrada', 'Entrada', 'in'), (2, 'venda', 'Venda', 'out');

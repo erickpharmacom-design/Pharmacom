@@ -228,10 +228,17 @@ export function createLabelHandler({
     // 5. Mensagem ao cliente, só depois de tudo gravado.
     if (customer.phone) {
       if (tracking.code) {
+        // Campos do template pagamento_aprovado na Hyperflow (os mesmos que o fluxo antigo mandava).
         await enqueueBroadcast(
           enqueue,
           'pagamento_aprovado',
-          { ...customer, sale_order_id: saleOrderId, tracking_code: tracking.code, carrier: carrierLabel(quote) },
+          {
+            phone: customer.phone,
+            first_name: customer.name,
+            order_id: saleOrderId,
+            track_id: tracking.code,
+            transportadora: carrierLabel(quote),
+          },
           saleOrderId,
         );
       } else {
