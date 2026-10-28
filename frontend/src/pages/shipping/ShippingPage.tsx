@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import clsx from 'clsx';
 import { RotateCcw, Save, Truck } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
@@ -9,8 +10,11 @@ import { stateCarriersKey, useStateCarriers } from '@/hooks/useStateCarriers';
 import { BRAZIL_STATES } from '@/services/locations.service';
 import { saveStateCarriers } from '@/services/shipping.service';
 import { CARRIERS, CARRIER_LABELS, type Carrier } from '@/utils/carrier';
+import { GLASS_DIVIDER } from '@/styles/glass';
 
 const REGIONS = ['Norte', 'Nordeste', 'Centro-Oeste', 'Sudeste', 'Sul'] as const;
+/** Primeira região da última linha no PC (2 colunas): ela não tem linha embaixo. */
+const LAST_ROW_START = REGIONS.length - (REGIONS.length % 2 || 2);
 
 const CARRIER_RULES: Record<Carrier, string> = {
   jadlog: 'Menor cotação da Jadlog. Sem cotação, a etiqueta não é gerada.',
@@ -162,14 +166,24 @@ const ShippingPage = () => {
           <ListPageSkeleton loadingLabel="Carregando estados..." />
         </SectionCard>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-2">
-          {REGIONS.map((region) => {
+        // Regiões separadas por linhas em cruz: vertical entre as colunas, horizontal entre as linhas.
+        <div className="grid xl:grid-cols-2">
+          {REGIONS.map((region, index) => {
             const states = BRAZIL_STATES.filter((state) => state.region === region);
             const codes = states.map((state) => state.code);
             const shared = codes.every((code) => current(code) === current(codes[0])) ? current(codes[0]) : undefined;
             return (
               <SectionCard
                 key={region}
+                className={clsx(
+                  'py-5',
+                  GLASS_DIVIDER,
+                  index === 0 && 'pt-0',
+                  index < 2 && 'xl:pt-0',
+                  index < REGIONS.length - 1 ? 'border-b' : 'pb-0',
+                  index >= LAST_ROW_START && 'xl:border-b-0 xl:pb-0',
+                  index % 2 === 0 ? 'xl:border-r xl:pr-6' : 'xl:pl-6'
+                )}
                 title={region}
                 subtitle={`${states.length} estados`}
                 action={
