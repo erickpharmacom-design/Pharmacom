@@ -1,0 +1,243 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import clsx from 'clsx';
+import { ChevronDown, Megaphone, Trophy } from 'lucide-react';
+import type { PartnerProfileType } from '@/services/athletes.service';
+import { formatPhoneBR } from '@/utils/format';
+import { errorMessage } from '../dashboardQueries';
+import { brl, brlCompact, dayMonth, num, pct } from './format';
+
+const plural = (count: number, one: string, many: string) => `${num(count)} ${count === 1 ? one : many}`;
+import { periodLabel, type Period } from './period';
+import { HBarList } from './charts';
+import { EmptyState, ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid, segmentCls } from './ui';
+import { summarizePartners, usePartnerStats, type PartnerPeriodStats } from './usePartnerStats';
+
+type TypeFilter = 'all' | PartnerProfileType;
+
+const TYPE_LABEL: Record<PartnerProfileType, string> = { athlete: 'Atleta', influencer: 'Influenciador' };
+
+// ─── Quem comprou ─────────────────────────────────────────────────────────────
+
+const Buyers = ({ partner, period }: { partner: PartnerPeriodStats; period: Period }) => {
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (id: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const clients = new Set(partner.sales.map((sale) => sale.clientId || sale.clientPhone)).size;
+  const Icon = partner.profileType === 'influencer' ? Megaphone : Trophy;
+
+  return (
+    <Panel>
+      <PanelHeader
+        title={`Quem comprou com ${partner.name}`}
+        subtitle={
+          <span className="inline-flex flex-wrap items-center gap-x-2">
+            <span className="inline-flex items-center gap-1">
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              {TYPE_LABEL[partner.profileType]}
+            </span>
+            <span>· {periodLabel(period)}</span>
+          </span>
+        }
+      />
+      <dl className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[
+          { label: 'Receita', value: brlCompact(partner.revenue) },
+          { label: 'Clientes', value: num(clients) },
+          { label: 'Leads', value: num(partner.leads) },
+          { label: 'Conversão', value: pct(partner.conversion) }
+        ].map((item) => (
+          <div key={item.label} className="rounded-xl bg-background/60 px-3 py-2.5">
+            <dt className="text-[12.5px] text-text-secondary">{item.label}</dt>
+            <dd className="mt-0.5 text-[16px] font-semibold tabular-nums text-text-primary">{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {partner.sales.length === 0 ? (
+        <EmptyState>Nenhuma compra atribuída a este parceiro no período.</EmptyState>
+      ) : (
+        <ul className="max-h-[520px] space-y-2 overflow-y-auto [scrollbar-width:thin]">
+          {partner.sales.map((sale) => {
+            const expanded = open.has(sale.attributionId);
+            return (
+              <li key={sale.attributionId} className="rounded-xl border border-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => toggle(sale.attributionId)}
+                  aria-expanded={expanded}
+                  className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-[14px] font-medium text-text-primary">{sale.clientName || 'Cliente sem nome'}</span>
+                    <span className="mt-0.5 block text-[12.5px] tabular-nums text-text-secondary">
+                      {formatPhoneBR(sale.clientPhone)} · {dayMonth(sale.saleDate ?? sale.soldAt)} · Pedido #{sale.saleOrderId}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="text-[14px] font-semibold tabular-nums text-text-primary">{brl(sale.saleAmount)}</span>
+                    <ChevronDown className={clsx('h-4 w-4 text-text-muted transition-transform', expanded && 'rotate-180')} />
+                  </span>
+                </button>
+                {expanded && (
+                  <div className="space-y-1.5 border-t border-white/[0.06] px-4 py-3">
+                    {sale.products.length === 0 ? (
+                      <p className="text-[13px] text-text-secondary">Produtos não informados.</p>
+                    ) : (
+                      sale.products.map((product) => (
+                        <div key={product.saleOrderItemId} className="flex items-baseline justify-between gap-3 text-[13px]">
+                          <span className="min-w-0 text-text-primary">
+                            {product.productName}
+                            <span className="block text-[12px] text-text-muted">
+                              {[product.brandName, `Qtd. ${product.quantity}`].filter(Boolean).join(' · ')}
+                            </span>
+                          </span>
+                          <span className="shrink-0 tabular-nums text-text-secondary">
+                            {brl(product.lineTotal || product.unitPrice * product.quantity)}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+};
+
+// ─── Aba ──────────────────────────────────────────────────────────────────────
+
+const PartnersTab = ({ period }: { period: Period }) => {
+  const { partners, loading, error, leadsError, refetch } = usePartnerStats(period.startDate, period.endDate);
+  const [type, setType] = useState<TypeFilter>('all');
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const filtered = useMemo(() => (type === 'all' ? partners : partners.filter((item) => item.profileType === type)), [partners, type]);
+  const visible = useMemo(() => filtered.filter((item) => item.revenue > 0 || item.leads > 0), [filtered]);
+  const totals = useMemo(() => summarizePartners(filtered), [filtered]);
+  const byType = useMemo(
+    () => ({
+      athlete: summarizePartners(partners.filter((item) => item.profileType === 'athlete')),
+      influencer: summarizePartners(partners.filter((item) => item.profileType === 'influencer'))
+    }),
+    [partners]
+  );
+
+  // Começa sem seleção; some se o parceiro sair do filtro/período.
+  useEffect(() => {
+    if (selected && !visible.some((item) => item.id === selected)) setSelected(null);
+  }, [visible, selected]);
+
+  // Clicar fora da lista e do painel de compras deixa o painel em branco.
+  const areaRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!selected) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (areaRef.current && target && !areaRef.current.contains(target)) setSelected(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [selected]);
+
+  const selectedPartner = visible.find((item) => item.id === selected) ?? null;
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <SkeletonGrid count={5} className="grid-cols-2 lg:grid-cols-5" />
+        <SkeletonBlock height={320} />
+      </div>
+    );
+  }
+  if (error) {
+    return <ErrorState message={errorMessage(error, 'Falha ao carregar os parceiros.')} onRetry={refetch} />;
+  }
+
+  const filters: { id: TypeFilter; label: string; count: number; revenue: number }[] = [
+    { id: 'all', label: 'Todos', count: partners.length, revenue: byType.athlete.revenue + byType.influencer.revenue },
+    { id: 'athlete', label: 'Atletas', count: byType.athlete.count, revenue: byType.athlete.revenue },
+    { id: 'influencer', label: 'Influenciadores', count: byType.influencer.count, revenue: byType.influencer.revenue }
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Tipo de parceiro">
+        {filters.map((filter) => (
+          <button
+            key={filter.id}
+            type="button"
+            role="radio"
+            aria-checked={type === filter.id}
+            onClick={() => setType(filter.id)}
+            className={segmentCls(type === filter.id)}
+          >
+            {filter.label}
+            <span className="ml-1.5 tabular-nums text-text-muted">{brlCompact(filter.revenue)}</span>
+          </button>
+        ))}
+      </div>
+
+      {leadsError && (
+        <ErrorState message={`Leads indisponíveis: ${errorMessage(leadsError, 'falha ao carregar')}. Conversão sem base.`} onRetry={refetch} />
+      )}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <KpiCard
+          label="Receita atribuída"
+          info="Vendas pagas atribuídas a parceiros, pela data da venda."
+          value={brlCompact(totals.revenue)}
+          helper={`${num(totals.active)} parceiros com resultado`}
+          className="col-span-2 lg:col-span-1"
+        />
+        <KpiCard label="Leads recebidos" info="Leads ativos cadastrados no período (telefones distintos por parceiro)." value={num(totals.leads)} />
+        <KpiCard label="Aquisições" value={num(totals.acquisitions)} />
+        <KpiCard
+          label="Conversão"
+          info="Aquisições ÷ leads do período. Passa de 100% quando há vendas sem lead registrado no período (lead antigo ou vínculo manual)."
+          value={pct(totals.conversion)}
+          helper={totals.acquisitions > totals.leads && totals.leads > 0 ? 'Aquisições acima dos leads' : undefined}
+        />
+        <KpiCard label="Receita por lead" value={totals.leads > 0 ? brlCompact(totals.revenue / totals.leads) : '—'} />
+      </div>
+
+      <div ref={areaRef} className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <Panel>
+          <PanelHeader title="Parceiros" subtitle={`${periodLabel(period)} · clique para ver quem comprou`} />
+          <HBarList
+            items={visible.map((partner) => ({
+              key: partner.id,
+              label: partner.name,
+              value: partner.revenue,
+              valueLabel: brlCompact(partner.revenue),
+              tone: partner.profileType === 'influencer' ? 'warn' : 'primary',
+              detail: `${TYPE_LABEL[partner.profileType]} · ${plural(partner.leads, 'lead', 'leads')} · ${plural(partner.acquisitions, 'aquisição', 'aquisições')} · ${pct(partner.conversion)}`
+            }))}
+            selectedKey={selected}
+            onSelect={(key) => setSelected((current) => (current === key ? null : key))}
+            emptyLabel="Nenhum parceiro com leads ou vendas no período."
+          />
+        </Panel>
+        {selectedPartner ? (
+          <Buyers key={selectedPartner.id} partner={selectedPartner} period={period} />
+        ) : (
+          <Panel className="flex items-center justify-center">
+            <EmptyState>
+              {visible.length ? 'Selecione um parceiro para ver quem comprou com ele.' : 'Nenhum parceiro com resultado no período.'}
+            </EmptyState>
+          </Panel>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default PartnersTab;

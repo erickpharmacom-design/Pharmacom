@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import clsx from 'clsx';
 import { navItems } from '@/constants/nav';
+import AlertsBell from './AlertsBell';
 
 const titleFor = (pathname: string) => navItems.find((item) => pathname.startsWith(item.path))?.label ?? 'Pharmacom';
 
@@ -62,7 +63,7 @@ const AppTopbar = () => {
         collapsed ? 'border-b border-line bg-background/80 backdrop-blur-xl backdrop-saturate-150' : 'border-b border-transparent bg-background'
       )}
     >
-      <div className="flex h-11 items-center justify-center px-4">
+      <div className="relative flex h-11 items-center justify-center px-12">
         <p
           className={clsx(
             'truncate text-[17px] font-semibold text-text-primary transition-opacity duration-200',
@@ -72,6 +73,10 @@ const AppTopbar = () => {
         >
           {title}
         </p>
+        <AlertsBell
+          side="bottom"
+          className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-white/[0.06]"
+        />
       </div>
     </header>
   );

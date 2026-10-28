@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { navItems } from '@/constants/nav';
 import BrandLogo from './BrandLogo';
 import ThemeToggle from './ThemeToggle';
+import AlertsBell from './AlertsBell';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/lib/theme';
 import { logout as apiLogout } from '@/services/auth.service';
@@ -109,7 +110,10 @@ const AppSidebar = () => {
           </nav>
         </div>
 
-        <div className="shrink-0 px-3 pb-2">
+        <div className="shrink-0 space-y-1 px-3 pb-2">
+          <AlertsBell className={clsx(itemCls, 'text-text-secondary hover:bg-white/[0.04] hover:text-text-primary')}>
+            <span className={revealCls}>Pontos de atenção</span>
+          </AlertsBell>
           <ThemeToggle className={clsx(itemCls, 'text-text-secondary hover:bg-white/[0.04] hover:text-text-primary')}>
             <span className={revealCls}>{theme === 'dark' ? 'Tema escuro' : 'Tema claro'}</span>
           </ThemeToggle>

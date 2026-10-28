@@ -1,7 +1,7 @@
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { requestFresh } from '@/lib/freshRequests';
-import { getAthletesPerformance } from '@/services/athletes.service';
+import { getAthleteAcquisitionSales, getAthletesPerformance, listAthleteLeads } from '@/services/athletes.service';
 import { getCrmIndicators, getMelhorEnvioBalance, getSalesOrders, getSalesScoreboard } from '@/services/orders.service';
 import { getSellersReport } from '@/services/sellers-report.service';
 
@@ -13,6 +13,8 @@ export const dashboardKeys = {
   orders: (startDate: string, endDate: string) => [...dashboardKeys.all, 'orders', startDate, endDate] as const,
   sellers: (startDate: string, endDate: string) => [...dashboardKeys.all, 'sellers', startDate, endDate] as const,
   athletes: () => [...dashboardKeys.all, 'athletes'] as const,
+  partnerSales: () => [...dashboardKeys.all, 'partnerSales'] as const,
+  partnerLeads: () => [...dashboardKeys.all, 'partnerLeads'] as const,
   melhorEnvioBalance: () => [...dashboardKeys.all, 'melhorEnvioBalance'] as const,
 };
 
@@ -52,6 +54,31 @@ export const useAthletesPerformance = () =>
   useQuery({
     queryKey: dashboardKeys.athletes(),
     queryFn: getAthletesPerformance,
+  });
+
+/** Um relatório de vendedores por intervalo (ex.: um por mês), reaproveitando o cache de cada um. */
+export const useSellersReports = (ranges: { startDate: string; endDate: string }[]) =>
+  useQueries({
+    queries: ranges.map(({ startDate, endDate }) => ({
+      queryKey: dashboardKeys.sellers(startDate, endDate),
+      queryFn: ({ signal }: { signal: AbortSignal }) => getSellersReport({ startDate, endDate, signal }),
+      staleTime: 5 * 60 * SECOND
+    }))
+  });
+
+// Vendas atribuídas e leads trazem data: o período dos parceiros é calculado na tela.
+export const useAthleteAcquisitionSales = () =>
+  useQuery({
+    queryKey: dashboardKeys.partnerSales(),
+    queryFn: getAthleteAcquisitionSales,
+    staleTime: 60 * SECOND
+  });
+
+export const useAthleteLeads = () =>
+  useQuery({
+    queryKey: dashboardKeys.partnerLeads(),
+    queryFn: listAthleteLeads,
+    staleTime: 60 * SECOND
   });
 
 export const useMelhorEnvioBalance = () =>
