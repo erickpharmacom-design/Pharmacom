@@ -47,6 +47,13 @@ const parsePriceBRL = (price: string): string => {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num);
 };
 
+// Padrão "vidro": linha translúcida suave, fundo levemente transparente e desfoque.
+// Usa a cor de contraste do tema (white = tinta escura no modo claro).
+const GLASS_CARD = 'rounded-xl border border-white/[0.06] bg-white/[0.025] backdrop-blur-md';
+const GLASS_FIELD =
+  'rounded-xl border border-white/[0.06] bg-white/[0.025] backdrop-blur-md transition-colors hover:border-white/[0.12] focus-within:border-primary/40';
+const GLASS_DIVIDER = 'border-white/[0.06]';
+
 const formatBRL = (value: number): string =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 
@@ -141,7 +148,7 @@ const ToggleRow = ({
     role="switch"
     aria-checked={checked}
     onClick={onToggle}
-    className={`flex w-full items-center gap-3 py-3 text-left ${last ? '' : 'border-b border-line'}`}
+    className={`flex w-full items-center gap-3 py-3 text-left ${last ? '' : `border-b ${GLASS_DIVIDER}`}`}
   >
     <Icon className={`h-5 w-5 shrink-0 ${checked ? 'text-primary' : 'text-text-secondary'}`} aria-hidden="true" />
     <span className="min-w-0 flex-1">
@@ -434,7 +441,7 @@ const CatalogSendPage = () => {
         {/* Lista de produtos */}
         <div className="min-w-0 space-y-3">
           <div className="flex min-w-0 items-center gap-2">
-            <label className="group flex h-12 min-w-0 flex-1 items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] backdrop-blur-md px-4 transition-colors hover:border-white/[0.12] focus-within:border-primary/40">
+            <label className={`group flex h-12 min-w-0 flex-1 items-center gap-3 px-4 ${GLASS_FIELD}`}>
               <Search className="h-4 w-4 shrink-0 text-text-secondary transition-colors group-focus-within:text-primary" aria-hidden="true" />
               <input
                 className="min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-muted"
@@ -625,7 +632,7 @@ const CatalogSendPage = () => {
           if (!sending) setModalOpen(false);
         }}
         title="Enviar catálogo ao cliente"
-        panelClassName="w-full sm:w-[min(620px,96vw)]"
+        panelClassName="w-full sm:w-[min(620px,96vw)] lg:w-[min(860px,94vw)]"
       >
         <div className="space-y-7">
           {/* Produtos selecionados */}
@@ -633,9 +640,9 @@ const CatalogSendPage = () => {
             <h4 className="text-[13px] text-text-secondary">
               Produtos selecionados <span className="tabular-nums">({selectedProducts.length})</span>
             </h4>
-            <ul className="max-h-[200px] overflow-y-auto border-t border-line">
+            <ul className={`max-h-[240px] overflow-y-auto px-3 ${GLASS_CARD}`}>
               {selectedProducts.map((p) => (
-                <li key={p.product_id} className="flex items-center gap-3 border-b border-line py-2.5 last:border-b-0">
+                <li key={p.product_id} className={`flex items-center gap-3 border-b ${GLASS_DIVIDER} py-2.5 last:border-b-0`}>
                   <Thumb src={p.image_link} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-text-primary">{p.title}</p>
@@ -692,7 +699,7 @@ const CatalogSendPage = () => {
             {clientMode === 'search' && (
               <div className="space-y-2">
                 {!selectedClient && (
-                  <label className="group flex h-10 items-center gap-2.5 rounded-lg bg-white/[0.045] px-3 transition-colors hover:bg-white/[0.07] focus-within:bg-white/[0.07] focus-within:ring-1 focus-within:ring-primary/60">
+                  <label className={`group flex h-11 items-center gap-2.5 px-3.5 ${GLASS_FIELD}`}>
                     <Search className="h-4 w-4 shrink-0 text-text-secondary transition-colors group-focus-within:text-primary" aria-hidden="true" />
                     <input
                       className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
@@ -716,7 +723,7 @@ const CatalogSendPage = () => {
                 )}
 
                 {selectedClient ? (
-                  <div className="flex items-center gap-3 rounded-lg bg-primary/[0.07] px-3 py-2.5">
+                  <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/[0.06] px-3.5 py-2.5 backdrop-blur-md">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-semibold text-primary">
                       {selectedClient.full_name.charAt(0).toUpperCase()}
                     </span>
@@ -738,7 +745,7 @@ const CatalogSendPage = () => {
                     </Button>
                   </div>
                 ) : (
-                  <div className="max-h-[200px] overflow-y-auto">
+                  <div className={`max-h-[240px] overflow-y-auto px-2 ${GLASS_CARD}`}>
                     {filteredClients.length === 0 ? (
                       <p className="py-6 text-center text-sm text-text-secondary">
                         {loadingClients ? 'Carregando clientes…' : 'Nenhum cliente encontrado.'}
@@ -746,11 +753,11 @@ const CatalogSendPage = () => {
                     ) : (
                       <ul>
                         {filteredClients.slice(0, 50).map((client) => (
-                          <li key={client.client_id} className="border-b border-line last:border-b-0">
+                          <li key={client.client_id} className={`border-b ${GLASS_DIVIDER} last:border-b-0`}>
                             <button
                               type="button"
                               onClick={() => setSelectedClient(client)}
-                              className="flex w-full items-center gap-3 px-1 py-2.5 text-left transition-colors hover:bg-white/[0.03]"
+                              className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-white/[0.04]"
                             >
                               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-xs font-semibold text-text-secondary">
                                 {client.full_name.charAt(0).toUpperCase()}
@@ -785,9 +792,10 @@ const CatalogSendPage = () => {
           </section>
 
           {/* Opções adicionais */}
-          <section className="space-y-1">
+          <section className="space-y-3">
             <h4 className="text-[15px] font-semibold text-text-primary">Opções adicionais</h4>
-            <div className="border-b border-line py-3">
+            <div className={`px-4 ${GLASS_CARD}`}>
+            <div className={`border-b ${GLASS_DIVIDER} py-3`}>
               <CarrierPicker
                 selected={carrierOverride ?? suggestedCarrier}
                 suggested={suggestedCarrier}
@@ -814,7 +822,7 @@ const CatalogSendPage = () => {
               />
 
               {discountEnabled && (
-                <div className="space-y-2 pb-1 pl-8 pt-3">
+                <div className="space-y-2 pb-4 pl-8 pt-3">
                   <div className="flex items-center gap-1" role="radiogroup" aria-label="Tipo de desconto">
                     {([
                       { type: 'fixed' as const, label: 'Valor fixo' },
@@ -838,7 +846,7 @@ const CatalogSendPage = () => {
                     ))}
                   </div>
 
-                  <label className="flex h-10 items-center gap-2 rounded-lg bg-white/[0.045] px-3 transition-colors hover:bg-white/[0.07] focus-within:bg-white/[0.07] focus-within:ring-1 focus-within:ring-primary/60 sm:max-w-xs">
+                  <label className={`flex h-11 items-center gap-2 px-3.5 sm:max-w-xs ${GLASS_FIELD}`}>
                     {discountType === 'percentage' ? (
                       <Percent className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
                     ) : (
@@ -878,6 +886,7 @@ const CatalogSendPage = () => {
                   </p>
                 </div>
               )}
+            </div>
             </div>
           </section>
 
