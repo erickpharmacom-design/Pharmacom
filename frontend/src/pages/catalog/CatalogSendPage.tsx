@@ -47,6 +47,9 @@ const parsePriceBRL = (price: string): string => {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num);
 };
 
+const formatBRL = (value: number): string =>
+  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+
 const formatFixedDisplay = (digits: string): string => {
   if (!digits) return '';
   const num = parseInt(digits, 10) / 100;
@@ -57,9 +60,6 @@ const formatFixedDisplay = (digits: string): string => {
 // (o ! na margem vence o margin-bottom: 0 que o space-y do pai aplica).
 const STICKY_FOOTER =
   'sticky bottom-[calc(-1.25rem-env(safe-area-inset-bottom))] z-10 -mx-5 !mb-[calc(-1.25rem-env(safe-area-inset-bottom))] border-t border-line bg-surface px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 sm:-bottom-6 sm:-mx-6 sm:!-mb-6 sm:px-6 sm:pb-6';
-
-// Desktop: colunas alinhadas sob um cabeçalho discreto. Celular: nome primeiro, preço e estoque à direita.
-const PRODUCT_GRID = 'md:grid md:grid-cols-[1.25rem_minmax(0,1fr)_8rem_7.5rem] md:items-center md:gap-4';
 
 const Thumb = ({ src, size = 'md' }: { src?: string; size?: 'sm' | 'md' }) => {
   const box = size === 'sm' ? 'h-8 w-8' : 'h-10 w-10';
@@ -155,9 +155,9 @@ const ToggleRow = ({
 );
 
 const RowsSkeleton = ({ label }: { label: string }) => (
-  <div aria-busy="true" aria-label={label}>
+  <div className="space-y-2" aria-busy="true" aria-label={label}>
     {Array.from({ length: 6 }, (_, index) => (
-      <div key={index} className="flex items-center gap-3 border-b border-line px-2 py-3.5 sm:px-3">
+      <div key={index} className="flex items-center gap-4 rounded-xl border border-line px-4 py-3">
         <span className="h-5 w-5 animate-pulse rounded-md bg-white/[0.05]" />
         <span className="h-10 w-10 animate-pulse rounded-lg bg-white/[0.05]" />
         <span className="flex flex-1 flex-col gap-2">
@@ -287,6 +287,11 @@ const CatalogSendPage = () => {
   }, []);
 
   const selectedProducts = Array.from(selectedItems.values());
+  // Uma unidade de cada; a quantidade é escolhida na hora de enviar.
+  const selectedSubtotal = selectedProducts.reduce((total, p) => {
+    const price = parseFloat(p.price);
+    return total + (Number.isFinite(price) ? price : 0);
+  }, 0);
 
   const openModal = useCallback(async (mode: 'standard' | 'manual' = 'manual') => {
     setSendMode(mode);
@@ -425,126 +430,111 @@ const CatalogSendPage = () => {
         <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{loadError}</p>
       )}
 
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start lg:gap-12">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-8">
         {/* Lista de produtos */}
         <div className="min-w-0 space-y-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
-              <label className="group flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-lg bg-white/[0.045] px-3 transition-colors hover:bg-white/[0.07] focus-within:bg-white/[0.07] focus-within:ring-1 focus-within:ring-primary/60 sm:w-[22rem] sm:flex-none">
-                <Search className="h-4 w-4 shrink-0 text-text-secondary transition-colors group-focus-within:text-primary" aria-hidden="true" />
-                <input
-                  className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
-                  placeholder="Buscar produto por nome"
-                  aria-label="Buscar produto por nome"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-                {searching && <ButtonSpinner className="text-text-secondary" />}
-                {search && !searching && (
-                  <button
-                    type="button"
-                    onClick={() => setSearch('')}
-                    className="-mr-1 flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:text-text-primary"
-                    aria-label="Limpar busca"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </label>
-              <RefreshButton
-                loading={refreshing}
-                onClick={() => {
-                  void refreshCatalog();
-                }}
-                label="Atualizar catálogo"
+          <div className="flex min-w-0 items-center gap-2">
+            <label className="group flex h-12 min-w-0 flex-1 items-center gap-3 rounded-xl border border-line bg-surface px-4 transition-colors hover:border-white/20 focus-within:border-primary/60">
+              <Search className="h-4 w-4 shrink-0 text-text-secondary transition-colors group-focus-within:text-primary" aria-hidden="true" />
+              <input
+                className="min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-muted"
+                placeholder="Buscar produtos..."
+                aria-label="Buscar produto por nome"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
               />
-            </div>
-            <p className="text-[13px] text-text-secondary sm:ml-auto" aria-live="polite">
-              {searching
-                ? 'Buscando produtos…'
-                : refreshing
-                  ? 'Atualizando catálogo…'
-                  : `${products.length} produto${pluralS(products.length)}${
-                      selected.size > 0 ? ` · ${selected.size} selecionado${pluralS(selected.size)}` : ''
-                    }`}
-            </p>
+              {searching && <ButtonSpinner className="text-text-secondary" />}
+              {search && !searching && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="-mr-1 flex h-7 w-7 items-center justify-center rounded-md text-text-secondary transition-colors hover:text-text-primary"
+                  aria-label="Limpar busca"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </label>
+            <RefreshButton
+              loading={refreshing}
+              onClick={() => {
+                void refreshCatalog();
+              }}
+              label="Atualizar catálogo"
+            />
           </div>
+          <p className="px-1 text-[13px] text-text-secondary" aria-live="polite">
+            {searching
+              ? 'Buscando produtos…'
+              : refreshing
+                ? 'Atualizando catálogo…'
+                : `${products.length} produto${pluralS(products.length)}${
+                    selected.size > 0 ? ` · ${selected.size} selecionado${pluralS(selected.size)}` : ''
+                  }`}
+          </p>
 
           {refreshing ? (
             <RowsSkeleton label="Atualizando produtos do catálogo" />
           ) : products.length === 0 ? (
-            <p className="border-t border-line py-12 text-center text-sm text-text-secondary">
+            <p className="rounded-xl border border-line py-12 text-center text-sm text-text-secondary">
               Nenhum produto encontrado. Ajuste a busca.
             </p>
           ) : (
-            <div className="min-w-0">
-              <div
-                className={`hidden border-b border-line px-3 pb-2.5 text-[12.5px] text-text-secondary ${PRODUCT_GRID}`}
-                role="presentation"
-              >
-                <span />
-                <span>Produto</span>
-                <span>Estoque</span>
-                <span className="text-right">Preço</span>
-              </div>
-              <ul>
-                {products.map((product) => {
-                  const isSelected = selected.has(product.product_id);
-                  const outOfStock = product.stock <= 0;
-                  return (
-                    <li key={product.product_id} className="border-b border-line last:border-b-0">
-                      <button
-                        type="button"
-                        onClick={() => toggleSelect(product)}
-                        aria-pressed={isSelected}
-                        className={`group flex w-full items-center gap-3 px-2 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/60 sm:px-3 ${PRODUCT_GRID} ${
-                          isSelected ? 'bg-primary/[0.07]' : 'hover:bg-white/[0.025]'
-                        }`}
-                      >
-                        <SelectMark selected={isSelected} />
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
-                          <Thumb src={product.image_link} />
-                          <div className="min-w-0">
-                            <p className="truncate text-[15px] font-medium text-text-primary">{product.title}</p>
-                            <p className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-text-secondary">
-                              {product.brand ? <span className="truncate">{product.brand}</span> : null}
-                              <span className="shrink-0 tabular-nums text-text-muted">#{product.product_id}</span>
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Celular: preço e estoque empilhados à direita. */}
-                        <div className="flex shrink-0 flex-col items-end gap-0.5 md:hidden">
-                          <span className="text-[15px] font-medium tabular-nums text-text-primary">
-                            {parsePriceBRL(product.price)}
-                          </span>
-                          <span className={`text-[12.5px] tabular-nums ${outOfStock ? 'text-danger' : 'text-text-secondary'}`}>
-                            {outOfStock ? 'Sem estoque' : `${product.stock} em estoque`}
-                          </span>
-                        </div>
-
-                        <span className={`hidden text-[13px] tabular-nums md:block ${outOfStock ? 'text-danger' : 'text-text-secondary'}`}>
-                          {outOfStock ? 'Sem estoque' : `${product.stock} em estoque`}
-                        </span>
-                        <span className="hidden text-right text-[15px] font-medium tabular-nums text-text-primary md:block">
+            <ul className="space-y-2">
+              {products.map((product) => {
+                const isSelected = selected.has(product.product_id);
+                const outOfStock = product.stock <= 0;
+                return (
+                  <li key={product.product_id}>
+                    <button
+                      type="button"
+                      onClick={() => toggleSelect(product)}
+                      aria-pressed={isSelected}
+                      className={`group flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60 sm:gap-4 sm:px-4 ${
+                        isSelected
+                          ? 'border-primary/50 bg-primary/[0.07]'
+                          : 'border-line bg-surface hover:border-white/20'
+                      }`}
+                    >
+                      <SelectMark selected={isSelected} />
+                      <Thumb src={product.image_link} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[15px] font-medium text-text-primary">{product.title}</p>
+                        <p className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-text-secondary">
+                          {product.brand ? <span className="truncate">{product.brand}</span> : null}
+                          <span className="shrink-0 tabular-nums text-text-muted">#{product.product_id}</span>
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-0.5">
+                        <span className="text-[15px] font-semibold tabular-nums text-text-primary">
                           {parsePriceBRL(product.price)}
                         </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
+                        <span className={`text-[13px] tabular-nums ${outOfStock ? 'text-danger' : 'text-text-secondary'}`}>
+                          {outOfStock ? 'Sem estoque' : `${product.stock} em estoque`}
+                        </span>
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
 
         {/* Seleção fixa ao lado — só no desktop */}
-        <aside className="sticky top-6 hidden lg:block" aria-label="Produtos selecionados">
-          <div className="flex items-baseline justify-between gap-3 border-b border-line pb-2.5">
-            <h2 className="text-[15px] font-semibold text-text-primary">Selecionados</h2>
-            {selected.size > 0 && (
-              <span className="text-[13px] tabular-nums text-text-secondary">{selected.size}</span>
-            )}
+        <aside
+          className="sticky top-6 hidden rounded-2xl border border-line bg-surface p-5 lg:block"
+          aria-label="Produtos selecionados"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-text-primary">Selecionados</h2>
+            <span
+              className={`flex h-6 min-w-6 items-center justify-center rounded-full px-2 text-[13px] font-semibold tabular-nums ${
+                selected.size > 0 ? 'bg-primary/15 text-primary' : 'bg-white/[0.06] text-text-secondary'
+              }`}
+            >
+              {selected.size}
+            </span>
           </div>
 
           {selected.size === 0 ? (
@@ -553,9 +543,9 @@ const CatalogSendPage = () => {
             </p>
           ) : (
             <>
-              <ul className="max-h-[22rem] overflow-y-auto">
+              <ul className="mt-3 max-h-[24rem] overflow-y-auto">
                 {selectedProducts.map((p) => (
-                  <li key={p.product_id} className="flex items-center gap-2.5 border-b border-line py-2.5">
+                  <li key={p.product_id} className="flex items-center gap-2.5 border-b border-line py-3">
                     <Thumb src={p.image_link} size="sm" />
                     <span className="line-clamp-2 min-w-0 flex-1 text-[13px] text-text-primary">{p.title}</span>
                     <button
@@ -570,8 +560,13 @@ const CatalogSendPage = () => {
                 ))}
               </ul>
 
+              <div className="flex items-baseline justify-between gap-3 pt-4">
+                <span className="text-[13px] text-text-secondary">Subtotal</span>
+                <span className="text-lg font-semibold tabular-nums text-text-primary">{formatBRL(selectedSubtotal)}</span>
+              </div>
+
               {manualSaleOpen ? null : (
-                <div className="mt-5 flex flex-col gap-2">
+                <div className="mt-4 flex flex-col gap-2">
                   <Button variant="primary" onClick={() => void openModal('manual')} className="w-full">
                     <Send className="h-4 w-4" />
                     Enviar ao cliente
