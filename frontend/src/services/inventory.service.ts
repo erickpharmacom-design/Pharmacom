@@ -9,7 +9,7 @@ import {
 import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
 import {
   backendClientId,
-  inventoryWebsiteHost,
+  websiteBackendHost,
   getAccessToken,
   getCurrentUserId,
   getErrorMessage,
@@ -18,17 +18,9 @@ import {
   fetchWithAuth
 } from '@/lib/api';
 
-const DEFAULT_GET_STOCK_MOVEMENTS_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/inventory/get_stock_movements';
 // Listagem com login (Authorization + client_id), como as demais rotas: sem credenciais fixas no bundle.
-const GET_STOCK_MOVEMENTS_ENDPOINT = inventoryWebsiteHost
-  ? `${inventoryWebsiteHost}/inventory/get_stock_movements`
-  : DEFAULT_GET_STOCK_MOVEMENTS_ENDPOINT;
-const DEFAULT_CREATE_STOCK_MOVEMENT_ENDPOINT =
-  'https://runtime.hyperflowapis.global/api/dbplpR18g/website/inventory/create_stock_movement';
-const CREATE_STOCK_MOVEMENT_ENDPOINT = inventoryWebsiteHost
-  ? `${inventoryWebsiteHost}/inventory/create_stock_movement`
-  : DEFAULT_CREATE_STOCK_MOVEMENT_ENDPOINT;
+const GET_STOCK_MOVEMENTS_ENDPOINT = `${websiteBackendHost}/inventory/get_stock_movements`;
+const CREATE_STOCK_MOVEMENT_ENDPOINT = `${websiteBackendHost}/inventory/create_stock_movement`;
 
 const STOCK_MOVEMENTS_CACHE_TTL_MS = 120_000;
 

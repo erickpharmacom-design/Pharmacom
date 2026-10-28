@@ -18,8 +18,8 @@ npm test
 
 ## Backend
 
-API Node (Fastify) que substitui as rotas de login da Hyperflow, chamando as
-funções já existentes `sessions_hub.*` no Supabase.
+API Node (Fastify) que atende todas as rotas do front (antes na Hyperflow),
+chamando as funções já existentes no Supabase. O front usa só este backend (`VITE_API_URL`).
 
 ```bash
 cd backend
@@ -30,18 +30,19 @@ npm test
 npm run build
 ```
 
-Rotas (mesmo contrato da Hyperflow):
+Rotas (mesmo contrato que a Hyperflow usava):
 
-| Grupo | Rotas | Liga no front |
-|---|---|---|
-| Login | `POST /website/users/login`, `/refresh-token`, `/logout` | `VITE_AUTH_API_URL` |
-| Tela Início | `POST /website/orders/get_scoreboard`, `/orders/get_sales`, `/orders/get_orders_with_sellers`, `/reports/vendedores`, `/dashboard/get_crm_indicators`, `/contacts/get_athletes_performance` | `VITE_DASHBOARD_API_URL` |
-| Ações da tela Início | `POST /website/contacts/get_athlete_acquisition_sales`, `/contacts/get_client_sale_orders`, `/contacts/get_sale_partner_link_context`, `/contacts/link_sale_to_partner_manual` (grava), `/orders/toggle_label_printed` (grava), `/orders/get_label` (Melhor Envio: frente = etiqueta, verso = DACE; precisa de `MELHOR_ENVIO_TOKEN`) — sem cache; gravações limpam o cache relacionado | `VITE_DASHBOARD_API_URL` |
-| Clientes / Fornecedores / Vendedores | `POST /website/clients/get_clients`, `/clients/create_client`, `/clients/create_or_update_client`, `/clients/deactivate_client`, `/clients/get-address-by-cep` (ViaCEP, cache 24 h), `/suppliers/get_suppliers`, `/suppliers/create_supplier`, `/suppliers/create_or_update_supplier`, `/suppliers/deactivate_supplier`, `/sellers/get_sellers`, `/clients/get-all-clients` (busca com endereço, tela de envio de catálogo) | `VITE_CONTACTS_API_URL` |
-| Atletas / Parceiros | `POST /website/contacts/get_active_athletes`, `create_athlete`, `update_athlete`, `delete_athlete`, `create_partner_with_products`, `update_partner_with_products`, `get_athlete_leads`, `create_athlete_lead`, `update_athlete_lead`, `delete_athlete_lead`, `get_partner_financial_summary`, `get_partner_payment_accounts`, `get_partner_payment_history`, `get_partner_payment_products`, `create_partner_cash_payment`, `create_partner_product_payment` | `VITE_PARTNERS_API_URL` |
-| Produtos / Catálogo | `POST /website/catalog/list_products`, `search_products`, `update_product`, `delete_product`, `update_minimum_stock_service_role`, `list_active_brands`, `deactivate_brand_service_role`, `get_product_groups`, `create_product_group`, `create_brand` (só criação; edição de marca continua na Hyperflow), `get-meta-products`, `create-product` (grava o formulário inteiro numa transação: `create_product` + `update_product1`), `/orders/register_manual_sale` (venda manual sem frete) — continuam na Hyperflow: `send_client_product` e `send_manual_catalog` (WhatsApp), `vendamanual_frete` (Melhor Envio) e a edição de marca | `VITE_CATALOG_API_URL` |
-| Estoque | `POST /website/inventory/get_stock_movements` (período obrigatório, sem cache no servidor), `/inventory/create_stock_movement` (grava; responsável = usuário da sessão) | `VITE_INVENTORY_API_URL` |
-| Saúde | `GET /health` | — |
+| Grupo | Rotas |
+|---|---|
+| Login | `POST /website/users/login`, `/refresh-token`, `/logout` |
+| Tela Início | `POST /website/orders/get_scoreboard`, `/orders/get_sales`, `/orders/get_orders_with_sellers`, `/reports/vendedores`, `/dashboard/get_crm_indicators`, `/contacts/get_athletes_performance` |
+| Ações da tela Início | `POST /website/contacts/get_athlete_acquisition_sales`, `/contacts/get_client_sale_orders`, `/contacts/get_sale_partner_link_context`, `/contacts/link_sale_to_partner_manual` (grava), `/orders/toggle_label_printed` (grava), `/orders/get_label` (Melhor Envio: frente = etiqueta, verso = DACE; precisa de `MELHOR_ENVIO_TOKEN`) — sem cache; gravações limpam o cache relacionado |
+| Clientes / Fornecedores / Vendedores | `POST /website/clients/get_clients`, `/clients/create_client`, `/clients/create_or_update_client`, `/clients/deactivate_client`, `/clients/get-address-by-cep` (ViaCEP, cache 24 h), `/suppliers/get_suppliers`, `/suppliers/create_supplier`, `/suppliers/create_or_update_supplier`, `/suppliers/deactivate_supplier`, `/sellers/get_sellers`, `/clients/get-all-clients` (busca com endereço, tela de envio de catálogo) |
+| Atletas / Parceiros | `POST /website/contacts/get_active_athletes`, `create_athlete`, `update_athlete`, `delete_athlete`, `create_partner_with_products`, `update_partner_with_products`, `get_athlete_leads`, `create_athlete_lead`, `update_athlete_lead`, `delete_athlete_lead`, `get_partner_financial_summary`, `get_partner_payment_accounts`, `get_partner_payment_history`, `get_partner_payment_products`, `create_partner_cash_payment`, `create_partner_product_payment` |
+| Produtos / Catálogo | `POST /website/catalog/list_products`, `search_products`, `update_product`, `delete_product`, `update_minimum_stock_service_role`, `list_active_brands`, `deactivate_brand_service_role`, `get_product_groups`, `create_product_group`, `create_brand` (cria; com `id`, edita a marca existente), `get-meta-products`, `create-product` (grava o formulário inteiro numa transação: `create_product` + `update_product1`), `/orders/register_manual_sale` (venda manual sem frete) |
+| Estoque | `POST /website/inventory/get_stock_movements` (período obrigatório, sem cache no servidor), `/inventory/create_stock_movement` (grava; responsável = usuário da sessão) |
+| Venda com frete / Envio do catálogo | `POST /website/orders/vendamanual_frete` (venda paga na hora; com entrega, agenda a etiqueta), `/catalog/send_client_product`, `/catalog/send_manual_catalog` (carrinho no WhatsApp pelo broadcast `enviar_carrinho` da Hyperflow) |
+| Saúde | `GET /health` |
 
 As rotas da tela Início exigem `Authorization: Bearer` válido e têm cache em memória
 (placar e vendedores 60 s, indicadores e atletas 5 min, pedidos 15 s), com
@@ -67,7 +68,7 @@ tela Início e do estoque levam menos de 0,5 s mesmo com 7 anos de período.
 
 ### Testar com o front local
 
-Em `frontend/.env`: `VITE_AUTH_API_URL=http://localhost:8080` e `VITE_DASHBOARD_API_URL=http://localhost:8080`, depois `npm run dev`
+Em `frontend/.env`: `VITE_API_URL=http://localhost:8080`, depois `npm run dev`
 nas duas pastas.
 
 ### Deploy no Fly (feito pelo dono da conta)
@@ -83,9 +84,9 @@ fly deploy --ha=false                     # 1 máquina (o padrão do Fly cria 2 
 curl https://pharmacom-hub-api.fly.dev/health   # {"ok":true}
 ```
 
-Configure os secrets do Melhor Envio **antes** de ligar `VITE_DASHBOARD_API_URL` (senão a impressão de etiquetas responde 503).
-Depois, na Vercel: `VITE_AUTH_API_URL` e `VITE_DASHBOARD_API_URL` = `https://pharmacom-hub-api.fly.dev` e redeploy (cada grupo liga/desliga sozinho).
-**Rollback:** remover a variável do grupo (`VITE_AUTH_API_URL` , `VITE_DASHBOARD_API_URL`, `VITE_CONTACTS_API_URL`, `VITE_PARTNERS_API_URL`, `VITE_CATALOG_API_URL` ou `VITE_INVENTORY_API_URL`) na Vercel e redeploy; aquele grupo volta para a Hyperflow.
+Configure os secrets do Melhor Envio **antes** de publicar o front (senão a impressão de etiquetas responde 503).
+Depois, na Vercel: `VITE_API_URL` = `https://pharmacom-hub-api.fly.dev` e redeploy.
+Não há mais fallback para a Hyperflow no front: sem `VITE_API_URL`, nenhuma chamada funciona.
 
 ## Segredos
 

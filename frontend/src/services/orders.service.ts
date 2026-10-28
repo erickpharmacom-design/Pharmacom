@@ -2,23 +2,21 @@ import { purchaseOrders, saleOrders } from '@/mocks/orders';
 import { PurchaseOrder, SaleOrder } from '@/types/domain';
 import {
   backendClientId,
-  dashboardWebsiteHost,
+  websiteBackendHost,
   getAccessToken,
   getErrorMessage,
   fetchWithAuth,
-  parseNumberSafe,
-  usesOwnDashboardApi
+  parseNumberSafe
 } from '@/lib/api';
 import { freshHeaders } from '@/lib/freshRequests';
 import { clampPercentage } from '@/utils/profitability';
 import { findTrackingValue, getExplicitDiscountSource, resolveOrderDiscount } from '@/utils/orderNormalization';
 
-// Rotas da tela Início: vão para o backend próprio quando VITE_DASHBOARD_API_URL existe.
 const dashboardHeaders = (accessToken: string): Record<string, string> => ({
   Authorization: `Bearer ${accessToken}`,
   client_id: backendClientId as string,
   'Content-Type': 'application/json',
-  ...freshHeaders(usesOwnDashboardApi)
+  ...freshHeaders()
 });
 
 // As URLs vêm de fora (Melhor Envio): só https e escapadas para o atributo HTML.
@@ -168,10 +166,10 @@ export const getOrderSellers = async ({
   endDate: string;
 }): Promise<OrderSellerRecord[]> => {
   const accessToken = getAccessToken();
-  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
-  const response = await fetchWithAuth(`${dashboardWebsiteHost}/orders/get_orders_with_sellers`, {
+  const response = await fetchWithAuth(`${websiteBackendHost}/orders/get_orders_with_sellers`, {
     method: 'POST',
     headers: dashboardHeaders(accessToken),
     body: JSON.stringify({ start_date: startDate, end_date: endDate })
@@ -199,7 +197,7 @@ export const getSalesOrders = async ({
   search?: string;
 }): Promise<SaleOrderRecord[]> => {
   const accessToken = getAccessToken();
-  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
   const periodBody = { start_date: startDate, end_date: endDate };
@@ -208,12 +206,12 @@ export const getSalesOrders = async ({
   const requestHeaders = dashboardHeaders(accessToken);
 
   const [response, sellersResponse] = await Promise.all([
-    fetchWithAuth(`${dashboardWebsiteHost}/orders/get_sales`, {
+    fetchWithAuth(`${websiteBackendHost}/orders/get_sales`, {
       method: 'POST',
       headers: requestHeaders,
       body: JSON.stringify(salesBody)
     }),
-    fetchWithAuth(`${dashboardWebsiteHost}/orders/get_orders_with_sellers`, {
+    fetchWithAuth(`${websiteBackendHost}/orders/get_orders_with_sellers`, {
       method: 'POST',
       headers: requestHeaders,
       body: JSON.stringify(periodBody)
@@ -292,10 +290,10 @@ export const getSalesOrders = async ({
 
 export const getLabelUrl = async (saleOrderId: number): Promise<string> => {
   const accessToken = getAccessToken();
-  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
-  const response = await fetchWithAuth(`${dashboardWebsiteHost}/orders/get_label`, {
+  const response = await fetchWithAuth(`${websiteBackendHost}/orders/get_label`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -324,10 +322,10 @@ export const getLabelUrl = async (saleOrderId: number): Promise<string> => {
 
 export const toggleLabelPrinted = async (saleOrderId: number): Promise<string | null> => {
   const accessToken = getAccessToken();
-  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
-  const response = await fetchWithAuth(`${dashboardWebsiteHost}/orders/toggle_label_printed`, {
+  const response = await fetchWithAuth(`${websiteBackendHost}/orders/toggle_label_printed`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -484,10 +482,10 @@ const normalizeMonthlyGoal = (raw: Record<string, unknown> | undefined): Scorebo
 
 export const getSalesScoreboard = async (): Promise<SalesScoreboardData> => {
   const accessToken = getAccessToken();
-  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
-  const response = await fetchWithAuth(`${dashboardWebsiteHost}/orders/get_scoreboard`, {
+  const response = await fetchWithAuth(`${websiteBackendHost}/orders/get_scoreboard`, {
     method: 'POST',
     headers: dashboardHeaders(accessToken),
     body: JSON.stringify({ reference_date: localIsoDate() }),
@@ -715,14 +713,14 @@ export const getCrmIndicators = async ({
   endDate,
 }: { startDate?: string; endDate?: string } = {}): Promise<CrmIndicatorsData> => {
   const accessToken = getAccessToken();
-  if (!dashboardWebsiteHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
 
   const body: Record<string, unknown> = {};
   if (startDate) body.start_date = startDate;
   if (endDate) body.end_date = endDate;
 
-  const response = await fetchWithAuth(`${dashboardWebsiteHost}/dashboard/get_crm_indicators`, {
+  const response = await fetchWithAuth(`${websiteBackendHost}/dashboard/get_crm_indicators`, {
     method: 'POST',
     headers: dashboardHeaders(accessToken),
     body: JSON.stringify(body),

@@ -1,11 +1,10 @@
 import {
   backendClientId,
-  dashboardWebsiteHost,
+  websiteBackendHost,
   fetchWithAuth,
   getAccessToken,
   getErrorMessage,
-  parseNumberSafe,
-  usesOwnDashboardApi
+  parseNumberSafe
 } from '@/lib/api';
 import { freshHeaders } from '@/lib/freshRequests';
 
@@ -44,9 +43,7 @@ export interface SellersReportData {
   };
 }
 
-const REPORT_ENDPOINT = dashboardWebsiteHost
-  ? `${dashboardWebsiteHost}/reports/vendedores`
-  : 'https://runtime.hyperflowapis.global/api/dbplpR18g/website/reports/vendedores';
+const REPORT_ENDPOINT = `${websiteBackendHost}/reports/vendedores`;
 
 const readRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value)
@@ -335,7 +332,7 @@ export const getSellersReport = async ({
       client_id: backendClientId,
       'Content-Type': 'application/json',
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-      ...freshHeaders(usesOwnDashboardApi),
+      ...freshHeaders(),
     },
     body: JSON.stringify({ start_date: startDate, end_date: endDate }),
   });

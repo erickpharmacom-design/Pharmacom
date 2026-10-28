@@ -24,6 +24,7 @@ function makeCatalogRepo(overrides: Partial<CatalogRepository> = {}) {
     updateMinimumStock: track('updateMinimumStock', undefined) as CatalogRepository['updateMinimumStock'],
     getMetaProducts: track('getMetaProducts', [{ product_id: 1, title: 'Dianabol', stock: 3 }]),
     createBrand: track('createBrand', { id: 8, name: 'Landerlan' }),
+    updateBrand: track('updateBrand', { id: 3, name: 'Landerlan' }),
     createProduct: track('createProduct', { id: 30, code: 'P30' }),
     registerManualSale: track('registerManualSale', { sale_order_id: 500, status: 'paid' }),
     ...overrides,
@@ -197,11 +198,19 @@ test('create_brand cria e responde no formato que o front lê', async () => {
   await app.close();
 });
 
-test('create_brand com id (edição) é recusado em vez de criar duplicada', async () => {
+test('create_brand com id edita a marca existente em vez de criar duplicada', async () => {
   const { app, calls } = await appWith();
-  const res = await app.inject(post('create_brand', { id: 3, brand_id: 3, p_brand_id: 3, name: 'Landerlan' }));
-  assert.equal(res.statusCode, 400);
-  assert.deepEqual(calls, []);
+  const res = await app.inject(post('create_brand', { id: 3, name: ' Landerlan ', is_active: false }));
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().message, 'Marca atualizada com sucesso.');
+  assert.deepEqual(calls, [['updateBrand', ['3', { name: 'Landerlan', description: null, logoUrl: null, isActive: false }]]]);
+  await app.close();
+});
+
+test('create_brand com id de marca inexistente responde 404', async () => {
+  const { app } = await appWith(makeCatalogRepo({ updateBrand: async () => null }));
+  const res = await app.inject(post('create_brand', { id: 999, name: 'X' }));
+  assert.equal(res.statusCode, 404);
   await app.close();
 });
 

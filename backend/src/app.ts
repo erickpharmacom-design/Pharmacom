@@ -19,6 +19,12 @@ import type { MelhorEnvioClient } from './melhor-envio/melhor-envio.client.js';
 import { dashboardRoutes } from './dashboard/dashboard.routes.js';
 import type { InventoryRepository } from './inventory/inventory.repository.js';
 import { inventoryRoutes } from './inventory/inventory.routes.js';
+import type { BroadcastSender } from './broadcasts/broadcasts.js';
+import type { Rpc } from './db/rpc.js';
+import type { JobQueue } from './jobs/job-queue.js';
+import { operationsRoutes } from './operations/operations.routes.js';
+import type { PaymentsRepository } from './payments/payments.repository.js';
+import { webhooksRoutes } from './payments/webhooks.routes.js';
 import type { PartnersRepository } from './partners/partners.repository.js';
 import { partnersRoutes } from './partners/partners.routes.js';
 
@@ -43,6 +49,10 @@ export interface BuildAppOptions {
   catalogRepo?: CatalogRepository;
   /** Rotas de movimentações de estoque (registradas quando informado). */
   inventoryRepo?: InventoryRepository;
+  /** Envio do carrinho, venda manual com frete e etiquetas (registradas quando informado). */
+  operations?: { rpc: Rpc; queue: Pick<JobQueue, 'enqueue'>; metaCatalogId: string; broadcast: BroadcastSender | null };
+  /** Webhooks de pagamento (registrados quando informado). */
+  webhooks?: { repo: PaymentsRepository; queue: Pick<JobQueue, 'enqueue'> };
   /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */
   log?: boolean | { stream: Writable };
 }
@@ -71,6 +81,8 @@ export async function buildApp({
   partnersRepo,
   catalogRepo,
   inventoryRepo,
+  operations,
+  webhooks,
   log,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -162,6 +174,16 @@ export async function buildApp({
 
   if (partnersRepo) {
     await app.register(partnersRoutes, { prefix: '/website', repo: partnersRepo, clientId: config.clientId, sessions, cache });
+  }
+
+  if (operations) {
+    await app.register(operationsRoutes, { prefix: '/website', clientId: config.clientId, sessions, ...operations });
+  }
+
+  if (webhooks) {
+    // Públicas (chamadas pela InfinitePay): sem client_id nem sessão. O pagamento é
+    // confirmado direto com a InfinitePay antes de qualquer processamento.
+    await app.register(webhooksRoutes, { prefix: '/webhooks', ...webhooks });
   }
 
   return app;

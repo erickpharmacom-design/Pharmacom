@@ -60,6 +60,11 @@ export interface CatalogRepository {
   updateMinimumStock(productId: string, minimumStock: number): Promise<void>;
   getMetaProducts(search: string | null): Promise<unknown>;
   createBrand(input: { name: string; description: string | null; logoUrl: string | null; isActive: boolean }): Promise<unknown>;
+  /** null se a marca não existe (ou foi excluída). */
+  updateBrand(
+    brandId: string,
+    input: { name: string; description: string | null; logoUrl: string | null; isActive: boolean },
+  ): Promise<unknown>;
   createProduct(input: NewProduct): Promise<unknown>;
   registerManualSale(payload: Record<string, unknown>): Promise<unknown>;
 }
@@ -129,6 +134,16 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query' | 'connect'>): 
       result(
         'select to_jsonb(t) as result from catalog.create_brand(p_name => $1, p_description => $2, p_logo_url => $3, p_is_active => $4::boolean) t',
         [name, description, logoUrl, isActive],
+      ),
+
+    // Não existe função de edição de marca no banco (a Hyperflow criava uma duplicada ao salvar).
+    updateBrand: (brandId, { name, description, logoUrl, isActive }) =>
+      result(
+        `update catalog.brands
+            set name = $2, description = $3, logo_url = $4, is_active = $5, updated_at = now()
+          where id = $1::bigint and not is_deleted
+          returning to_jsonb(brands.*) as result`,
+        [brandId, name, description, logoUrl, isActive],
       ),
 
     // create_product só aceita 6 campos (e calcula o preço de venda por markup); em seguida

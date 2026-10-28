@@ -1,0 +1,27 @@
+# Banco local para testes. Nunca aponta para produção.
+#   npm run db:up      sobe o Postgres e aplica as migrations do backend
+#   npm run test:db    roda os testes de integração contra ele
+#   npm run db:down    apaga tudo
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: hub
+      POSTGRES_DB: hub_test
+    command: ["postgres", "-c", "search_path=public,extensions"]
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      # Mesma estrutura de produção (só schema, sem dados) + migrations do backend.
+      - ./supabase/schema/supabase-stubs.sql:/docker-entrypoint-initdb.d/000_supabase_stubs.sql:ro
+      - ./supabase/schema/production.sql:/docker-entrypoint-initdb.d/010_production_schema.sql:ro
+      - ./supabase/migrations/20261028000000_create_hub_schema.sql:/docker-entrypoint-initdb.d/020_hub.sql:ro
+      - ./supabase/migrations/20261028000100_fix_process_payment_retry.sql:/docker-entrypoint-initdb.d/030_fix_process_payment_retry.sql:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hub -d hub_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

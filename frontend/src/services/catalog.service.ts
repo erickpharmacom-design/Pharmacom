@@ -1,7 +1,5 @@
 import {
   backendClientId,
-  catalogWebsiteHost,
-  contactsWebsiteHost,
   websiteBackendHost,
   getAccessToken,
   getCurrentUserId,
@@ -38,10 +36,7 @@ export interface CatalogClient {
 
 const CATALOG_ID = '955507900848313';
 
-// Leituras vão para o backend próprio quando VITE_CATALOG_API_URL / VITE_CONTACTS_API_URL existem.
-// Registro de venda manual também (VITE_CATALOG_API_URL). Envios ao cliente (WhatsApp) e venda
-// com frete (Melhor Envio) continuam na Hyperflow.
-const buildUrl = (path: string, host: string = websiteBackendHost) => (host ? `${host}${path}` : '');
+const buildUrl = (path: string) => (websiteBackendHost ? `${websiteBackendHost}${path}` : '');
 
 const request = async (endpoint: string, body: Record<string, unknown> = {}): Promise<Response> => {
   const accessToken = getAccessToken();
@@ -66,7 +61,7 @@ export const getMetaProducts = async (search?: string): Promise<MetaProduct[]> =
   const body: Record<string, unknown> = {};
   if (search?.trim()) body.search = search.trim();
 
-  const response = await request(buildUrl('/catalog/get-meta-products', catalogWebsiteHost), body);
+  const response = await request(buildUrl('/catalog/get-meta-products'), body);
   const data = (await response.json().catch(() => null)) as unknown;
   const list = Array.isArray(data) ? data : null;
 
@@ -81,7 +76,7 @@ export const getAllClients = async (search?: string): Promise<CatalogClient[]> =
   const body: Record<string, unknown> = {};
   if (search?.trim()) body.search = search.trim();
 
-  const response = await request(buildUrl('/clients/get-all-clients', contactsWebsiteHost), body);
+  const response = await request(buildUrl('/clients/get-all-clients'), body);
   const data = (await response.json().catch(() => null)) as unknown;
   const list = Array.isArray(data)
     ? data
@@ -374,7 +369,7 @@ export const registerManualSale = async (
 
   // When using the 'register_manual_sale' endpoint the client expects the data
   // nested under a `payload` key.
-  const response = await request(buildUrl('/orders/register_manual_sale', catalogWebsiteHost), { payload });
+  const response = await request(buildUrl('/orders/register_manual_sale'), { payload });
   const data = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {
     throw new Error(getErrorMessage(data) || 'Falha ao registrar venda manual.');
@@ -386,7 +381,11 @@ export const sendManualCatalog = async (
   phone: string,
   options: ManualSaleOptions
 ): Promise<void> => {
-  const body = buildManualSalePayload(products, phone, options);
+  // O backend recebe o destinatário em phone (repassa à Hyperflow como user_phone).
+  const body = {
+    ...buildManualSalePayload(products, phone, options),
+    phone: phone.replace(/\D/g, '')
+  };
   const response = await request(buildUrl('/catalog/send_manual_catalog'), body);
   const data = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {

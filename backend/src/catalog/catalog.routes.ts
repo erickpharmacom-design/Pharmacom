@@ -215,8 +215,8 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
 
   // ── Marcas ──────────────────────────────────────────────────────────────────
 
-  // Só cria. A edição de marca usa a mesma rota na Hyperflow (o front manda id) e não existe
-  // função de edição no banco: com id, recusa em vez de criar uma marca duplicada.
+  // Criar e editar marca na mesma rota (o front manda id ao editar). Com id, atualiza a marca
+  // existente em vez de criar uma duplicada (era o que o fluxo da Hyperflow fazia).
   app.post<{
     Body: { name: string; description?: string | null; logo_url?: string | null; is_active?: boolean | null; id?: unknown; brand_id?: unknown; p_brand_id?: unknown };
   }>(
@@ -238,25 +238,31 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
     },
     async (request, reply) => {
       const body = request.body;
-      if (body.id != null || body.brand_id != null || body.p_brand_id != null) {
-        return reply.code(400).send({ success: false, message: 'Edição de marca não disponível nesta rota.' });
+      const rawId = body.id ?? body.brand_id ?? body.p_brand_id;
+      const brandId = rawId == null || rawId === '' ? null : String(rawId);
+      if (brandId !== null && !/^\d{1,18}$/.test(brandId)) {
+        return reply.code(400).send({ success: false, message: 'Marca inválida.' });
       }
       const name = body.name.trim();
       if (!name) {
         return reply.code(400).send({ success: false, message: 'Informe o nome da marca.' });
       }
+      const input = {
+        name,
+        description: body.description?.trim() || null,
+        logoUrl: body.logo_url || null,
+        isActive: body.is_active ?? true,
+      };
       let row: unknown;
       try {
-        row = await repo.createBrand({
-          name,
-          description: body.description?.trim() || null,
-          logoUrl: body.logo_url || null,
-          isActive: body.is_active ?? true,
-        });
+        row = brandId ? await repo.updateBrand(brandId, input) : await repo.createBrand(input);
       } catch (error) {
         return sendDbError(reply, error);
       }
-      return { success: true, message: 'Marca criada com sucesso.', payload: [row] };
+      if (brandId && !row) {
+        return reply.code(404).send({ success: false, message: 'Marca não encontrada.' });
+      }
+      return { success: true, message: brandId ? 'Marca atualizada com sucesso.' : 'Marca criada com sucesso.', payload: [row] };
     },
   );
 
