@@ -144,7 +144,7 @@ const errorHintClassName = 'mt-1.5 text-[12.5px] text-danger';
 // Rodapé do modal sempre visível: compensa o padding da área de rolagem do ModalShell
 // (o ! na margem vence o margin-bottom: 0 que o space-y do pai aplica).
 const STICKY_FOOTER =
-  'sticky bottom-[calc(-1.25rem-env(safe-area-inset-bottom))] z-10 -mx-5 !mb-[calc(-1.25rem-env(safe-area-inset-bottom))] border-t border-white/[0.06] bg-surface px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 sm:-bottom-6 sm:-mx-6 sm:!-mb-6 sm:px-6 sm:pb-6';
+  'sticky bottom-[calc(-1.25rem-env(safe-area-inset-bottom))] z-10 -mx-5 !mb-[calc(-1.25rem-env(safe-area-inset-bottom))] border-t border-white/[0.06] bg-background px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 sm:-bottom-6 sm:-mx-6 sm:!-mb-6 sm:px-6 sm:pb-6';
 
 const Switch = ({ checked }: { checked: boolean }) => (
   <span className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition-colors ${checked ? 'bg-primary' : 'bg-white/15'}`} aria-hidden="true">
@@ -871,7 +871,7 @@ const ManualSaleDialog = ({
         if (!submitting && !savingClient) onClose();
       }}
       title="Registrar venda manual"
-      panelClassName="w-full sm:w-[min(900px,96vw)] lg:w-[min(1180px,94vw)]"
+      panelClassName="w-full bg-background sm:w-[min(900px,96vw)] lg:w-[min(1180px,94vw)]"
     >
       <div className="space-y-6">
         <ol className="flex items-center gap-3 text-[13px]" aria-label="Etapas">

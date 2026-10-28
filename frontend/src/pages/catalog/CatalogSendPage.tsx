@@ -66,7 +66,7 @@ const formatFixedDisplay = (digits: string): string => {
 // Rodapé do modal sempre visível: compensa o padding da área de rolagem do ModalShell
 // (o ! na margem vence o margin-bottom: 0 que o space-y do pai aplica).
 const STICKY_FOOTER =
-  'sticky bottom-[calc(-1.25rem-env(safe-area-inset-bottom))] z-10 -mx-5 !mb-[calc(-1.25rem-env(safe-area-inset-bottom))] border-t border-line bg-surface px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 sm:-bottom-6 sm:-mx-6 sm:!-mb-6 sm:px-6 sm:pb-6';
+  'sticky bottom-[calc(-1.25rem-env(safe-area-inset-bottom))] z-10 -mx-5 !mb-[calc(-1.25rem-env(safe-area-inset-bottom))] border-t border-line bg-background px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 sm:-bottom-6 sm:-mx-6 sm:!-mb-6 sm:px-6 sm:pb-6';
 
 const Thumb = ({ src, size = 'md' }: { src?: string; size?: 'sm' | 'md' }) => {
   const box = size === 'sm' ? 'h-8 w-8' : 'h-10 w-10';
@@ -632,7 +632,7 @@ const CatalogSendPage = () => {
           if (!sending) setModalOpen(false);
         }}
         title="Enviar catálogo ao cliente"
-        panelClassName="w-full sm:w-[min(620px,96vw)] lg:w-[min(860px,94vw)]"
+        panelClassName="w-full bg-background sm:w-[min(620px,96vw)] lg:w-[min(860px,94vw)]"
       >
         <div className="space-y-7">
           {/* Produtos selecionados */}

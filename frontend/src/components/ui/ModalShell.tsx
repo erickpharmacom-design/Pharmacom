@@ -15,6 +15,8 @@ interface ModalShellProps {
 
 // Largura vinda de quem chama (ex.: "w-[min(560px,94vw)]") substitui a largura padrão.
 const hasCustomWidth = (className?: string) => /(^|\s)(\w+:)?(max-)?w-/.test(className ?? '');
+// Fundo vindo de quem chama (ex.: "bg-background") substitui o bg-surface padrão.
+const hasCustomBackground = (className?: string) => /(^|\s)bg-/.test(className ?? '');
 
 /**
  * Painel flutuante limpo: superfície única, sem bordas internas.
@@ -64,8 +66,9 @@ const ModalShell = ({
     >
       <div
         className={clsx(
-          'sheet-enter flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] min-h-0 flex-col overflow-hidden rounded-t-2xl bg-surface text-text-primary shadow-elevated ring-1 ring-white/[0.06] sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl',
+          'sheet-enter flex max-h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] min-h-0 flex-col overflow-hidden rounded-t-2xl text-text-primary shadow-elevated ring-1 ring-white/[0.06] sm:max-h-[calc(100dvh-3rem)] sm:rounded-xl',
           widthClassName,
+          !hasCustomBackground(panelClassName) && 'bg-surface',
           panelClassName
         )}
         role="dialog"
