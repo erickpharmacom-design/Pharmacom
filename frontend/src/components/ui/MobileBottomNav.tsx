@@ -1,34 +1,46 @@
 import clsx from 'clsx';
+import { MoreHorizontal } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { navItems } from '@/constants/nav';
 
-const MobileBottomNav = () => {
+interface MobileBottomNavProps {
+  onOpenMore: () => void;
+  moreOpen?: boolean;
+}
+
+const primaryItems = navItems.filter((item) => item.mobilePrimary);
+const moreItems = navItems.filter((item) => !item.mobilePrimary);
+
+// Barra de abas do iOS: material translúcido, 4 destinos + "Mais", acima da área segura.
+const MobileBottomNav = ({ onOpenMore, moreOpen = false }: MobileBottomNavProps) => {
   const location = useLocation();
+  const moreActive = moreOpen || moreItems.some((item) => location.pathname.startsWith(item.path));
+
+  const itemCls = (active: boolean) =>
+    clsx(
+      'flex h-[3.25rem] min-w-0 flex-col items-center justify-center gap-[3px] text-[10.5px] font-medium tracking-[0.01em]',
+      active ? 'text-primary' : 'text-text-secondary'
+    );
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0d1522]/95 shadow-[0_-8px_24px_rgba(0,0,0,0.28)] backdrop-blur-xl lg:hidden">
-      <div
-        className="mx-auto grid max-w-full gap-1 px-2 pb-[calc(0.55rem+env(safe-area-inset-bottom))] pt-2"
-        style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
-      >
-        {navItems.map((item) => {
-          const active = location.pathname.startsWith(item.path);
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 select-none border-t border-line bg-background/80 backdrop-blur-xl backdrop-saturate-150 lg:hidden"
+      aria-label="Navegação principal"
+    >
+      <div className="mx-auto grid max-w-lg grid-cols-5 px-1 pb-[env(safe-area-inset-bottom)]">
+        {primaryItems.map((item) => {
+          const active = !moreOpen && location.pathname.startsWith(item.path);
           return (
-            <Link
-              key={item.path}
-              to={item.path}
-              className={clsx(
-                'flex min-h-[3.8rem] min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[10px] font-medium leading-tight transition',
-                active
-                  ? 'bg-primary/18 text-primary'
-                  : 'text-text-secondary hover:bg-white/7 hover:text-white'
-              )}
-            >
-              <item.icon className="h-4 w-4 shrink-0" />
-              <span className="max-w-full break-words text-center">{item.label}</span>
+            <Link key={item.path} to={item.path} className={itemCls(active)} aria-current={active ? 'page' : undefined}>
+              <item.icon className="h-6 w-6" strokeWidth={active ? 2.1 : 1.7} />
+              <span className="max-w-full truncate">{item.label}</span>
             </Link>
           );
         })}
+        <button type="button" onClick={onOpenMore} className={itemCls(moreActive)} aria-haspopup="dialog" aria-expanded={moreOpen}>
+          <MoreHorizontal className="h-6 w-6" strokeWidth={moreActive ? 2.1 : 1.7} />
+          <span>Mais</span>
+        </button>
       </div>
     </nav>
   );

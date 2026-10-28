@@ -72,7 +72,7 @@ const AthleteAcquisitionPieChart = ({ sales }: AthleteAcquisitionPieChartProps) 
 
   if (slices.length === 0) {
     return (
-      <div className="flex h-[152px] items-center justify-center text-center text-[11px] text-text-secondary/40">
+      <div className="flex h-[152px] items-center justify-center text-center text-[13px] text-text-secondary">
         Sem produtos para exibir.
       </div>
     );
@@ -88,7 +88,7 @@ const AthleteAcquisitionPieChart = ({ sales }: AthleteAcquisitionPieChartProps) 
           <Tooltip
             content={
               <div className="flex flex-col gap-0.5">
-                <span className="font-semibold text-white">{slices[0].label}</span>
+                <span className="font-semibold text-text-primary">{slices[0].label}</span>
                 <span className="tabular-nums">{formatCurrency(slices[0].value)}</span>
               </div>
             }
@@ -97,11 +97,10 @@ const AthleteAcquisitionPieChart = ({ sales }: AthleteAcquisitionPieChartProps) 
               cx={50}
               cy={50}
               r={RADIUS}
-              fill={slices[0].color}
+              style={{ fill: slices[0].color, transformOrigin: '50px 50px', cursor: 'pointer' }}
               initial={{ scale: 0, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.35, ease: 'easeOut' }}
-              style={{ transformOrigin: '50px 50px', cursor: 'pointer' }}
             />
           </Tooltip>
         ) : (
@@ -115,22 +114,21 @@ const AthleteAcquisitionPieChart = ({ sales }: AthleteAcquisitionPieChartProps) 
                 key={slice.id}
                 content={
                   <div className="flex flex-col gap-0.5">
-                    <span className="font-semibold text-white">{slice.label}</span>
+                    <span className="font-semibold text-text-primary">{slice.label}</span>
                     <span className="tabular-nums">{formatCurrency(slice.value)}</span>
-                    <span className="tabular-nums text-text-secondary/70">{formatPct(slice.pct)} do total</span>
+                    <span className="tabular-nums text-text-secondary">{formatPct(slice.pct)} do total</span>
                   </div>
                 }
               >
                 <motion.path
                   d={describeWedge(50, 50, RADIUS, startDeg, endDeg)}
-                  fill={slice.color}
-                  stroke="#0b1420"
+                  className="stroke-surface"
                   strokeWidth={1}
                   initial={{ scale: 0, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   transition={{ duration: 0.3, delay: index * 0.04, ease: 'easeOut' }}
                   whileHover={{ scale: 1.04 }}
-                  style={{ transformOrigin: '50px 50px', cursor: 'pointer' }}
+                  style={{ fill: slice.color, transformOrigin: '50px 50px', cursor: 'pointer' }}
                 />
               </Tooltip>
             );
@@ -138,12 +136,12 @@ const AthleteAcquisitionPieChart = ({ sales }: AthleteAcquisitionPieChartProps) 
         )}
       </svg>
 
-      <ul className="flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px]">
+      <ul className="flex max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[12.5px]">
         {slices.map((slice) => (
           <li key={slice.id} className="flex min-w-0 items-center gap-1.5">
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: slice.color }} />
-            <span className="max-w-[100px] truncate text-text-secondary/60">{slice.label}</span>
-            <span className="shrink-0 tabular-nums text-text-secondary/40">{formatPct(slice.pct)}</span>
+            <span className="max-w-[120px] truncate text-text-secondary">{slice.label}</span>
+            <span className="shrink-0 tabular-nums text-text-muted">{formatPct(slice.pct)}</span>
           </li>
         ))}
       </ul>

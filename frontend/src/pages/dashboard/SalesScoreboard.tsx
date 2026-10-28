@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Check, ChevronDown, CreditCard, Crown, Flame, Rocket,
-  Settings2, Star, Target, TrendingDown, TrendingUp, Trophy, Users, Zap,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import clsx from 'clsx';
+import { ArrowDownRight, ArrowUpRight, Check, ChevronDown, Flame, Settings2 } from 'lucide-react';
 import { formatCurrency } from '@/utils/format';
 import type { SalesScoreboardData } from '@/services/orders.service';
 import { errorMessage, useSalesScoreboard } from './dashboardQueries';
@@ -33,13 +31,13 @@ const formatDayMonth = (iso: string) =>
 type SectionKey = 'goal' | 'chart' | 'stats' | 'payments' | 'records' | 'topProducts' | 'topClients';
 
 const SECTION_META: { key: SectionKey; label: string; hint: string }[] = [
-  { key: 'goal', label: 'Barra da meta', hint: 'progresso vs mês passado' },
-  { key: 'chart', label: 'Corrida acumulada', hint: 'gráfico mês a mês' },
-  { key: 'stats', label: 'Indicadores rápidos', hint: 'projeção, ticket, clientes...' },
-  { key: 'payments', label: 'Pagamentos & extras', hint: 'PIX vs cartão, frete, seguro' },
-  { key: 'records', label: 'Recordes', hint: 'melhores marcas históricas' },
-  { key: 'topProducts', label: 'Top produtos', hint: 'campeões do mês' },
-  { key: 'topClients', label: 'Top clientes', hint: 'quem mais comprou' },
+  { key: 'goal', label: 'Barra da meta', hint: 'Progresso vs mês passado' },
+  { key: 'chart', label: 'Corrida acumulada', hint: 'Gráfico mês a mês' },
+  { key: 'stats', label: 'Indicadores rápidos', hint: 'Projeção, ticket, clientes...' },
+  { key: 'payments', label: 'Pagamentos e extras', hint: 'PIX vs cartão, frete, seguro' },
+  { key: 'records', label: 'Recordes', hint: 'Melhores marcas históricas' },
+  { key: 'topProducts', label: 'Top produtos', hint: 'Campeões do mês' },
+  { key: 'topClients', label: 'Top clientes', hint: 'Quem mais comprou' },
 ];
 
 type SectionsState = Record<SectionKey, boolean>;
@@ -169,54 +167,46 @@ const RaceChart = ({ data, goal }: { data: SalesScoreboardData; goal: number }) 
 
   return (
     <div className={hoveredPoint ? 'relative z-30' : 'relative'}>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-4 text-[11px]">
-          <span className="flex items-center gap-1.5 font-medium text-[#7dd3fc]">
-            <span className="h-[3px] w-4 rounded-full bg-[#38bdf8]" />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12.5px]">
+        <div className="flex items-center gap-4">
+          <span className="flex items-center gap-1.5 text-text-primary">
+            <span className="h-[2px] w-4 rounded-full bg-primary" aria-hidden="true" />
             {monthLabel(data.reference.current_month)}
           </span>
-          <span className="flex items-center gap-1.5 text-text-secondary/55">
-            <span className="h-[3px] w-4 rounded-full bg-white/25" style={{ backgroundImage: 'repeating-linear-gradient(90deg, rgba(255,255,255,0.4) 0 3px, transparent 3px 6px)' }} />
+          <span className="flex items-center gap-1.5 text-text-secondary">
+            <span className="w-4 border-t border-dashed border-text-secondary" aria-hidden="true" />
             {monthLabel(data.reference.previous_month)}
           </span>
         </div>
-        <span className="text-[10px] text-text-secondary/40">
-          linha de chegada: {formatCompactBRL(finish)}
+        <span className="flex items-center gap-1.5 tabular-nums text-text-muted">
+          <span className="w-4 border-t border-dotted border-warn/70" aria-hidden="true" />
+          Linha de chegada: {formatCompactBRL(finish)}
         </span>
       </div>
 
       <svg viewBox={`0 0 ${W} ${H}`} className="relative z-30 w-full overflow-visible" role="img" aria-label="Faturamento acumulado: mês atual vs mês anterior">
-        <defs>
-          <linearGradient id="scoreboard-area" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
+        {/* linha de base */}
+        <line x1={PAD_L} x2={W - PAD_R} y1={H - PAD_B} y2={H - PAD_B} className="stroke-line" strokeWidth="1" />
 
         {/* linha de chegada (meta do mês) */}
         {finish > 0 && (
-          <line x1={PAD_L} x2={W - PAD_R} y1={y(finish)} y2={y(finish)} stroke="#f59e0b" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="2 4" />
+          <line x1={PAD_L} x2={W - PAD_R} y1={y(finish)} y2={y(finish)} className="stroke-warn" strokeOpacity="0.5" strokeWidth="1" strokeDasharray="2 4" />
         )}
 
         {/* mês anterior */}
         {prev.length > 1 && (
-          <polyline points={prevPoints} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1.5" strokeDasharray="4 4" strokeLinejoin="round" strokeLinecap="round" />
+          <polyline points={prevPoints} fill="none" className="stroke-text-secondary" strokeOpacity="0.55" strokeWidth="1.5" strokeDasharray="4 4" strokeLinejoin="round" strokeLinecap="round" />
         )}
 
         {/* mês atual */}
-        {areaPath && <path d={areaPath} fill="url(#scoreboard-area)" />}
+        {areaPath && <path d={areaPath} className="fill-primary" fillOpacity="0.08" />}
         {cur.length > 1 && (
-          <polyline points={curPoints} fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+          <polyline points={curPoints} fill="none" className="stroke-primary" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
         )}
 
         {/* ponto de "você está aqui" */}
         {last && (
-          <>
-            <circle cx={x(last.day)} cy={y(last.cumulative_revenue)} r="7" fill="#38bdf8" opacity="0.25">
-              <animate attributeName="r" values="5;9;5" dur="2s" repeatCount="indefinite" />
-            </circle>
-            <circle cx={x(last.day)} cy={y(last.cumulative_revenue)} r="3.5" fill="#38bdf8" stroke="#0b1622" strokeWidth="1.5" />
-          </>
+          <circle cx={x(last.day)} cy={y(last.cumulative_revenue)} r="3.5" className="fill-primary stroke-background" strokeWidth="1.5" />
         )}
 
         {/* hotspots para hover sem poluir o gráfico */}
@@ -235,19 +225,12 @@ const RaceChart = ({ data, goal }: { data: SalesScoreboardData; goal: number }) 
             />
             {hoveredDay === point.day && (
               <>
+                <line x1={x(point.day)} x2={x(point.day)} y1={PAD_T} y2={H - PAD_B} className="stroke-line" strokeWidth="1" />
                 <circle
                   cx={x(point.day)}
                   cy={y(point.cumulative_revenue)}
-                  r="7"
-                  fill="#38bdf8"
-                  opacity="0.25"
-                />
-                <circle
-                  cx={x(point.day)}
-                  cy={y(point.cumulative_revenue)}
-                  r="4.5"
-                  fill="#38bdf8"
-                  stroke="#0b1622"
+                  r="4"
+                  className="fill-primary stroke-background"
                   strokeWidth="1.5"
                 />
               </>
@@ -263,24 +246,23 @@ const RaceChart = ({ data, goal }: { data: SalesScoreboardData; goal: number }) 
               y={tooltipY}
               width={tooltipWidth}
               height={tooltipHeight}
-              rx="10"
-              fill="rgba(11,22,34,0.96)"
-              stroke="rgba(255,255,255,0.10)"
+              rx="8"
+              className="fill-surface-raised stroke-white/[0.06]"
             />
-            <text x={tooltipX + 10} y={tooltipY + 15} fontSize="9" fill="rgba(191,219,254,0.72)" style={{ textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+            <text x={tooltipX + 10} y={tooltipY + 15} fontSize="9.5" className="fill-text-secondary">
               Dia {hoveredPoint.day}
             </text>
-            <text x={tooltipX + 10} y={tooltipY + 29} fontSize="10" fill="#7dd3fc">
+            <text x={tooltipX + 10} y={tooltipY + 29} fontSize="10" className="fill-primary">
               {monthLabel(data.reference.current_month)}: {formatCompactBRL(hoveredPoint.cumulative_revenue)}
             </text>
-            <text x={tooltipX + 10} y={tooltipY + 42} fontSize="10" fill="rgba(255,255,255,0.72)">
+            <text x={tooltipX + 10} y={tooltipY + 42} fontSize="10" className="fill-text-primary">
               {monthLabel(data.reference.previous_month)}: {formatCompactBRL(hoveredPrevRevenue)}
             </text>
             <text
               x={tooltipX + 10}
               y={tooltipY + 55}
               fontSize="10"
-              fill={hoveredDelta >= 0 ? '#86efac' : '#fda4af'}
+              className={hoveredDelta >= 0 ? 'fill-ok' : 'fill-danger'}
             >
               Diferença: {hoveredDelta >= 0 ? '+' : '-'}{formatCompactBRL(Math.abs(hoveredDelta))}
             </text>
@@ -289,7 +271,7 @@ const RaceChart = ({ data, goal }: { data: SalesScoreboardData; goal: number }) 
 
         {/* eixo de dias */}
         {dayTicks.map((d) => (
-          <text key={d} x={x(d)} y={H - 6} textAnchor="middle" fontSize="9" fill="rgba(148,163,184,0.45)">
+          <text key={d} x={x(d)} y={H - 4} textAnchor="middle" fontSize="9" className="fill-text-muted">
             {d}
           </text>
         ))}
@@ -309,69 +291,65 @@ const GoalBar = ({ pct, beaten }: { pct: number; beaten: boolean }) => {
   }, [clamped]);
 
   return (
-    <div className="relative h-3.5 overflow-hidden rounded-full bg-white/[0.06] ring-1 ring-inset ring-white/[0.06]">
+    <div className="relative h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
       <div
-        className={[
-          'h-full rounded-full transition-[width] duration-1000 ease-out',
-          beaten
-            ? 'bg-gradient-to-r from-emerald-500 to-emerald-300 shadow-[0_0_14px_rgba(52,211,153,0.55)]'
-            : 'bg-gradient-to-r from-sky-600 via-sky-400 to-cyan-300 shadow-[0_0_12px_rgba(56,189,248,0.4)]',
-        ].join(' ')}
+        className={clsx('h-full rounded-full transition-[width] duration-1000 ease-out', beaten ? 'bg-ok' : 'bg-primary')}
         style={{ width: `${width}%` }}
       />
       {/* marcos de 25/50/75% */}
       {[25, 50, 75].map((m) => (
-        <span key={m} className="absolute top-0 h-full w-px bg-white/15" style={{ left: `${m}%` }} />
+        <span key={m} className="absolute top-0 h-full w-px bg-background" style={{ left: `${m}%` }} />
       ))}
     </div>
   );
 };
 
-// ─── Chip de variação ─────────────────────────────────────────────────────────
+// ─── Variação (texto colorido, sem chip) ──────────────────────────────────────
 
-const DeltaChip = ({ pct, label }: { pct: number | null; label?: string }) => {
+const Delta = ({ pct, label }: { pct: number | null; label?: string }) => {
   if (pct === null) {
-    return <span className="text-[11px] text-text-secondary/40">sem base de comparação</span>;
+    return <span className="text-[13px] text-text-muted">Sem base de comparação</span>;
   }
   const up = pct >= 0;
+  const Icon = up ? ArrowUpRight : ArrowDownRight;
   return (
-    <span
-      className={[
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset',
-        up ? 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/25' : 'bg-rose-500/10 text-rose-300 ring-rose-500/25',
-      ].join(' ')}
-    >
-      {up ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-      {up ? '+' : ''}{pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%
-      {label && <span className="font-normal opacity-70">{label}</span>}
+    <span className="inline-flex items-center gap-1 text-[13px] tabular-nums">
+      <span className={clsx('inline-flex items-center gap-0.5 font-medium', up ? 'text-ok' : 'text-danger')}>
+        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+        {up ? '+' : ''}{pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%
+      </span>
+      {label && <span className="text-text-secondary">{label}</span>}
     </span>
   );
 };
 
-// ─── Mini-stat ────────────────────────────────────────────────────────────────
+// ─── Indicador (número sem caixa) ─────────────────────────────────────────────
 
-const MiniStat = ({ icon, label, value, helper, tone = 'default' }: {
-  icon: React.ReactNode;
+const MiniStat = ({ label, value, helper, tone = 'default' }: {
   label: string;
   value: string;
   helper?: string;
-  tone?: 'default' | 'hot' | 'good';
+  tone?: 'default' | 'good';
 }) => (
-  <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-    <div className="flex items-center gap-1.5">
-      <span className={[
-        tone === 'hot' ? 'text-orange-400' : tone === 'good' ? 'text-emerald-400' : 'text-[#5a8ab0]',
-      ].join(' ')}>
-        {icon}
-      </span>
-      <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">{label}</span>
-    </div>
-    <p className="mt-1.5 text-[15px] font-semibold leading-none tabular-nums text-white">{value}</p>
-    {helper && <p className="mt-1 text-[10px] leading-snug text-text-secondary/50">{helper}</p>}
+  <div className="min-w-0 lg:border-l lg:border-line lg:pl-5 lg:first:border-l-0 lg:first:pl-0">
+    <p className="truncate text-[13px] text-text-secondary">{label}</p>
+    <p className={clsx('mt-1 truncate text-xl font-semibold tabular-nums', tone === 'good' ? 'text-ok' : 'text-text-primary')}>
+      {value}
+    </p>
+    {helper && <p className="mt-0.5 text-[12.5px] leading-snug text-text-muted">{helper}</p>}
   </div>
 );
 
-const MEDALS = ['🥇', '🥈', '🥉', '4º', '5º'];
+// ─── Lista aberta (recordes, top produtos, top clientes) ──────────────────────
+
+const ListBlock = ({ title, children }: { title: string; children: ReactNode }) => (
+  <div className="min-w-0">
+    <h3 className="border-b border-line pb-2 text-[13px] font-medium text-text-primary">{title}</h3>
+    {children}
+  </div>
+);
+
+const listRowCls = 'flex min-w-0 items-center gap-3 border-b border-line py-2.5 last:border-b-0';
 
 // ─── Popover de personalização ────────────────────────────────────────────────
 
@@ -387,41 +365,43 @@ const SettingsPopover = ({ sections, onToggle }: {
         type="button"
         onClick={() => setOpen((o) => !o)}
         title="Personalizar placar"
-        className={[
-          'flex h-6 w-6 items-center justify-center rounded-md transition active:scale-95',
-          open ? 'bg-white/[0.09] text-white' : 'text-text-secondary/50 hover:bg-white/[0.07] hover:text-white',
-        ].join(' ')}
+        aria-label="Personalizar placar"
+        aria-expanded={open}
+        className={clsx(
+          'flex h-9 w-9 items-center justify-center rounded-lg transition-colors',
+          open ? 'bg-white/[0.06] text-text-primary' : 'text-text-secondary hover:bg-white/[0.06] hover:text-text-primary'
+        )}
       >
-        <Settings2 className="h-3.5 w-3.5" />
+        <Settings2 className="h-4 w-4" />
       </button>
 
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-8 z-50 w-60 rounded-xl border border-white/10 bg-[#0b1622] p-1.5 shadow-2xl shadow-black/70">
-            <p className="px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">
-              Mostrar no placar
-            </p>
+          <div className="absolute right-0 top-10 z-50 w-64 rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]">
+            <p className="px-2.5 pb-1 pt-2 text-[12.5px] text-text-secondary">Mostrar no placar</p>
             {SECTION_META.map(({ key, label, hint }) => {
               const on = sections[key];
               return (
                 <button
                   key={key}
                   type="button"
+                  role="checkbox"
+                  aria-checked={on}
                   onClick={() => onToggle(key)}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-white/[0.05]"
+                  className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]"
                 >
                   <span
-                    className={[
-                      'flex h-4 w-4 shrink-0 items-center justify-center rounded ring-1 ring-inset transition',
-                      on ? 'bg-sky-500/90 ring-sky-400/50' : 'bg-white/[0.04] ring-white/15',
-                    ].join(' ')}
+                    className={clsx(
+                      'flex h-4 w-4 shrink-0 items-center justify-center rounded transition-colors',
+                      on ? 'bg-primary text-background' : 'ring-1 ring-inset ring-white/20'
+                    )}
                   >
-                    {on && <Check className="h-3 w-3 text-white" strokeWidth={3} />}
+                    {on && <Check className="h-3 w-3" strokeWidth={3} />}
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-[12px] font-medium leading-tight text-[#dce8f8]">{label}</span>
-                    <span className="block truncate text-[10px] leading-tight text-text-secondary/40">{hint}</span>
+                    <span className="block text-sm leading-tight text-text-primary">{label}</span>
+                    <span className="block truncate text-[12px] leading-tight text-text-muted">{hint}</span>
                   </span>
                 </button>
               );
@@ -492,12 +472,10 @@ const SalesScoreboard = () => {
 
   if (loading) {
     return (
-      <section className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-5">
-        <div className="animate-pulse space-y-4">
-          <div className="h-3 w-40 rounded bg-white/[0.06]" />
-          <div className="h-9 w-56 rounded bg-white/[0.08]" />
-          <div className="h-3.5 w-full rounded-full bg-white/[0.05]" />
-          <div className="h-40 w-full rounded-lg bg-white/[0.04]" />
+      <section className="border-t border-line py-4" aria-busy="true" aria-label="Carregando placar">
+        <div className="flex animate-pulse items-center gap-4">
+          <div className="h-4 w-36 rounded bg-white/[0.06]" />
+          <div className="h-4 w-48 rounded bg-white/[0.04]" />
         </div>
       </section>
     );
@@ -505,10 +483,10 @@ const SalesScoreboard = () => {
 
   if (error || !data || !derived) {
     return (
-      <section className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-5">
-        <p className="text-[13px] text-text-secondary/55">
+      <section className="border-t border-line py-4">
+        <p className="text-sm text-text-secondary">
           {error ?? 'Placar indisponível.'}{' '}
-          <button type="button" onClick={() => void refetch()} className="font-medium text-[#7dd3fc] hover:underline">
+          <button type="button" onClick={() => void refetch()} className="font-medium text-primary hover:underline">
             Tentar de novo
           </button>
         </p>
@@ -519,63 +497,47 @@ const SalesScoreboard = () => {
   const curLabel = monthLabel(data.reference.current_month);
   const prevLabel = monthLabel(data.reference.previous_month);
   const { hasGoal, beaten, pct, gap, runRate, willBeat, goal, dailyNeeded, bestDayThisMonth, pix, card, cash, payTotal, pixPct, cardPct, cashPct } = derived;
-
-  const sectionClass = [
-    'overflow-hidden rounded-xl border transition-colors duration-700',
-    beaten
-      ? 'border-emerald-400/25 bg-gradient-to-br from-emerald-500/[0.07] via-white/[0.02] to-transparent'
-      : 'border-white/[0.07] bg-gradient-to-br from-sky-500/[0.05] via-white/[0.02] to-transparent',
-  ].join(' ');
+  const pctLabel = (value: number, digits = 0) => `${value.toLocaleString('pt-BR', { maximumFractionDigits: digits })}%`;
 
   // ── Modo minimizado: uma linha com o essencial ──────────────────────────────
   if (collapsed) {
     return (
-      <section className={sectionClass}>
+      <section className="border-t border-line">
         <button
           type="button"
           onClick={toggleCollapsed}
           title="Expandir placar"
-          className="flex w-full flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 text-left transition hover:bg-white/[0.02]"
+          aria-expanded={false}
+          className="group flex min-h-[56px] w-full items-center gap-3 py-3 text-left"
         >
-          <span className="flex items-center gap-2">
-            <Trophy className={['h-4 w-4', beaten ? 'text-emerald-300' : 'text-amber-300/80'].join(' ')} />
-            <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-white/85">{curLabel}</span>
-          </span>
-
-          <span className="text-[17px] font-bold tabular-nums text-white">
-            {goal > 0
-              ? `${formatCurrency(data.current_month.revenue)} / ${formatCurrency(goal)}`
-              : formatCurrency(data.current_month.revenue)}
-          </span>
-
-          <DeltaChip pct={data.comparison.same_day_revenue_change_pct} />
-
-          {goal > 0 && (
-            <span className={['text-[11px] font-semibold tabular-nums', beaten ? 'text-emerald-300' : 'text-[#7dd3fc]'].join(' ')}>
-              {beaten
-                ? '🏆 Meta batida'
-                : `${pct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}% da meta`}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="text-[15px] font-semibold text-text-primary">Placar de {curLabel.toLowerCase()}</span>
+            <span className="text-[15px] font-medium tabular-nums text-text-primary">
+              {goal > 0
+                ? <>{formatCurrency(data.current_month.revenue)} <span className="font-normal text-text-muted">/ {formatCurrency(goal)}</span></>
+                : formatCurrency(data.current_month.revenue)}
             </span>
-          )}
-
-          {data.streak_days > 1 && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-300">
-              <Flame className="h-3 w-3" />
-              {data.streak_days}d
-            </span>
-          )}
-
-          <span className="ml-auto flex items-center gap-1 text-[10px] text-text-secondary/45">
-            <span className="hidden sm:inline">expandir</span>
-            <ChevronDown className="h-3.5 w-3.5" />
+            <Delta pct={data.comparison.same_day_revenue_change_pct} />
+            {goal > 0 && (
+              <span className={clsx('text-[13px] tabular-nums', beaten ? 'text-ok' : 'text-text-secondary')}>
+                {beaten ? 'Meta batida' : `${pctLabel(pct)} da meta`}
+              </span>
+            )}
+            {data.streak_days > 1 && (
+              <span className="inline-flex items-center gap-1 text-[13px] tabular-nums text-text-secondary">
+                <Flame className="h-3.5 w-3.5 text-warn" aria-hidden="true" />
+                {data.streak_days} dias seguidos
+              </span>
+            )}
           </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-text-secondary transition-colors group-hover:text-text-primary" aria-hidden="true" />
         </button>
 
         {/* barra fininha de progresso mesmo minimizado */}
         {goal > 0 && (
-          <div className="h-1 w-full bg-white/[0.04]">
+          <div className="-mt-1 mb-3 h-[3px] w-full overflow-hidden rounded-full bg-white/[0.06]">
             <div
-              className={['h-full transition-[width] duration-700', beaten ? 'bg-emerald-400/80' : 'bg-sky-400/70'].join(' ')}
+              className={clsx('h-full rounded-full transition-[width] duration-700', beaten ? 'bg-ok' : 'bg-primary')}
               style={{ width: `${Math.min(pct, 100)}%` }}
             />
           </div>
@@ -589,313 +551,267 @@ const SalesScoreboard = () => {
     bottomCards >= 3 ? 'grid-cols-1 lg:grid-cols-3' : bottomCards === 2 ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1';
 
   return (
-    <section className={`${sectionClass} p-5`}>
+    <section className="border-t border-line pb-8">
       {/* Cabeçalho */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Trophy className={['h-4 w-4', beaten ? 'text-emerald-300' : 'text-amber-300/80'].join(' ')} />
-          <h2 className="text-[13px] font-bold uppercase tracking-[0.12em] text-white/90">
-            {curLabel} <span className="font-medium text-text-secondary/45">vs</span> {prevLabel}
+      <div className="flex min-h-[56px] items-center justify-between gap-3 py-2">
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          title="Minimizar placar"
+          aria-expanded
+          className="group flex min-w-0 items-center gap-2 py-1 text-left"
+        >
+          <h2 className="truncate text-[15px] font-semibold text-text-primary">
+            {curLabel} <span className="font-normal text-text-secondary">vs</span> {prevLabel.toLowerCase()}
           </h2>
-        </div>
-        <div className="flex items-center gap-2">
+          <ChevronDown className="h-4 w-4 shrink-0 rotate-180 text-text-secondary transition-colors group-hover:text-text-primary" aria-hidden="true" />
+        </button>
+        <div className="flex shrink-0 items-center gap-3">
           {data.streak_days > 1 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-semibold text-orange-300 ring-1 ring-inset ring-orange-500/25">
-              <Flame className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1 text-[13px] tabular-nums text-text-secondary">
+              <Flame className="h-3.5 w-3.5 text-warn" aria-hidden="true" />
               <span className="hidden sm:inline">{data.streak_days} dias seguidos vendendo</span>
-              <span className="sm:hidden">{data.streak_days}d vendendo</span>
+              <span className="sm:hidden">{data.streak_days} dias</span>
             </span>
           )}
-          <span className="hidden rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] text-text-secondary/50 ring-1 ring-inset ring-white/[0.06] sm:inline">
-            dia {data.reference.day_of_month} de {data.reference.days_in_month}
+          <span className="hidden text-[13px] tabular-nums text-text-muted sm:inline">
+            Dia {data.reference.day_of_month} de {data.reference.days_in_month}
           </span>
           <SettingsPopover sections={sections} onToggle={toggleSection} />
-          <button
-            type="button"
-            onClick={toggleCollapsed}
-            title="Minimizar placar"
-            className="flex h-6 w-6 items-center justify-center rounded-md text-text-secondary/50 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
-          >
-            <ChevronDown className="h-3.5 w-3.5 rotate-180" />
-          </button>
         </div>
       </div>
 
-      {/* Faturamento + comparação justa */}
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text-secondary/45">
-            Faturamento de {curLabel}
-          </p>
-          <p className="mt-1 text-[28px] font-bold leading-none tabular-nums text-white sm:text-[40px]">
-            {formatCurrency(animatedRevenue)}
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <DeltaChip
-              pct={data.comparison.same_day_revenue_change_pct}
-              label={`vs ${prevLabel.toLowerCase()} até o dia ${data.reference.day_of_month}`}
-            />
-            <DeltaChip
-              pct={data.comparison.same_day_orders_change_pct}
-              label="em pedidos"
-            />
-          </div>
-        </div>
-
-        <div className="text-left sm:text-right">
-          {beaten ? (
-            <p className="text-[15px] font-bold text-emerald-300">
-              🏆 Meta do mês batida!
-            </p>
-          ) : goal > 0 ? (
-            <p className="text-[12px] text-text-secondary/55">
-              Faltam <span className="font-bold text-white">{formatCurrency(Math.max(gap, 0))}</span> pra bater a meta
-            </p>
-          ) : (
-            <p className="text-[12px] text-text-secondary/45">Nenhuma meta mensal definida para este mês.</p>
-          )}
-
-          <div className="mt-0.5 flex items-center gap-1.5 text-[10px] tabular-nums text-text-secondary/40 sm:justify-end">
-            <span>meta do mês: {goal > 0 ? formatCurrency(goal) : '—'}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Barra da meta */}
-      {sections.goal && goal > 0 && (
-        <div className="mt-3">
-          <GoalBar pct={pct} beaten={beaten} />
-          <div className="mt-1.5 flex items-center justify-between text-[10px] tabular-nums text-text-secondary/45">
-            <span>
-              <span className={beaten ? 'font-bold text-emerald-300' : 'font-bold text-[#7dd3fc]'}>
-                {pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%
-              </span>{' '}
-              da meta do mês
-            </span>
-            <span>faltam {data.reference.days_remaining} dias no mês</span>
-          </div>
-        </div>
-      )}
-
-      {/* Corrida acumulada */}
-      {sections.chart && (
-        <div className="mt-5">
-          <RaceChart data={data} goal={goal} />
-        </div>
-      )}
-
-      {/* Mini-stats */}
-      {sections.stats && (
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-          <MiniStat
-            icon={<Rocket className="h-3.5 w-3.5" />}
-            label="Projeção do mês"
-            value={formatCompactBRL(runRate)}
-            helper={
-              hasGoal
-                ? willBeat
-                  ? 'nesse ritmo você bate a meta 🚀'
-                  : 'ritmo abaixo da meta — acelera!'
-                : 'no ritmo atual de vendas'
-            }
-            tone={willBeat && hasGoal ? 'good' : 'default'}
-          />
-          <MiniStat
-            icon={<Target className="h-3.5 w-3.5" />}
-            label="Meta diária"
-            value={beaten || dailyNeeded <= 0 ? '✅ Batida' : `${formatCompactBRL(dailyNeeded)}/dia`}
-            helper={
-              beaten
-                ? 'meta do mês concluída'
-                : 'pra bater a meta'
-            }
-            tone={beaten ? 'good' : 'default'}
-          />
-          <MiniStat
-            icon={<Zap className="h-3.5 w-3.5" />}
-            label="Pedidos"
-            value={`${data.current_month.orders}`}
-            helper={`${prevLabel.toLowerCase()} inteiro: ${data.previous_month.orders} · ticket ${formatCompactBRL(data.current_month.avg_ticket)}`}
-          />
-          <MiniStat
-            icon={<Crown className="h-3.5 w-3.5" />}
-            label="Clientes novos"
-            value={`${data.current_month.new_clients}`}
-            helper={`${data.current_month.unique_clients} clientes compraram no mês`}
-            tone={data.current_month.new_clients > 0 ? 'hot' : 'default'}
-          />
-          <MiniStat
-            icon={<Star className="h-3.5 w-3.5" />}
-            label="Melhor dia do mês"
-            value={bestDayThisMonth ? formatCompactBRL(bestDayThisMonth.revenue) : '—'}
-            helper={
-              bestDayThisMonth
-                ? `dia ${bestDayThisMonth.day} · ${bestDayThisMonth.orders} pedido${bestDayThisMonth.orders !== 1 ? 's' : ''}`
-                : 'nenhuma venda ainda'
-            }
-          />
-          <MiniStat
-            icon={<Users className="h-3.5 w-3.5" />}
-            label="Unidades vendidas"
-            value={`${data.current_month.units}`}
-            helper={`${prevLabel.toLowerCase()} inteiro: ${data.previous_month.units}`}
-          />
-        </div>
-      )}
-
-      {/* Mix de pagamento + extras */}
-      {sections.payments && (
-        <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">
-              <CreditCard className="h-3.5 w-3.5 text-[#5a8ab0]" />
-              Como o dinheiro entrou em {curLabel}
-            </p>
-            <p className="text-[10px] tabular-nums text-text-secondary/40">
-              frete {formatCurrency(data.current_month.shipping_total)} · seguro {formatCurrency(data.current_month.insurance_total)}
-            </p>
-          </div>
-
-          {payTotal > 0 ? (
-            <>
-              <div className="mt-2.5 flex h-3 overflow-hidden rounded-full ring-1 ring-inset ring-white/[0.06]">
-                <div
-                  className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-[width] duration-700"
-                  style={{ width: `${pixPct}%` }}
+      <div className="space-y-8 pt-2">
+        {/* Faturamento + comparação justa */}
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <div className="min-w-0">
+              <p className="text-[13px] text-text-secondary">Faturamento de {curLabel.toLowerCase()}</p>
+              <p className="mt-1 text-[32px] font-semibold leading-none tabular-nums tracking-[-0.01em] text-text-primary sm:text-[40px]">
+                {formatCurrency(animatedRevenue)}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+                <Delta
+                  pct={data.comparison.same_day_revenue_change_pct}
+                  label={`vs ${prevLabel.toLowerCase()} até o dia ${data.reference.day_of_month}`}
                 />
-                <div
-                  className="h-full bg-gradient-to-r from-violet-500 to-violet-400 transition-[width] duration-700"
-                  style={{ width: `${cardPct}%` }}
-                />
-                {cash > 0 ? (
-                  <div
-                    className="h-full bg-gradient-to-r from-amber-400 to-yellow-300 transition-[width] duration-700"
-                    style={{ width: `${cashPct}%` }}
-                  />
-                ) : null}
+                <Delta pct={data.comparison.same_day_orders_change_pct} label="em pedidos" />
               </div>
-              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] tabular-nums">
-                <span className="text-emerald-300">
-                  PIX <span className="font-semibold">{formatCurrency(pix)}</span>{' '}
-                  <span className="text-emerald-300/60">({pixPct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%)</span>
+            </div>
+
+            <div className="text-left sm:text-right">
+              {beaten ? (
+                <p className="text-[15px] font-semibold text-ok">Meta do mês batida</p>
+              ) : goal > 0 ? (
+                <p className="text-[13px] text-text-secondary">
+                  Faltam <span className="font-semibold tabular-nums text-text-primary">{formatCurrency(Math.max(gap, 0))}</span> para bater a meta
+                </p>
+              ) : (
+                <p className="text-[13px] text-text-secondary">Nenhuma meta mensal definida para este mês.</p>
+              )}
+              <p className="mt-0.5 text-[12.5px] tabular-nums text-text-muted">
+                Meta do mês: {goal > 0 ? formatCurrency(goal) : '—'}
+              </p>
+            </div>
+          </div>
+
+          {/* Barra da meta */}
+          {sections.goal && goal > 0 && (
+            <div>
+              <GoalBar pct={pct} beaten={beaten} />
+              <div className="mt-2 flex items-center justify-between gap-3 text-[12.5px] tabular-nums text-text-secondary">
+                <span>
+                  <span className={clsx('font-semibold', beaten ? 'text-ok' : 'text-text-primary')}>{pctLabel(pct, 1)}</span>{' '}
+                  da meta do mês
                 </span>
-                <span className="text-violet-300">
-                  Cartão <span className="font-semibold">{formatCurrency(card)}</span>{' '}
-                  <span className="text-violet-300/60">({cardPct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%)</span>
-                </span>
-                {cash > 0 ? (
-                  <span className="text-amber-200">
-                    Dinheiro <span className="font-semibold">{formatCurrency(cash)}</span>{' '}
-                    <span className="text-amber-200/60">({cashPct.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%)</span>
+                <span className="text-text-muted">Faltam {data.reference.days_remaining} dias no mês</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Corrida acumulada */}
+        {sections.chart && <RaceChart data={data} goal={goal} />}
+
+        {/* Indicadores rápidos */}
+        {sections.stats && (
+          <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-6">
+            <MiniStat
+              label="Projeção do mês"
+              value={formatCompactBRL(runRate)}
+              helper={
+                hasGoal
+                  ? willBeat
+                    ? 'Nesse ritmo, a meta é batida'
+                    : 'Ritmo abaixo da meta'
+                  : 'No ritmo atual de vendas'
+              }
+              tone={willBeat && hasGoal ? 'good' : 'default'}
+            />
+            <MiniStat
+              label="Meta diária"
+              value={beaten || dailyNeeded <= 0 ? 'Batida' : `${formatCompactBRL(dailyNeeded)}/dia`}
+              helper={beaten ? 'Meta do mês concluída' : 'Para bater a meta'}
+              tone={beaten ? 'good' : 'default'}
+            />
+            <MiniStat
+              label="Pedidos"
+              value={`${data.current_month.orders}`}
+              helper={`${prevLabel} inteiro: ${data.previous_month.orders} · ticket ${formatCompactBRL(data.current_month.avg_ticket)}`}
+            />
+            <MiniStat
+              label="Clientes novos"
+              value={`${data.current_month.new_clients}`}
+              helper={`${data.current_month.unique_clients} clientes compraram no mês`}
+            />
+            <MiniStat
+              label="Melhor dia do mês"
+              value={bestDayThisMonth ? formatCompactBRL(bestDayThisMonth.revenue) : '—'}
+              helper={
+                bestDayThisMonth
+                  ? `Dia ${bestDayThisMonth.day} · ${bestDayThisMonth.orders} pedido${bestDayThisMonth.orders !== 1 ? 's' : ''}`
+                  : 'Nenhuma venda ainda'
+              }
+            />
+            <MiniStat
+              label="Unidades vendidas"
+              value={`${data.current_month.units}`}
+              helper={`${prevLabel} inteiro: ${data.previous_month.units}`}
+            />
+          </div>
+        )}
+
+        {/* Mix de pagamento + extras */}
+        {sections.payments && (
+          <div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h3 className="text-[13px] font-medium text-text-primary">Como o dinheiro entrou em {curLabel.toLowerCase()}</h3>
+              <p className="text-[12.5px] tabular-nums text-text-muted">
+                Frete {formatCurrency(data.current_month.shipping_total)} · seguro {formatCurrency(data.current_month.insurance_total)}
+              </p>
+            </div>
+
+            {payTotal > 0 ? (
+              <>
+                <div className="mt-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full">
+                  <div className="h-full rounded-full bg-primary transition-[width] duration-700" style={{ width: `${pixPct}%` }} />
+                  <div className="h-full rounded-full bg-text-secondary/60 transition-[width] duration-700" style={{ width: `${cardPct}%` }} />
+                  {cash > 0 ? (
+                    <div className="h-full rounded-full bg-warn/80 transition-[width] duration-700" style={{ width: `${cashPct}%` }} />
+                  ) : null}
+                </div>
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 text-text-secondary">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+                    PIX <span className="font-medium text-text-primary">{formatCurrency(pix)}</span>
+                    <span className="text-text-muted">{pctLabel(pixPct)}</span>
                   </span>
-                ) : null}
-              </div>
-            </>
-          ) : (
-            <p className="mt-2.5 text-[12px] text-text-secondary/40">Nenhum pagamento registrado este mês.</p>
-          )}
-        </div>
-      )}
-
-      {/* Recordes + top produtos + top clientes */}
-      {bottomCards > 0 && (
-        <div className={`mt-4 grid gap-2.5 ${bottomGridClass}`}>
-          {/* Recordes a bater */}
-          {sections.records && (
-            <div className="min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">
-                Recordes a quebrar
-              </p>
-              <div className="mt-2.5 space-y-2 text-[12px]">
-                {data.records.best_day && (
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="min-w-0 truncate text-text-secondary/60">
-                      Melhor dia <span className="text-text-secondary/40">({formatDayMonth(data.records.best_day.date)})</span>
+                  <span className="inline-flex items-center gap-1.5 text-text-secondary">
+                    <span className="h-1.5 w-1.5 rounded-full bg-text-secondary/60" aria-hidden="true" />
+                    Cartão <span className="font-medium text-text-primary">{formatCurrency(card)}</span>
+                    <span className="text-text-muted">{pctLabel(cardPct)}</span>
+                  </span>
+                  {cash > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 text-text-secondary">
+                      <span className="h-1.5 w-1.5 rounded-full bg-warn/80" aria-hidden="true" />
+                      Dinheiro <span className="font-medium text-text-primary">{formatCurrency(cash)}</span>
+                      <span className="text-text-muted">{pctLabel(cashPct)}</span>
                     </span>
-                    <span className="shrink-0 font-semibold tabular-nums text-amber-200/90">{formatCompactBRL(data.records.best_day.revenue)}</span>
-                  </div>
-                )}
-                {data.records.best_month && (
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="min-w-0 truncate text-text-secondary/60">
-                      Melhor mês <span className="text-text-secondary/40">({monthLabel(data.records.best_month.month)})</span>
-                    </span>
-                    <span className="shrink-0 font-semibold tabular-nums text-amber-200/90">{formatCompactBRL(data.records.best_month.revenue)}</span>
-                  </div>
-                )}
-                {data.records.largest_order && (
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="min-w-0 truncate text-text-secondary/60">
-                      Maior pedido <span className="text-text-secondary/40">({data.records.largest_order.client_name.split(' ')[0]})</span>
-                    </span>
-                    <span className="shrink-0 font-semibold tabular-nums text-amber-200/90">{formatCompactBRL(data.records.largest_order.revenue)}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Top produtos do mês */}
-          {sections.topProducts && (
-            <div className="min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">
-                Campeões de {curLabel}
-              </p>
-              {data.top_products.length === 0 ? (
-                <p className="mt-2.5 text-[12px] text-text-secondary/40">Nenhuma venda ainda este mês.</p>
-              ) : (
-                <div className="mt-2.5 space-y-2">
-                  {data.top_products.slice(0, 3).map((p, i) => (
-                    <div key={p.product_id} className="flex items-center gap-2.5">
-                      <span className="w-6 shrink-0 text-center text-[13px]">{MEDALS[i]}</span>
-                      {p.image_url ? (
-                        <img src={p.image_url} alt="" className="h-7 w-7 shrink-0 rounded-md object-cover ring-1 ring-white/10" />
-                      ) : (
-                        <span className="h-7 w-7 shrink-0 rounded-md bg-white/[0.05] ring-1 ring-white/10" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[12px] font-medium text-[#dce8f8]">{p.name}</p>
-                        {p.brand && <p className="truncate text-[10px] text-text-secondary/45">{p.brand}</p>}
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="text-[12px] font-semibold tabular-nums text-white">{formatCompactBRL(p.revenue)}</p>
-                        <p className="text-[10px] tabular-nums text-text-secondary/40">×{p.units}</p>
-                      </div>
-                    </div>
-                  ))}
+                  ) : null}
                 </div>
-              )}
-            </div>
-          )}
+              </>
+            ) : (
+              <p className="mt-2.5 text-[13px] text-text-secondary">Nenhum pagamento registrado este mês.</p>
+            )}
+          </div>
+        )}
 
-          {/* Top clientes do mês */}
-          {sections.topClients && (
-            <div className="min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-text-secondary/45">
-                Clientes de ouro
-              </p>
-              {data.top_clients.length === 0 ? (
-                <p className="mt-2.5 text-[12px] text-text-secondary/40">Nenhuma compra ainda este mês.</p>
-              ) : (
-                <div className="mt-2.5 space-y-2">
-                  {data.top_clients.slice(0, 3).map((c, i) => (
-                    <div key={c.client_id} className="flex items-center gap-2.5">
-                      <span className="w-6 shrink-0 text-center text-[13px]">{MEDALS[i]}</span>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[12px] font-medium text-[#dce8f8]">{c.client_name}</p>
-                        <p className="text-[10px] text-text-secondary/45">
-                          {c.orders} pedido{c.orders !== 1 ? 's' : ''}
-                        </p>
-                      </div>
-                      <p className="shrink-0 text-[12px] font-semibold tabular-nums text-white">{formatCompactBRL(c.revenue)}</p>
+        {/* Recordes + top produtos + top clientes */}
+        {bottomCards > 0 && (
+          <div className={`grid gap-x-10 gap-y-8 ${bottomGridClass}`}>
+            {sections.records && (
+              <ListBlock title="Recordes a quebrar">
+                <div>
+                  {data.records.best_day && (
+                    <div className={listRowCls}>
+                      <span className="min-w-0 flex-1 truncate text-[13px] text-text-secondary">
+                        Melhor dia <span className="text-text-muted">· {formatDayMonth(data.records.best_day.date)}</span>
+                      </span>
+                      <span className="shrink-0 text-sm font-medium tabular-nums text-text-primary">{formatCompactBRL(data.records.best_day.revenue)}</span>
                     </div>
-                  ))}
+                  )}
+                  {data.records.best_month && (
+                    <div className={listRowCls}>
+                      <span className="min-w-0 flex-1 truncate text-[13px] text-text-secondary">
+                        Melhor mês <span className="text-text-muted">· {monthLabel(data.records.best_month.month)}</span>
+                      </span>
+                      <span className="shrink-0 text-sm font-medium tabular-nums text-text-primary">{formatCompactBRL(data.records.best_month.revenue)}</span>
+                    </div>
+                  )}
+                  {data.records.largest_order && (
+                    <div className={listRowCls}>
+                      <span className="min-w-0 flex-1 truncate text-[13px] text-text-secondary">
+                        Maior pedido <span className="text-text-muted">· {data.records.largest_order.client_name.split(' ')[0]}</span>
+                      </span>
+                      <span className="shrink-0 text-sm font-medium tabular-nums text-text-primary">{formatCompactBRL(data.records.largest_order.revenue)}</span>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+              </ListBlock>
+            )}
+
+            {sections.topProducts && (
+              <ListBlock title={`Campeões de ${curLabel.toLowerCase()}`}>
+                {data.top_products.length === 0 ? (
+                  <p className="py-3 text-[13px] text-text-secondary">Nenhuma venda ainda este mês.</p>
+                ) : (
+                  <div>
+                    {data.top_products.slice(0, 3).map((p, i) => (
+                      <div key={p.product_id} className={listRowCls}>
+                        <span className="w-4 shrink-0 text-center text-[13px] tabular-nums text-text-muted">{i + 1}</span>
+                        {p.image_url ? (
+                          <img src={p.image_url} alt="" className="h-8 w-8 shrink-0 rounded-md bg-white/[0.04] object-cover" />
+                        ) : null}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm text-text-primary">{p.name}</p>
+                          {p.brand && <p className="truncate text-[12.5px] text-text-muted">{p.brand}</p>}
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-sm font-medium tabular-nums text-text-primary">{formatCompactBRL(p.revenue)}</p>
+                          <p className="text-[12.5px] tabular-nums text-text-muted">×{p.units}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </ListBlock>
+            )}
+
+            {sections.topClients && (
+              <ListBlock title="Clientes de ouro">
+                {data.top_clients.length === 0 ? (
+                  <p className="py-3 text-[13px] text-text-secondary">Nenhuma compra ainda este mês.</p>
+                ) : (
+                  <div>
+                    {data.top_clients.slice(0, 3).map((c, i) => (
+                      <div key={c.client_id} className={listRowCls}>
+                        <span className="w-4 shrink-0 text-center text-[13px] tabular-nums text-text-muted">{i + 1}</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm text-text-primary">{c.client_name}</p>
+                          <p className="text-[12.5px] tabular-nums text-text-muted">
+                            {c.orders} pedido{c.orders !== 1 ? 's' : ''}
+                          </p>
+                        </div>
+                        <p className="shrink-0 text-sm font-medium tabular-nums text-text-primary">{formatCompactBRL(c.revenue)}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </ListBlock>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 };

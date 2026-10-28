@@ -1,7 +1,9 @@
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { SessionValidator } from '../auth/session-validator.js';
 import type { TtlCache } from '../cache/ttl-cache.js';
-import { bearerToken, requireClientId } from '../http/guards.js';
+import { sendDbError } from '../http/db-errors.js';
+import { requireClientId, requireSession } from '../http/guards.js';
+import { date, digits, READ_RATE_LIMIT, WRITE_RATE_LIMIT } from '../http/route-schemas.js';
 import type { MelhorEnvioClient } from '../melhor-envio/melhor-envio.client.js';
 import type { DashboardRepository } from './dashboard.repository.js';
 
@@ -27,11 +29,6 @@ const TTL = {
   ordersWithSellers: 15 * SECOND,
 };
 
-const READ_RATE_LIMIT = { rateLimit: { max: 120, timeWindow: '1 minute' } };
-const WRITE_RATE_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } };
-
-const date = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' };
-const numericId = { type: 'string', pattern: '^\\d{1,18}$' };
 const periodBody = (extra: Record<string, unknown> = {}) => ({
   body: {
     type: 'object',
@@ -49,12 +46,8 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
   { repo, clientId, sessions, cache, melhorEnvio },
 ) => {
   app.addHook('onRequest', requireClientId(clientId));
-  app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
-    const token = bearerToken(request.headers.authorization);
-    if (!token || !(await sessions.validate(token))) {
-      return reply.code(401).send({ success: false, message: 'Sessão expirada. Faça login novamente.' });
-    }
-  });
+  // preValidation (e não onRequest): o rate-limit roda antes, então token inválido também é contado.
+  app.addHook('preValidation', requireSession(sessions));
 
   const cached = <T>(request: FastifyRequest, key: string, ttlMs: number, load: () => Promise<T>) =>
     cache.get(key, ttlMs, load, { fresh: isFresh(request) });
@@ -130,7 +123,7 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
     '/contacts/get_athlete_acquisition_sales',
     {
       config: READ_RATE_LIMIT,
-      schema: { body: { type: 'object', properties: { p_athlete_id: numericId } } },
+      schema: { body: { type: 'object', properties: { p_athlete_id: digits } } },
     },
     async (request) => repo.athleteAcquisitionSales(request.body?.p_athlete_id ?? null),
   );
@@ -154,7 +147,7 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
     '/contacts/get_sale_partner_link_context',
     {
       config: READ_RATE_LIMIT,
-      schema: { body: { type: 'object', required: ['p_sale_order_id'], properties: { p_sale_order_id: numericId } } },
+      schema: { body: { type: 'object', required: ['p_sale_order_id'], properties: { p_sale_order_id: digits } } },
     },
     async (request) => repo.salePartnerLinkContext(request.body.p_sale_order_id),
   );
@@ -176,8 +169,8 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
           type: 'object',
           required: ['p_sale_order_id', 'p_partner_id'],
           properties: {
-            p_sale_order_id: numericId,
-            p_partner_id: numericId,
+            p_sale_order_id: digits,
+            p_partner_id: digits,
             p_notes: { type: 'string', maxLength: 500 },
             p_override: { type: 'boolean' },
             p_override_reason: { type: 'string', maxLength: 500 },
@@ -185,18 +178,26 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
         },
       },
     },
-    async (request) => {
+    async (request, reply) => {
       const body = request.body;
-      const result = await repo.linkSaleToPartnerManual({
-        saleOrderId: body.p_sale_order_id,
-        partnerId: body.p_partner_id,
-        notes: body.p_notes ?? null,
-        override: body.p_override ?? false,
-        overrideReason: body.p_override_reason ?? null,
-      });
+      let result: unknown;
+      try {
+        result = await repo.linkSaleToPartnerManual({
+          saleOrderId: body.p_sale_order_id,
+          partnerId: body.p_partner_id,
+          notes: body.p_notes ?? null,
+          override: body.p_override ?? false,
+          overrideReason: body.p_override_reason ?? null,
+        });
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
       // A função devolve success:false (sem lançar) quando recusa o vínculo.
       if ((result as { success?: unknown } | null)?.success !== false) {
         cache.invalidate('athletes-performance');
+        // As listas de pedidos mostram o parceiro vinculado.
+        cache.invalidate('sales:');
+        cache.invalidate('orders-sellers:');
       }
       return result;
     },

@@ -8,6 +8,8 @@ export interface AuthRoutesOptions {
   repo: AuthRepository;
   clientId: string;
   sessions: SessionValidator;
+  /** Ver AppConfig.trustFlyClientIp. */
+  trustFly: boolean;
 }
 
 const LOGIN_FAILED = 'Login inválido.';
@@ -43,12 +45,12 @@ const refreshSchema = {
   },
 };
 
-const clientInfo = (request: FastifyRequest): ClientInfo => ({
-  ip: clientIpForDb(request),
+const clientInfo = (request: FastifyRequest, trustFly: boolean): ClientInfo => ({
+  ip: clientIpForDb(request, trustFly),
   userAgent: request.headers['user-agent'] ?? null,
 });
 
-export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, { repo, clientId, sessions }) => {
+export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, { repo, clientId, sessions, trustFly }) => {
   app.addHook('onRequest', requireClientId(clientId));
 
   app.post<{ Body: { email: string; password: string } }>(
@@ -59,7 +61,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, { r
         return reply.code(401).send({ success: false, message: LOGIN_FAILED });
       }
 
-      const outcome = await repo.login(request.body.email, request.body.password, clientInfo(request));
+      const outcome = await repo.login(request.body.email, request.body.password, clientInfo(request, trustFly));
       if (!outcome.ok) {
         const message = LOGIN_REASON_MESSAGES.get(outcome.reason) ?? LOGIN_FAILED;
         return reply.code(401).send({ success: false, message });
@@ -81,7 +83,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, { r
         return reply.code(401).send({ success: false, message: LOGIN_FAILED });
       }
 
-      const session = await repo.refresh(request.body.refresh_token, clientInfo(request));
+      const session = await repo.refresh(request.body.refresh_token, clientInfo(request, trustFly));
       if (!session) {
         return reply.code(401).send({ success: false, message: LOGIN_FAILED });
       }
@@ -90,7 +92,8 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, { r
     },
   );
 
-  app.post<{ Body: { access_token?: unknown } | undefined }>('/logout', async (request, reply) => {
+  // Cada logout vai ao banco: mesmo limite do login.
+  app.post<{ Body: { access_token?: unknown } | undefined }>('/logout', { config: RATE_LIMIT }, async (request, reply) => {
     const bodyToken = typeof request.body?.access_token === 'string' ? request.body.access_token.trim() : '';
     const token = bearerToken(request.headers.authorization) ?? bodyToken;
     if (!token) {

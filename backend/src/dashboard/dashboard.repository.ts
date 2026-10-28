@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { isRaisedException } from '../http/db-errors.js';
 
 export interface DateRange {
   startDate: string;
@@ -32,10 +33,6 @@ export interface LinkSaleInput {
   override: boolean;
   overrideReason: string | null;
 }
-
-// RAISE EXCEPTION sem SQLSTATE explícito chega como P0001.
-const isRaisedException = (error: unknown) =>
-  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P0001';
 
 // Só chama funções existentes e somente leitura. Funções que retornam tabela
 // passam por jsonb_agg para numeric/bigint chegarem ao front como números.

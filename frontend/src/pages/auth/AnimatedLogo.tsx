@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import { useLayoutEffect, useRef } from 'react';
 import { animate, createDrawable, stagger } from 'animejs';
 
@@ -48,12 +49,12 @@ const AnimatedLogo = ({ className }: AnimatedLogoProps) => {
   return (
     <svg
       ref={svgRef}
-      width="520"
-      height="140"
-      viewBox="0 0 520 140"
+      width="488"
+      height="96"
+      viewBox="16 28 488 96"
       fill="none"
-      preserveAspectRatio="xMidYMid meet"
-      className={className}
+      preserveAspectRatio="xMinYMid meet"
+      className={clsx('text-text-primary', className)}
       role="img"
       aria-label="Pharmacom Labs"
     >
@@ -62,7 +63,7 @@ const AnimatedLogo = ({ className }: AnimatedLogoProps) => {
         style={hiddenStyle}
         x="20"
         y="77"
-        fill="#E6ECF2"
+        fill="currentColor"
         fontFamily="'Arial Narrow', Arial, Helvetica, sans-serif"
         fontSize="58"
         fontStyle="italic"
@@ -76,7 +77,7 @@ const AnimatedLogo = ({ className }: AnimatedLogoProps) => {
         style={hiddenStyle}
         x="306"
         y="77"
-        fill="#E6ECF2"
+        fill="currentColor"
         fontFamily="'Arial Narrow', Arial, Helvetica, sans-serif"
         fontSize="58"
         fontStyle="italic"
@@ -88,15 +89,15 @@ const AnimatedLogo = ({ className }: AnimatedLogoProps) => {
       <path className="logo-block" style={hiddenStyle} d="M202 43H226L220 84H196L202 43Z" fill="#1FA8FF" />
       <path className="logo-block" style={hiddenStyle} d="M232 43H256L250 84H226L232 43Z" fill="#1FA8FF" />
       <path className="logo-block" style={hiddenStyle} d="M262 43H286L280 84H256L262 43Z" fill="#1FA8FF" />
-      <line className="logo-line" x1="22" y1="96" x2="164" y2="96" stroke="#E6ECF2" strokeWidth="3" />
-      <line className="logo-line" x1="324" y1="96" x2="498" y2="96" stroke="#E6ECF2" strokeWidth="3" />
+      <line className="logo-line" x1="22" y1="96" x2="164" y2="96" stroke="currentColor" strokeWidth="3" />
+      <line className="logo-line" x1="324" y1="96" x2="498" y2="96" stroke="currentColor" strokeWidth="3" />
       <text
         className="logo-text"
         style={hiddenStyle}
         x="260"
         y="118"
         textAnchor="middle"
-        fill="#E6ECF2"
+        fill="currentColor"
         fontFamily="'Arial Narrow', Arial, Helvetica, sans-serif"
         fontSize="17"
         fontStyle="italic"

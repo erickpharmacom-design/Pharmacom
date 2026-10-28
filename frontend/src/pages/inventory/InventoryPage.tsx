@@ -1,15 +1,13 @@
 ﻿import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import clsx from 'clsx';
 import { Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
-import SectionCard from '@/components/ui/SectionCard';
-import DataTable from '@/components/ui/DataTable';
-import StatusBadge from '@/components/ui/StatusBadge';
-import ModalShell from '@/components/ui/ModalShell';
-import SideDrawer from '@/components/ui/SideDrawer';
-import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import SearchInput from '@/components/ui/SearchInput';
 import RefreshButton from '@/components/ui/RefreshButton';
+import Button from '@/components/ui/Button';
+import ModalShell from '@/components/ui/ModalShell';
+import SideDrawer from '@/components/ui/SideDrawer';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { Product, StockBalance, StockMovement } from '@/types/domain';
 import { getCurrentUserId, getCurrentUserName, getAccessToken } from '@/lib/api';
@@ -139,6 +137,58 @@ const getProductSearchScore = (product: Product | undefined, rawSearch: string, 
   });
 
   return bestScore;
+};
+
+const PAGE_DESCRIPTION = 'Entradas, saídas e saldo atual de cada produto, com rastreabilidade.';
+
+const FIELD_CLS =
+  'h-10 w-full rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
+
+// Desktop: colunas sob um cabeçalho discreto. Celular: nome à esquerda, saldo à direita.
+const BALANCE_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_8rem_5rem_9.5rem_2.25rem] md:items-center md:gap-6';
+
+// Mesma leitura de nível de estoque da tela de Produtos: azul ok, âmbar no/abaixo do mínimo, vermelho zerado.
+type BalanceTone = 'out' | 'low' | 'ok';
+
+const balanceTone = (balance: StockBalance): BalanceTone => {
+  if (balance.quantity <= 0) return 'out';
+  if (balance.minThreshold > 0 && balance.quantity <= balance.minThreshold) return 'low';
+  return 'ok';
+};
+
+const TONE_STATUS: Record<BalanceTone, { label: string; text: string; dot: string; bar: string; value: string }> = {
+  out: { label: 'Sem estoque', text: 'text-danger', dot: 'bg-danger', bar: 'bg-danger', value: 'text-danger' },
+  low: { label: 'Crítico', text: 'text-warn', dot: 'bg-warn', bar: 'bg-warn', value: 'text-warn' },
+  ok: { label: 'Ok', text: 'text-text-secondary', dot: 'bg-primary', bar: 'bg-primary', value: 'text-text-primary' }
+};
+
+// A barra enche até 2× o mínimo; sem mínimo definido, só o número.
+const BalanceLevel = ({
+  balance,
+  tone,
+  align = 'left'
+}: {
+  balance: StockBalance;
+  tone: BalanceTone;
+  align?: 'left' | 'right';
+}) => {
+  const fill = balance.minThreshold > 0 ? Math.min(1, balance.quantity / (balance.minThreshold * 2)) : null;
+  return (
+    <div className={clsx('flex min-w-0 flex-col gap-1.5', align === 'right' ? 'items-end' : 'items-start')}>
+      <span className={clsx('text-[15px] font-medium tabular-nums md:text-sm', TONE_STATUS[tone].value)}>
+        {balance.quantity.toLocaleString('pt-BR')}
+        <span className="sr-only"> em estoque, {TONE_STATUS[tone].label}</span>
+      </span>
+      {fill !== null ? (
+        <span className="h-[3px] w-16 overflow-hidden rounded-full bg-white/[0.08]" aria-hidden="true">
+          <span
+            className={clsx('block h-full rounded-full', TONE_STATUS[tone].bar)}
+            style={{ width: `${Math.max(fill, balance.quantity > 0 ? 0.06 : 0) * 100}%` }}
+          />
+        </span>
+      ) : null}
+    </div>
+  );
 };
 
 const InventoryPage = () => {
@@ -714,28 +764,33 @@ const InventoryPage = () => {
   if (pageLoading) {
     return (
       <div className="space-y-6">
-        <PageHeader
-          title="Estoque"
-          description="Controle de inventário com visão executiva"
-        />
-        <SectionCard>
-          <ListPageSkeleton loadingLabel="Carregando estoque..." />
-        </SectionCard>
+        <PageHeader title="Estoque" description={PAGE_DESCRIPTION} />
+        <div aria-busy="true" aria-label="Carregando estoque">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="flex items-center justify-between gap-3 border-b border-line py-4">
+              <span className="flex flex-1 flex-col gap-2">
+                <span className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.06]" />
+                <span className="h-3 w-1/3 animate-pulse rounded bg-white/[0.04]" />
+              </span>
+              <span className="h-3.5 w-12 animate-pulse rounded bg-white/[0.06]" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Gestão de estoque"
-        description="Histórico de baixas, entradas e saldo atual com rastreabilidade"
-      />
-      {inventoryError ? (
-        <div className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-          {inventoryError}
-        </div>
-      ) : null}
+    <div className="space-y-10">
+      <div className="space-y-6">
+        <PageHeader title="Estoque" description={PAGE_DESCRIPTION} />
+        {inventoryError ? (
+          <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+            {inventoryError}
+          </p>
+        ) : null}
+      </div>
+
       <InventoryInsights
         movements={sortedMovements}
         balances={balances}
@@ -755,102 +810,125 @@ const InventoryPage = () => {
         resolveResponsibleName={resolveResponsibleName}
       />
 
-      <SectionCard title="Saldo atual por produto" subtitle="Posição atual do catálogo e ponto de reposição">
-        <div className="mb-3 flex flex-wrap gap-2">
-          <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs text-text-secondary">
-            Produtos: <strong className="text-white">{filteredBalances.length}</strong>
-          </span>
-          <span
-            className={[
-              'rounded-full px-3 py-1 text-xs font-semibold',
-              critical.length > 0
-                ? 'border border-rose-300/70 bg-rose-500/25 text-rose-50 shadow-[0_0_22px_rgba(244,63,94,0.28)]'
-                : 'border border-white/10 bg-white/[0.03] text-text-secondary'
-            ].join(' ')}
-          >
-            Críticos: <strong>{critical.length}</strong>
-          </span>
+      <section className="min-w-0 space-y-4" aria-labelledby="inventory-balances-title">
+        <div className="min-w-0">
+          <h2 id="inventory-balances-title" className="text-[15px] font-semibold text-text-primary">
+            Saldo atual por produto
+          </h2>
+          <p className="mt-0.5 text-[13px] text-text-secondary">Posição atual do catálogo e ponto de reposição.</p>
         </div>
-        <div className="mb-3 flex items-center gap-2">
-          <SearchInput
-            placeholder="Buscar produto por nome ou código"
-            value={balanceSearch}
-            onChange={(event) => setBalanceSearch(event.target.value)}
-          />
-          <RefreshButton
-            loading={refreshingData}
-            onClick={() => {
-              void refreshInventoryData();
-            }}
-            label="Atualizar estoque"
-          />
-        </div>
-        {searchingProducts ? (
-          <div className="mb-3 text-xs text-text-secondary">Buscando produtos...</div>
-        ) : null}
-        {balanceSearchError ? (
-          <div className="mb-3 rounded-xl border border-amber-300/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-            {balanceSearchError}
-          </div>
-        ) : null}
-        <DataTable
-          data={filteredBalances}
-          loading={refreshingData}
-          stickyHeader
-          maxBodyHeight="min(58vh, 34rem)"
-          columns={[
-            {
-              key: 'productId',
-              header: 'Produto',
-              render: (row) => productMap[row.productId]?.name || row.productId
-            },
-            {
-              key: 'brand',
-              header: 'Marca',
-              render: (row) => productMap[row.productId]?.brand || '-'
-            },
-            { key: 'quantity', header: 'Quantidade', align: 'right' },
-            { key: 'minThreshold', header: 'Mínimo', align: 'right' },
-            {
-              key: 'status',
-              header: 'Saúde',
-              render: (row) => {
-                const healthy = row.minThreshold <= 0 || row.quantity > row.minThreshold;
-                return (
-                  <StatusBadge
-                    label={healthy ? 'Ok' : 'Crítico'}
-                    tone={healthy ? 'success' : 'warning'}
-                    subtle
-                  />
-                );
-              }
-            },
-            {
-              key: 'edit',
-              header: '',
-              align: 'center',
-              width: '72px',
-              stickyRight: true,
-              render: (row) => (
-                <button
-                  type="button"
-                  onClick={() => openStockEditor(row)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-text-secondary transition hover:border-primary/50 hover:text-primary"
-                  aria-label={`Editar estoque de ${productMap[row.productId]?.name || row.productId}`}
-                >
-                  <Pencil className="h-4 w-4" />
-                </button>
-              )
-            }
-          ]}
-        />
-        {filteredBalances.length === 0 ? (
-          <p className="mt-3 text-sm text-text-secondary">
-            Nenhum produto encontrado para esta busca.
 
+        <div className="space-y-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="min-w-0 flex-1 sm:flex-none">
+              <SearchInput
+                placeholder="Buscar produto por nome ou código"
+                value={balanceSearch}
+                onChange={(event) => setBalanceSearch(event.target.value)}
+              />
+            </div>
+            <RefreshButton
+              loading={refreshingData}
+              onClick={() => {
+                void refreshInventoryData();
+              }}
+              label="Atualizar estoque"
+            />
+          </div>
+          <p className="text-[13px] text-text-secondary" aria-live="polite">
+            {searchingProducts ? (
+              'Buscando produtos…'
+            ) : (
+              <>
+                <span className="tabular-nums">{filteredBalances.length}</span>{' '}
+                {filteredBalances.length === 1 ? 'produto' : 'produtos'}
+                <span className="text-text-muted" aria-hidden="true"> · </span>
+                <span className={clsx('tabular-nums', critical.length > 0 && 'text-warn')}>
+                  {critical.length} {critical.length === 1 ? 'crítico' : 'críticos'}
+                </span>
+              </>
+            )}
           </p>
-        ) : null}
-      </SectionCard>
+          {balanceSearchError ? (
+            <p className="rounded-lg bg-warn/10 px-3 py-2 text-sm text-warn">{balanceSearchError}</p>
+          ) : null}
+        </div>
+
+        {filteredBalances.length === 0 ? (
+          <p className="border-t border-line py-12 text-center text-sm text-text-secondary">
+            Nenhum produto encontrado para esta busca. Tente outro nome ou código.
+          </p>
+        ) : (
+          <div className={clsx('min-w-0 transition-opacity', refreshingData && 'opacity-60')} aria-busy={refreshingData}>
+            <div className={clsx('hidden border-b border-line pb-2.5 text-[12.5px] text-text-secondary', BALANCE_GRID)} role="presentation">
+              <span>Produto</span>
+              <span>Estoque</span>
+              <span className="text-right">Mínimo</span>
+              <span>Situação</span>
+              <span />
+            </div>
+            <ul>
+              {filteredBalances.map((row) => {
+                const product = productMap[row.productId];
+                const name = product?.name || row.productId;
+                const tone = balanceTone(row);
+                return (
+                  <li
+                    key={row.productId}
+                    onClick={() => openStockEditor(row)}
+                    className={clsx(
+                      'flex cursor-pointer items-center gap-3 border-b border-line py-3.5 transition-colors last:border-b-0 md:hover:bg-white/[0.025]',
+                      BALANCE_GRID
+                    )}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[15px] font-medium text-text-primary">{name}</p>
+                      <p className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-text-secondary">
+                        {product?.brand ? <span className="truncate">{product.brand}</span> : null}
+                        {product?.code ? <span className="shrink-0 tabular-nums text-text-muted">{product.code}</span> : null}
+                      </p>
+                    </div>
+
+                    {/* Celular: saldo e situação à direita. */}
+                    <div className="flex shrink-0 flex-col items-end gap-1 md:hidden">
+                      <BalanceLevel balance={row} tone={tone} align="right" />
+                      <span className="text-[12.5px] tabular-nums text-text-muted">
+                        {tone !== 'ok' ? <span className={TONE_STATUS[tone].text}>{TONE_STATUS[tone].label} · </span> : null}
+                        {row.minThreshold > 0 ? `mín. ${row.minThreshold}` : 'sem mínimo'}
+                      </span>
+                    </div>
+
+                    <div className="hidden md:block">
+                      <BalanceLevel balance={row} tone={tone} />
+                    </div>
+                    <span className="hidden text-right text-sm tabular-nums text-text-secondary md:block">
+                      {row.minThreshold > 0 ? row.minThreshold : '—'}
+                    </span>
+                    <span className={clsx('hidden items-center gap-1.5 text-[13px] md:inline-flex', TONE_STATUS[tone].text)}>
+                      <span className={clsx('h-1.5 w-1.5 rounded-full', TONE_STATUS[tone].dot)} aria-hidden="true" />
+                      {TONE_STATUS[tone].label}
+                    </span>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openStockEditor(row);
+                        }}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-white/[0.06] hover:text-text-primary"
+                        aria-label={`Editar estoque de ${name}`}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </section>
 
       <SideDrawer
         open={Boolean(selectedBalance)}
@@ -858,9 +936,9 @@ const InventoryPage = () => {
         title={selectedBalance ? productMap[selectedBalance.productId]?.name || selectedBalance.productId : undefined}
       >
         {selectedBalance ? (
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <label htmlFor="inventory-balance-input" className="text-xs uppercase tracking-[0.08em] text-text-secondary">
+          <div className="space-y-5">
+            <div className="space-y-1.5">
+              <label htmlFor="inventory-balance-input" className="text-[13px] text-text-secondary">
                 Saldo atual
               </label>
               <input
@@ -870,12 +948,13 @@ const InventoryPage = () => {
                 pattern="[0-9]*"
                 value={adjustmentQuantity}
                 onChange={(event) => setAdjustmentQuantity(event.target.value.replace(/\D/g, ''))}
-                className="w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 text-sm text-white outline-none transition focus:border-primary/50"
+                className={clsx(FIELD_CLS, 'tabular-nums')}
               />
+              <p className="text-[12.5px] text-text-muted">Alterar o saldo registra uma movimentação de ajuste.</p>
             </div>
 
-            <div className="space-y-2">
-              <label htmlFor="inventory-minimum-stock" className="text-xs uppercase tracking-[0.08em] text-text-secondary">
+            <div className="space-y-1.5">
+              <label htmlFor="inventory-minimum-stock" className="text-[13px] text-text-secondary">
                 Estoque mínimo
               </label>
               <input
@@ -888,23 +967,28 @@ const InventoryPage = () => {
                   setMinimumStockInput(event.target.value.replace(/\D/g, ''));
                   setMinimumStockMessage(null);
                 }}
-                className="w-full rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 text-sm text-white outline-none transition focus:border-primary/50"
+                className={clsx(FIELD_CLS, 'tabular-nums')}
               />
               {minimumStockMessage ? (
-                <p className={['text-xs', minimumStockMessage.toLowerCase().includes('salvo') ? 'text-emerald-300' : 'text-rose-300'].join(' ')}>
+                <p
+                  className={clsx(
+                    'text-[13px]',
+                    minimumStockMessage.toLowerCase().includes('salvo') ? 'text-ok' : 'text-danger'
+                  )}
+                >
                   {minimumStockMessage}
                 </p>
               ) : null}
             </div>
 
-            <button
-              type="button"
+            <Button
+              variant="primary"
               onClick={handleSave}
               disabled={savingMinimumStock || applyingAdjustment}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-background transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
+              className="w-full"
             >
-              {savingMinimumStock ? <><ButtonSpinner className="text-background" />Salvando...</> : 'Salvar'}
-            </button>
+              {savingMinimumStock ? <><ButtonSpinner />Salvando…</> : 'Salvar estoque'}
+            </Button>
           </div>
         ) : null}
       </SideDrawer>
@@ -920,46 +1004,45 @@ const InventoryPage = () => {
         {selectedBalance && pendingAdjustment ? (
           <div className="space-y-5">
             <p className="text-sm text-text-secondary">
-              Saldo de <strong className="text-white">{selectedBalance.quantity}</strong> para{' '}
-              <strong className={pendingAdjustment.movementQuantity > 0 ? 'text-emerald-300' : 'text-rose-300'}>
+              Saldo de <strong className="font-semibold tabular-nums text-text-primary">{selectedBalance.quantity}</strong> para{' '}
+              <strong
+                className={clsx(
+                  'font-semibold tabular-nums',
+                  pendingAdjustment.movementQuantity > 0 ? 'text-ok' : 'text-danger'
+                )}
+              >
                 {pendingAdjustment.nextQuantity}
               </strong>{' '}
               un ({pendingAdjustment.movementQuantity > 0 ? `+${pendingAdjustment.movementQuantity}` : pendingAdjustment.movementQuantity} un)
             </p>
 
-            <div className="space-y-2">
-              <span className="text-xs uppercase tracking-[0.08em] text-text-secondary">Tipo</span>
-              <div className="rounded-lg border border-white/10 bg-[#0f1824] px-3 py-2.5 text-sm text-white">
+            <dl className="flex items-baseline justify-between gap-4 border-t border-line pt-4 text-sm">
+              <dt className="text-text-secondary">Tipo</dt>
+              <dd className="text-right text-text-primary">
                 {INVENTORY_MOVEMENT_TYPES[pendingAdjustment.movementQuantity >= 0 ? 4 : 5].name}
-              </div>
-            </div>
+              </dd>
+            </dl>
 
             {adjustmentError ? (
-              <div role="alert" className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3.5 py-3 text-sm text-rose-100">
+              <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
                 {adjustmentError}
-              </div>
+              </p>
             ) : null}
 
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                variant="ghost"
                 onClick={() => {
                   setPendingAdjustment(null);
                   setAdjustmentError(null);
                 }}
                 disabled={applyingAdjustment}
-                className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-semibold text-white transition hover:border-white/20 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => void applyStockAdjustment()}
-                disabled={applyingAdjustment}
-                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-background transition hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-70"
-              >
-                {applyingAdjustment ? <><ButtonSpinner className="text-background" />Salvando...</> : 'Confirmar'}
-              </button>
+              </Button>
+              <Button variant="primary" onClick={() => void applyStockAdjustment()} disabled={applyingAdjustment}>
+                {applyingAdjustment ? <><ButtonSpinner />Salvando…</> : 'Confirmar ajuste'}
+              </Button>
             </div>
           </div>
         ) : null}
@@ -969,5 +1052,3 @@ const InventoryPage = () => {
 };
 
 export default InventoryPage;
-
-

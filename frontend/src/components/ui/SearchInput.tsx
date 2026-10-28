@@ -3,13 +3,14 @@ import { InputHTMLAttributes } from 'react';
 
 const SearchInput = (props: InputHTMLAttributes<HTMLInputElement>) => {
   return (
-    <div className="group flex w-full min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2.5 transition-colors focus-within:border-primary/45 focus-within:bg-white/[0.06] sm:w-[22rem]">
-      <Search className="h-4 w-4 text-text-secondary/90 transition-colors group-focus-within:text-primary" />
+    <label className="group flex h-10 w-full min-w-0 items-center gap-2.5 rounded-lg bg-white/[0.045] px-3 transition-colors focus-within:bg-white/[0.07] focus-within:ring-1 focus-within:ring-primary/60 sm:w-[22rem]">
+      <Search className="h-4 w-4 shrink-0 text-text-secondary transition-colors group-focus-within:text-primary" aria-hidden="true" />
       <input
+        type="search"
         {...props}
-        className="min-w-0 flex-1 bg-transparent text-sm text-[#eef5ff] outline-none placeholder:text-text-secondary/75"
+        className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted [&::-webkit-search-cancel-button]:hidden"
       />
-    </div>
+    </label>
   );
 };
 

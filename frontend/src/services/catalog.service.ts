@@ -1,4 +1,11 @@
-import { backendClientId, websiteBackendHost, getAccessToken, getCurrentUserId, getCurrentUserName, getErrorMessage } from '@/lib/api';
+import {
+  backendClientId,
+  websiteBackendHost,
+  getAccessToken,
+  getCurrentUserId,
+  getCurrentUserName,
+  getErrorMessage
+} from '@/lib/api';
 import {
   buildManualSaleInsuranceFields,
   calculateManualSaleDiscount,
@@ -29,11 +36,11 @@ export interface CatalogClient {
 
 const CATALOG_ID = '955507900848313';
 
-const buildUrl = (path: string) => `${websiteBackendHost}${path}`;
+const buildUrl = (path: string) => (websiteBackendHost ? `${websiteBackendHost}${path}` : '');
 
 const request = async (endpoint: string, body: Record<string, unknown> = {}): Promise<Response> => {
   const accessToken = getAccessToken();
-  if (!endpoint.startsWith('http') || !backendClientId) {
+  if (!endpoint || !backendClientId) {
     throw new Error('Configuração do serviço indisponível.');
   }
   if (!accessToken) {
@@ -374,6 +381,7 @@ export const sendManualCatalog = async (
   phone: string,
   options: ManualSaleOptions
 ): Promise<void> => {
+  // O backend recebe o destinatário em phone (repassa à Hyperflow como user_phone).
   const body = {
     ...buildManualSalePayload(products, phone, options),
     phone: phone.replace(/\D/g, '')

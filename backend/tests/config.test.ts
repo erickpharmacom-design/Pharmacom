@@ -14,6 +14,7 @@ test('lê e normaliza as variáveis', () => {
     databaseUrl: base.DB_URL,
     clientId: 'abc',
     allowedOrigins: ['http://localhost:5173', 'https://app.example.com'],
+    trustFlyClientIp: false,
     melhorEnvio: null,
     jobsEnabled: false,
     publicApiUrl: null,
@@ -23,6 +24,11 @@ test('lê e normaliza as variáveis', () => {
     notifyTrackingAvailable: false,
     metaCatalogId: '955507900848313',
   });
+});
+
+test('só confia no Fly-Client-IP rodando no Fly', () => {
+  assert.equal(loadConfig({ ...base, FLY_APP_NAME: 'pharmacom-hub-api' }).trustFlyClientIp, true);
+  assert.equal(loadConfig({ ...base, FLY_APP_NAME: ' ' }).trustFlyClientIp, false);
 });
 
 test('usa PORT quando definida', () => {

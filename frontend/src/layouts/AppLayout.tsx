@@ -3,19 +3,18 @@ import AppSidebar from '@/components/ui/AppSidebar';
 import AppTopbar from '@/components/ui/AppTopbar';
 import MobileBottomNav from '@/components/ui/MobileBottomNav';
 import CommandPalette from '@/components/ui/CommandPalette';
+import MobileMoreSheet from '@/components/ui/MobileMoreSheet';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
-import useBodyScrollLock from '@/hooks/useBodyScrollLock';
 import { logout as apiLogout } from '@/services/auth.service';
+import { getFirstName } from '@/utils/format';
 
 const AppLayout = () => {
   const navigate = useNavigate();
   const { isAuthenticated, tokens, clear } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
-
-  useBodyScrollLock(mobileMenuOpen);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -60,33 +59,21 @@ const AppLayout = () => {
       </div>
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
-        <AppTopbar
-          onOpenMenu={() => setMobileMenuOpen(true)}
-          onLogout={() => void handleLogout()}
-          logoutLoading={logoutLoading}
-        />
-        <main className="scroll-area flex-1 space-y-5 bg-background px-3 pb-[calc(6.8rem+env(safe-area-inset-bottom))] pt-4 sm:space-y-6 sm:px-6 sm:py-6 lg:space-y-8 lg:px-8 lg:py-6">
-          <Outlet />
-        </main>
-        <MobileBottomNav />
-      </div>
-      {mobileMenuOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/65 backdrop-blur-sm"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-label="Fechar menu"
-          />
-          <div className="relative h-full">
-            <AppSidebar
-              mobile
-              onNavigate={() => setMobileMenuOpen(false)}
-              onRequestClose={() => setMobileMenuOpen(false)}
-            />
+        <AppTopbar />
+        <main className="scroll-area flex-1 bg-background px-4 pb-[calc(5.25rem+env(safe-area-inset-bottom))] pt-1 sm:px-6 sm:pt-5 lg:px-10 lg:pb-12 lg:pt-9">
+          <div className="mx-auto w-full max-w-[1400px] space-y-6 lg:space-y-8">
+            <Outlet />
           </div>
-        </div>
-      ) : null}
+        </main>
+        <MobileBottomNav onOpenMore={() => setMobileMenuOpen(true)} moreOpen={mobileMenuOpen} />
+      </div>
+      <MobileMoreSheet
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+        userLabel={getFirstName((tokens.userName && tokens.userName.trim()) || 'Usuário')}
+        onLogout={() => void handleLogout()}
+        logoutLoading={logoutLoading}
+      />
       <CommandPalette />
     </div>
   );

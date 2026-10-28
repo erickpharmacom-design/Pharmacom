@@ -150,35 +150,39 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
         ? 'translate-x-0'
         : '-translate-x-1/2';
 
+
   return (
     <SectionCard title={title} subtitle={subtitle}>
-      <div className="space-y-4 sm:space-y-5">
-        <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
-          <div className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
-            <p className="text-text-secondary">Total no ano</p>
-            <p className="mt-1 text-base font-semibold text-text-primary">
+      <div className="space-y-5">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-0">
+          <div className="min-w-0 sm:pr-5">
+            <dt className="text-[13px] text-text-secondary">Total no ano</dt>
+            <dd className="mt-1 text-lg font-semibold tabular-nums text-text-primary">
               {formatCurrency(totalValue)}
-            </p>
+            </dd>
           </div>
 
-          <div className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
-            <p className="text-text-secondary">Média mensal</p>
-            <p className="mt-1 text-base font-semibold text-text-primary">
+          <div className="min-w-0 sm:border-l sm:border-line sm:px-5">
+            <dt className="text-[13px] text-text-secondary">Média mensal</dt>
+            <dd className="mt-1 text-lg font-semibold tabular-nums text-text-primary">
               {formatCurrency(averageValue)}
-            </p>
+            </dd>
           </div>
 
-          <div className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
-            <p className="text-text-secondary">Melhor mês</p>
-            <p className="mt-1 text-base font-semibold text-text-primary">
-              {chartLabels[bestMonthIndex]} ({formatCurrency(series[bestMonthIndex] || 0)})
-            </p>
+          <div className="min-w-0 sm:border-l sm:border-line sm:pl-5">
+            <dt className="text-[13px] text-text-secondary">Melhor mês</dt>
+            <dd className="mt-1 text-lg font-semibold tabular-nums text-text-primary">
+              {chartLabels[bestMonthIndex]}{' '}
+              <span className="text-sm font-normal text-text-secondary">
+                {formatCurrency(series[bestMonthIndex] || 0)}
+              </span>
+            </dd>
           </div>
-        </div>
+        </dl>
 
-        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-[#0B1220] to-[#080E18] px-3 pb-3 pt-4 sm:px-4 sm:pb-4 sm:pt-6">
+        <div className="relative pt-2">
           <div className="relative flex h-52 gap-3 sm:h-64 sm:gap-4">
-            <div className="flex h-full w-14 flex-col justify-between pb-8 text-left text-[10px] text-text-secondary/80">
+            <div className="flex h-full w-12 flex-col justify-between pb-8 text-left text-[11px] tabular-nums text-text-muted">
               {axisValues.map((tickValue, idx) => (
                 <span key={`${tickValue}-${idx}`} className="whitespace-nowrap">
                   {compactFormatter.format(Math.round(tickValue)).replace('M', ' mi')}
@@ -189,13 +193,13 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
             <div className="relative flex-1">
               <div className="pointer-events-none absolute inset-0 bottom-8 grid grid-rows-4">
                 {[0, 1, 2, 3].map((line) => (
-                  <div key={line} className="border-b border-white/[0.04]" />
+                  <div key={line} className="border-b border-line" />
                 ))}
               </div>
 
               {highlightedPoint ? (
                 <div
-                  className={`pointer-events-none absolute z-10 hidden rounded-lg border border-white/10 bg-[#0D1117] px-3 py-2 text-left transition-[left,top,opacity,transform] duration-300 ease-out md:block ${selectedTooltipClassName} ${
+                  className={`pointer-events-none absolute z-10 hidden rounded-lg bg-surface-raised px-3 py-2 text-left shadow-elevated ring-1 ring-white/[0.06] transition-[left,top,opacity,transform] duration-300 ease-out md:block ${selectedTooltipClassName} ${
                     isHighlightVisible ? 'opacity-100' : 'opacity-0'
                   }`}
                   style={{
@@ -203,10 +207,8 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
                     top: `${Math.max(highlightedPoint.y - 52, 6)}px`
                   }}
                 >
-                  <p className="text-[10px] uppercase tracking-[0.08em] text-text-secondary">
-                    {highlightedPoint.label}
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-white">
+                  <p className="text-[12px] text-text-secondary">{highlightedPoint.label}</p>
+                  <p className="mt-0.5 text-sm font-semibold tabular-nums text-text-primary">
                     {currencyFormatter.format(highlightedPoint.value)}
                   </p>
                 </div>
@@ -219,30 +221,23 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
                 aria-label={`${title} em linha`}
                 role="img"
               >
-                <defs>
-                  <linearGradient id="chart-area-fill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="rgba(63,169,245,0.18)" />
-                    <stop offset="100%" stopColor="rgba(63,169,245,0)" />
-                  </linearGradient>
-                </defs>
-
-                <path d={areaPath} fill="url(#chart-area-fill)" />
+                <path d={areaPath} className="fill-primary/[0.07]" />
 
                 <path
                   d={linePath}
                   fill="none"
-                  stroke="#55C2FF"
+                  className="stroke-primary"
                   strokeWidth="2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
                 />
-
               </svg>
 
               {highlightedPoint ? (
                 <div className="pointer-events-none absolute inset-0">
                   <div
-                    className={`absolute w-px bg-[rgba(85,194,255,0.22)] transition-[left,opacity] duration-300 ease-out ${
+                    className={`absolute w-px bg-primary/25 transition-[left,opacity] duration-300 ease-out ${
                       isHighlightVisible ? 'opacity-100' : 'opacity-0'
                     }`}
                     style={{
@@ -252,16 +247,14 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
                     }}
                   />
                   <div
-                    className={`absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#55C2FF]/25 bg-[#55C2FF]/15 transition-[left,top,opacity,transform] duration-300 ease-out ${
-                      isHighlightVisible ? 'scale-100 opacity-100' : 'scale-90 opacity-0'
+                    className={`absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary ring-4 ring-background transition-[left,top,opacity] duration-300 ease-out ${
+                      isHighlightVisible ? 'opacity-100' : 'opacity-0'
                     }`}
                     style={{
                       left: `${(highlightedPoint.x / chartWidth) * 100}%`,
                       top: `${(highlightedPoint.y / chartHeight) * 100}%`
                     }}
-                  >
-                    <span className="absolute inset-1 rounded-full bg-[#55C2FF]" />
-                  </div>
+                  />
                 </div>
               ) : null}
 
@@ -285,7 +278,7 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
                     >
                       {point ? (
                         <span
-                          className={`absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full transition ${
+                          className={`absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full transition-colors ${
                             idx === displayedMonthIndex ? 'bg-primary/10' : 'bg-transparent group-hover:bg-primary/5'
                           }`}
                           style={{
@@ -304,7 +297,7 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
                   <span
                     key={point.label}
                     className={`absolute bottom-0 -translate-x-1/2 text-[11px] transition-colors ${
-                      idx === displayedMonthIndex ? 'font-medium text-white' : 'text-text-secondary'
+                      idx === displayedMonthIndex ? 'font-medium text-text-primary' : 'text-text-muted'
                     }`}
                     style={{
                       left: `${(point.x / chartWidth) * 100}%`
@@ -318,36 +311,33 @@ const ChartCard = ({ title, subtitle, series = defaultSeries, labels }: ChartCar
           </div>
         </div>
 
-        <p className="text-xs text-text-secondary sm:hidden">
+        <p className="text-[12.5px] text-text-muted sm:hidden">
           Toque nos pontos da linha para ver os valores do período.
         </p>
-        <p className="hidden text-xs text-text-secondary sm:block">
+        <p className="hidden text-[12.5px] text-text-muted sm:block">
           Passe o mouse sobre a linha para destacar os valores do período.
         </p>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-primary/20 bg-primary/10 px-4 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-primary/90">
+        <dl className="grid grid-cols-2 gap-4 border-t border-line pt-4 sm:gap-0">
+          <div className="min-w-0 sm:pr-5">
+            <dt className="text-[13px] text-text-secondary">
               Total vendido
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-white">
+            </dt>
+            <dd className="mt-1 truncate text-xl font-semibold tabular-nums text-text-primary sm:text-2xl">
               {currencyFormatter.format(selectedSummary.value)}
-            </p>
+            </dd>
           </div>
 
-          <div className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-text-secondary">
-              Média por dia
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-white">
+          <div className="min-w-0 sm:border-l sm:border-line sm:pl-5">
+            <dt className="text-[13px] text-text-secondary">Média por dia</dt>
+            <dd className="mt-1 truncate text-xl font-semibold tabular-nums text-text-primary sm:text-2xl">
               {currencyFormatter.format(selectedSummary.averagePerDay)}
-            </p>
+            </dd>
           </div>
-        </div>
+        </dl>
       </div>
     </SectionCard>
   );
 };
 
 export default ChartCard;
-

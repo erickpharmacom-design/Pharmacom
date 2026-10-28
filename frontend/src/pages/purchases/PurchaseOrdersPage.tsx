@@ -38,9 +38,7 @@ const PurchaseOrdersPage = () => {
           title="Pedidos de compra"
           description="Reposição e recebimento com clareza operacional"
         />
-        <SectionCard>
-          <ListPageSkeleton loadingLabel="Carregando pedidos de compra..." />
-        </SectionCard>
+        <ListPageSkeleton loadingLabel="Carregando pedidos de compra…" />
       </div>
     );
   }
@@ -56,11 +54,17 @@ const PurchaseOrdersPage = () => {
         <DataTable
           data={purchaseOrders}
           columns={[
-            { key: 'id', header: 'Pedido' },
             {
               key: 'supplierId',
               header: 'Fornecedor',
-              render: (row) => supplierMap[row.supplierId]
+              render: (row) => (
+                <span className="font-medium text-text-primary">{supplierMap[row.supplierId]}</span>
+              )
+            },
+            {
+              key: 'id',
+              header: 'Pedido',
+              render: (row) => <span className="tabular-nums text-text-secondary">{row.id}</span>
             },
             {
               key: 'status',
@@ -71,17 +75,17 @@ const PurchaseOrdersPage = () => {
               key: 'total',
               header: 'Total',
               align: 'right',
-              render: (row) => formatCurrency(row.total)
+              render: (row) => <span className="font-medium text-text-primary">{formatCurrency(row.total)}</span>
             },
             {
               key: 'expectedAt',
               header: 'Entrega',
-              render: (row) => formatShortDate(row.expectedAt)
+              render: (row) => <span className="tabular-nums text-text-secondary">{formatShortDate(row.expectedAt)}</span>
             },
             {
               key: 'createdAt',
               header: 'Criado em',
-              render: (row) => formatShortDate(row.createdAt)
+              render: (row) => <span className="tabular-nums text-text-secondary">{formatShortDate(row.createdAt)}</span>
             }
           ]}
         />

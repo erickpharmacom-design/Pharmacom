@@ -18,6 +18,7 @@ import {
   fetchWithAuth
 } from '@/lib/api';
 
+// Listagem com login (Authorization + client_id), como as demais rotas: sem credenciais fixas no bundle.
 const GET_STOCK_MOVEMENTS_ENDPOINT = `${websiteBackendHost}/inventory/get_stock_movements`;
 const CREATE_STOCK_MOVEMENT_ENDPOINT = `${websiteBackendHost}/inventory/create_stock_movement`;
 
@@ -395,15 +396,12 @@ export const getStockMovements = async ({
   const periodKey = `${startDate ?? ''}:${endDate ?? ''}`;
 
   const fetchPeriod = async () => {
-    const body = JSON.stringify({ start_date: startDate, end_date: endDate });
-    const response = await fetchWithAuth(GET_STOCK_MOVEMENTS_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        client_id: backendClientId ?? '',
-        Authorization: `Bearer ${getAccessToken()}`,
-        'Content-Type': 'application/json'
-      },
-      body
+    const response = await requestWithInventoryMiddleware({
+      endpoint: GET_STOCK_MOVEMENTS_ENDPOINT,
+      body: JSON.stringify({
+        start_date: startDate,
+        end_date: endDate
+      })
     });
 
     const data = (await response.json().catch(() => null)) as unknown;

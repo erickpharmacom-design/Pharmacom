@@ -23,11 +23,9 @@ const WRITE_RATE_LIMIT = { rateLimit: { max: 60, timeWindow: '1 minute' } };
 
 const id = { anyOf: [{ type: 'string', pattern: '^\\d{1,18}$' }, { type: 'integer', minimum: 1 }] };
 const nullableText = { type: ['string', 'null'], maxLength: 500 };
-const date = { type: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}' };
-const search = { type: 'object', properties: { search: { type: ['string', 'null'], maxLength: 200 } } };
-const searchValue = (body: { search?: string | null } | undefined) => body?.search?.trim() || null;
 
-// Rotas que o front ainda chamava na Hyperflow: estoque, catálogo da Meta e venda manual.
+// Envio do carrinho no WhatsApp, venda manual com frete e etiquetas. Estoque, catálogo da Meta,
+// clientes e venda sem frete ficam nos módulos inventory, catalog e contacts.
 export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = async (
   app,
   { rpc, queue, clientId, sessions, metaCatalogId, broadcast },
@@ -52,116 +50,7 @@ export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = asy
   app.addHook('onRequest', requireClientId(clientId));
   app.addHook('onRequest', requireSession(sessions));
 
-  // ── Estoque ────────────────────────────────────────────────────────────────
-
-  app.post<{ Body: { start_date?: string | null; end_date?: string | null } }>(
-    '/inventory/get_stock_movements',
-    {
-      config: READ_RATE_LIMIT,
-      schema: { body: { type: 'object', properties: { start_date: date, end_date: date } } },
-    },
-    async (request) =>
-      rpc('inventory.get_inventory_movements', {
-        p_start_date: request.body?.start_date ?? null,
-        p_end_date: request.body?.end_date ?? null,
-      }),
-  );
-
-  app.post<{ Body: Record<string, unknown> }>(
-    '/inventory/create_stock_movement',
-    {
-      config: WRITE_RATE_LIMIT,
-      schema: {
-        body: {
-          type: 'object',
-          required: ['product_id', 'movement_type_id', 'quantity'],
-          properties: {
-            product_id: id,
-            movement_type_id: id,
-            quantity: { type: 'number' },
-            unit_cost: { type: ['number', 'null'] },
-            reference_type: nullableText,
-            reference_id: { anyOf: [{ type: 'null' }, id] },
-            notes: nullableText,
-            moved_at: { type: ['string', 'null'], maxLength: 40 },
-          },
-        },
-      },
-    },
-    async (request, reply) => {
-      const body = request.body;
-      try {
-        await rpc('inventory.create_stock_movement', {
-          p_product_id: String(body.product_id),
-          p_movement_type_id: String(body.movement_type_id),
-          p_quantity: body.quantity,
-          p_unit_cost: body.unit_cost ?? null,
-          p_reference_type: body.reference_type ?? null,
-          p_reference_id: body.reference_id == null ? null : String(body.reference_id),
-          p_notes: body.notes ?? null,
-          p_moved_at: body.moved_at ?? null,
-          // Quem movimentou é o usuário da sessão, não o id que o navegador mandou.
-          p_user_id: request.sessionUserId,
-        });
-      } catch (error) {
-        return sendDbError(reply, error);
-      }
-      return { success: true, message: 'Movimentação realizada com sucesso' };
-    },
-  );
-
-  // ── Catálogo da Meta e clientes (tela de venda manual) ─────────────────────
-
-  app.post<{ Body: { search?: string | null } }>(
-    '/catalog/get-meta-products',
-    { config: READ_RATE_LIMIT, schema: { body: search } },
-    async (request) => rpc('catalog.get_available_meta_catalog_products', { p_search: searchValue(request.body) }),
-  );
-
-  app.post<{ Body: { search?: string | null } }>(
-    '/clients/get-all-clients',
-    { config: READ_RATE_LIMIT, schema: { body: search } },
-    async (request) => rpc('contacts.search_clients_with_address', { p_search: searchValue(request.body) }),
-  );
-
-  // ── Venda manual ───────────────────────────────────────────────────────────
-
-  app.post<{ Body: { payload: Record<string, unknown> } }>(
-    '/orders/register_manual_sale',
-    {
-      config: WRITE_RATE_LIMIT,
-      bodyLimit: 64 * 1024,
-      schema: {
-        body: {
-          type: 'object',
-          required: ['payload'],
-          properties: {
-            payload: {
-              type: 'object',
-              required: ['products'],
-              properties: {
-                products: {
-                  type: 'array',
-                  minItems: 1,
-                  maxItems: 200,
-                  items: { type: 'object', required: ['id', 'quantity'], properties: { id, quantity: { type: 'number', exclusiveMinimum: 0 } } },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-    async (request, reply) => {
-      try {
-        // O fluxo antigo só mandava o primeiro produto; aqui vão todos.
-        await rpc('orders.register_manual_sale', { payload: { value: request.body.payload, cast: 'jsonb' } });
-      } catch (error) {
-        return sendDbError(reply, error);
-      }
-      return { success: true, message: 'Venda criada com sucesso' };
-    },
-  );
+  // ── Carrinho no WhatsApp ───────────────────────────────────────────────────
 
   const cartSchema = {
     phone: { type: 'string', minLength: 10, maxLength: 30 },

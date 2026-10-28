@@ -1,4 +1,3 @@
-import { Megaphone, Trophy } from 'lucide-react';
 import type { AthletePerformanceRecord } from '@/services/athletes.service';
 import { formatCurrency } from '@/utils/format';
 import AthletePerformanceChart, { type AthleteChartSlice } from './AthletePerformanceChart';
@@ -55,37 +54,34 @@ const buildGroupSlices = (records: AthletePerformanceRecord[]): AthleteChartSlic
 };
 
 const Stat = ({ label, value }: { label: string; value: string }) => (
-  <div className="min-w-0 rounded-md border border-white/[0.05] bg-white/[0.015] px-2 py-1.5 text-center">
-    <p className="whitespace-nowrap text-[8px] font-semibold uppercase tracking-[0.06em] text-text-secondary/40">
-      {label}
-    </p>
-    <p className="mt-0.5 truncate text-[12px] font-semibold tabular-nums text-white">{value}</p>
+  <div className="min-w-0">
+    <p className="truncate text-[12.5px] text-text-secondary">{label}</p>
+    <p className="mt-0.5 truncate text-[15px] font-semibold tabular-nums text-text-primary">{value}</p>
   </div>
 );
 
-interface GroupCardProps {
-  icon: typeof Trophy;
+interface GroupProps {
   label: string;
-  accentClassName: string;
+  dotClassName: string;
   totals: ComparisonTotals;
   slices: AthleteChartSlice[];
 }
 
-const GroupCard = ({ icon: Icon, label, accentClassName, totals, slices }: GroupCardProps) => (
-  <div className={`rounded-xl border p-3 ${accentClassName}`}>
-    <div className="flex items-center gap-1.5">
-      <Icon className="h-3.5 w-3.5 shrink-0" />
-      <p className="truncate text-[12px] font-semibold">{label}</p>
-      <span className="ml-auto shrink-0 text-[10px] text-text-secondary/45">
+const Group = ({ label, dotClassName, totals, slices }: GroupProps) => (
+  <div className="min-w-0">
+    <div className="flex items-baseline gap-2">
+      <span className={`h-2 w-2 shrink-0 self-center rounded-full ${dotClassName}`} aria-hidden="true" />
+      <h3 className="truncate text-[15px] font-semibold text-text-primary">{label}</h3>
+      <span className="ml-auto shrink-0 text-[13px] tabular-nums text-text-muted">
         {totals.totalPartners} parceiro{totals.totalPartners !== 1 ? 's' : ''}
       </span>
     </div>
 
-    <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
+    <div className="mt-4 flex items-center gap-5">
       {totals.totalAmount > 0 && (
         <AthletePerformanceChart slices={slices} totalValue={totals.totalAmount} size="compact" />
       )}
-      <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5">
+      <div className="grid min-w-0 flex-1 grid-cols-2 gap-x-5 gap-y-3">
         <Stat label="Leads" value={totals.totalLeads.toLocaleString('pt-BR')} />
         <Stat label="Aquisições" value={totals.totalAcquisitions.toLocaleString('pt-BR')} />
         <Stat label="Valor" value={formatCurrency(totals.totalAmount)} />
@@ -106,34 +102,31 @@ const AthletePartnerComparison = ({
   const influencerPct = 100 - athletePct;
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_auto_1fr]">
-        <GroupCard
-          icon={Trophy}
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-x-10 gap-y-6 border-t border-line pt-5 md:grid-cols-2">
+        <Group
           label="Atletas"
-          accentClassName="border-sky-400/20 bg-sky-500/[0.04] text-sky-100/90"
+          dotClassName="bg-primary"
           totals={athleteTotals}
           slices={buildGroupSlices(athletePartners)}
         />
-
-        <span className="hidden text-center text-[11px] font-semibold text-text-secondary/30 sm:block">×</span>
-
-        <GroupCard
-          icon={Megaphone}
-          label="Influenciadores"
-          accentClassName="border-violet-400/20 bg-violet-500/[0.04] text-violet-100/90"
-          totals={influencerTotals}
-          slices={buildGroupSlices(influencerPartners)}
-        />
+        <div className="border-t border-line pt-6 md:border-l md:border-t-0 md:pl-10 md:pt-0">
+          <Group
+            label="Influenciadores"
+            dotClassName="bg-text-secondary"
+            totals={influencerTotals}
+            slices={buildGroupSlices(influencerPartners)}
+          />
+        </div>
       </div>
 
       {combinedAmount > 0 && (
         <div>
-          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/[0.05]">
-            <div className="h-full bg-sky-400/70" style={{ width: `${athletePct}%` }} />
-            <div className="h-full bg-violet-400/70" style={{ width: `${influencerPct}%` }} />
+          <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full">
+            <div className="h-full rounded-full bg-primary" style={{ width: `${athletePct}%` }} />
+            <div className="h-full rounded-full bg-text-secondary/60" style={{ width: `${influencerPct}%` }} />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[10px] text-text-secondary/45">
+          <div className="mt-2 flex items-center justify-between text-[12.5px] tabular-nums text-text-secondary">
             <span>Atletas {formatPct(athletePct)}</span>
             <span>Influenciadores {formatPct(influencerPct)}</span>
           </div>

@@ -9,25 +9,20 @@ const sizeStyles: Record<NonNullable<LogoProps['size']>, string> = {
   lg: 'scale-100'
 };
 
+// Marca em texto: PHAR ||| ACOM com as três barras no azul da Pharmacom.
 const Logo = ({ className = '', size = 'md' }: LogoProps) => {
   return (
-    <div className={`flex flex-col items-center ${sizeStyles[size]} ${className}`}>
-      {/* Main logo text */}
-      <div className="flex items-center gap-1 mb-1">
-        <span className="text-white font-bold tracking-tighter" style={{ fontSize: '24px' }}>
-          PHAR
+    <div className={`flex flex-col items-center ${sizeStyles[size]} ${className}`} role="img" aria-label="Pharmacom">
+      <div className="mb-1 flex items-center gap-1" aria-hidden="true">
+        <span className="text-[24px] font-bold leading-none tracking-tighter text-text-primary">PHAR</span>
+        <span className="flex h-6 items-center gap-0.5">
+          <span className="h-6 w-1 bg-primary" />
+          <span className="h-6 w-1 bg-primary" />
+          <span className="h-6 w-1 bg-primary" />
         </span>
-        <div className="flex gap-0.5 items-center" style={{ height: '24px' }}>
-          <div className="w-1 h-6 bg-primary" />
-          <div className="w-1 h-6 bg-primary" />
-          <div className="w-1 h-6 bg-primary" />
-        </div>
-        <span className="text-white font-bold tracking-tighter" style={{ fontSize: '24px' }}>
-          ACOM
-        </span>
+        <span className="text-[24px] font-bold leading-none tracking-tighter text-text-primary">ACOM</span>
       </div>
-      {/* Sports badge */}
-      <span className="text-primary font-bold tracking-wider" style={{ fontSize: '10px' }}>
+      <span className="text-[10px] font-semibold tracking-wider text-primary" aria-hidden="true">
         SPORTS
       </span>
     </div>
