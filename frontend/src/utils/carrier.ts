@@ -1,4 +1,5 @@
-// Mesma regra do backend (backend/src/shipping/carrier.ts): mantenha as duas listas iguais.
+// Regra padrão, igual à do backend (backend/src/shipping/carrier.ts): vale enquanto a tela Envios
+// não carregou ou para estado sem configuração.
 export const CARRIERS = ['jadlog', 'loggi', 'correios'] as const;
 export type Carrier = (typeof CARRIERS)[number];
 
@@ -8,14 +9,20 @@ export const CARRIER_LABELS: Record<Carrier, string> = {
   correios: 'Correios',
 };
 
-/** Estados em que a regra manda pela Jadlog. */
+/** Estados em que a regra padrão manda pela Jadlog. */
 export const JADLOG_STATES = new Set([
   'RJ', 'MG', 'GO', 'MT', 'TO', 'BA', 'PI', 'MA', 'PA', 'RO', 'AM', 'AC', 'RR', 'AP', 'CE', 'RN',
 ]);
 
-/** Transportadora da regra para a UF de entrega; sem UF válida, nenhuma. */
-export const suggestCarrier = (state: string | null | undefined): Carrier | null => {
+/**
+ * Transportadora da UF de entrega: a configurada na tela Envios ou, sem ela, a regra padrão.
+ * Sem UF válida, nenhuma.
+ */
+export const suggestCarrier = (
+  state: string | null | undefined,
+  configured?: ReadonlyMap<string, Carrier>
+): Carrier | null => {
   const uf = String(state ?? '').trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(uf)) return null;
-  return JADLOG_STATES.has(uf) ? 'jadlog' : 'loggi';
+  return configured?.get(uf) ?? (JADLOG_STATES.has(uf) ? 'jadlog' : 'loggi');
 };

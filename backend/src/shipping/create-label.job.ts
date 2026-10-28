@@ -2,7 +2,8 @@ import { enqueueBroadcast, firstName, onlyDigits } from '../broadcasts/broadcast
 import type { JobHandler } from '../jobs/worker.js';
 import { PermanentJobError } from '../jobs/worker.js';
 import type { MelhorEnvioShippingClient } from '../melhor-envio/melhor-envio.client.js';
-import { carrierLabel, extractTracking, isCarrier, NoCarrierError, normalizeState, normalizeText, quotePrice, selectQuote } from './carrier.js';
+import { type Carrier, carrierLabel, extractTracking, isCarrier, NoCarrierError, normalizeState, normalizeText, quotePrice, selectQuote } from './carrier.js';
+import type { CarrierChoices } from './carrier-choices.js';
 import type { Shipment, ShippingContext, ShippingRepository } from './shipping.repository.js';
 
 export const CREATE_LABEL_JOB = 'shipping.create_label';
@@ -22,6 +23,10 @@ export interface CreateLabelDeps {
   sleep?: (ms: number) => Promise<void>;
   pollAttempts?: number;
   pollDelayMs?: number;
+  /** Escolhas do "Enviar catálogo" (por telefone); sem isto, só a venda manual escolhe. */
+  carrierChoices?: Pick<CarrierChoices, 'find' | 'clear'>;
+  /** Transportadora de cada estado (tela Envios); sem isto, a regra fixa do código. */
+  carrierForState?: (state: string) => Promise<Carrier>;
 }
 
 const money = (value: unknown) => Number(value ?? 0) || 0;
@@ -65,14 +70,17 @@ export function createLabelHandler({
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   pollAttempts = 12,
   pollDelayMs = 5_000,
+  carrierChoices,
+  carrierForState,
 }: CreateLabelDeps): JobHandler {
   return async (payload, { enqueue }) => {
     const saleOrderId = String(payload.sale_order_id ?? '');
     if (!/^\d+$/.test(saleOrderId)) throw new PermanentJobError(`sale_order_id inválido: ${saleOrderId}`);
-    // Transportadora escolhida na venda manual; sem ela vale a regra do estado.
+    // Transportadora escolhida na venda manual; sem ela, a do "Enviar catálogo"; sem nenhuma, a regra do estado.
     const rawCarrier = payload.carrier;
     if (rawCarrier != null && !isCarrier(rawCarrier)) throw new PermanentJobError(`Transportadora inválida: ${String(rawCarrier)}`);
-    const chosenCarrier = isCarrier(rawCarrier) ? rawCarrier : undefined;
+    let chosenCarrier: Carrier | undefined = isCarrier(rawCarrier) ? rawCarrier : undefined;
+    let carrierSource: 'venda' | 'catalogo' | 'estado' | null = chosenCarrier ? 'venda' : null;
 
     let shipment = await repo.getShipment(saleOrderId);
     if (shipment?.stage === 'saved') return { already_done: true, tracking_code: shipment.trackingCode };
@@ -103,6 +111,19 @@ export function createLabelHandler({
         volumes,
         options: { receipt: false, own_hand: false, collect: false },
       });
+
+      if (!chosenCarrier && carrierChoices && customer.phone) {
+        const fromCatalog = await carrierChoices.find(customer.phone);
+        if (fromCatalog) {
+          chosenCarrier = fromCatalog;
+          carrierSource = 'catalogo';
+        }
+      }
+
+      if (!chosenCarrier && carrierForState) {
+        chosenCarrier = await carrierForState(destinationState);
+        carrierSource = 'estado';
+      }
 
       let selection;
       try {
@@ -164,8 +185,10 @@ export function createLabelHandler({
         carrierRule: selection.rule,
         selectedQuote: selection.quote as Record<string, unknown>,
         trackingCode: null,
-        data: { cart, destination_state: destinationState, chosen_carrier: chosenCarrier ?? null },
+        data: { cart, destination_state: destinationState, chosen_carrier: chosenCarrier ?? null, carrier_source: carrierSource },
       });
+      // A escolha do catálogo vale para um pedido só: o próximo volta para a regra.
+      if (carrierSource === 'catalogo') await carrierChoices!.clear(customer.phone);
     }
 
     const current = () => shipment!;

@@ -41,6 +41,7 @@ Rotas (mesmo contrato que a Hyperflow usava):
 | Atletas / Parceiros | `POST /website/contacts/get_active_athletes`, `create_athlete`, `update_athlete`, `delete_athlete`, `create_partner_with_products`, `update_partner_with_products`, `get_athlete_leads`, `create_athlete_lead`, `update_athlete_lead`, `delete_athlete_lead`, `get_partner_financial_summary`, `get_partner_payment_accounts`, `get_partner_payment_history`, `get_partner_payment_products`, `create_partner_cash_payment`, `create_partner_product_payment` |
 | Produtos / Catálogo | `POST /website/catalog/list_products`, `search_products`, `update_product`, `delete_product`, `update_minimum_stock_service_role`, `list_active_brands`, `deactivate_brand_service_role`, `get_product_groups`, `create_product_group` `create-product`, `create_brand` |
 | Estoque / Venda manual / Envio do catálogo | `POST /website/inventory/get_stock_movements`, `/inventory/create_stock_movement`, `/catalog/get-meta-products`, `/clients/get-all-clients`, `/catalog/send_client_product`, `/catalog/send_manual_catalog`, `/orders/vendamanual_frete`, `/orders/register_manual_sale` |
+| Envios / Saldo | `POST /website/shipping/get_state_carriers`, `/shipping/save_state_carriers` (grava: transportadora por estado, tabela `hub.state_carriers`), `/melhor_envio/get_balance` (saldo do Melhor Envio, cache 1 min) |
 | Saúde | `GET /health` |
 
 As rotas da tela Início exigem `Authorization: Bearer` válido e têm cache em memória

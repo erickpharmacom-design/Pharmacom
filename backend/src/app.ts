@@ -21,7 +21,9 @@ import type { Rpc } from './db/rpc.js';
 import type { JobQueue } from './jobs/job-queue.js';
 import { operationsRoutes } from './operations/operations.routes.js';
 import type { PaymentsRepository } from './payments/payments.repository.js';
+import type { CarrierChoices } from './shipping/carrier-choices.js';
 import type { RetryLabel } from './shipping/retry-label.js';
+import type { StateCarriers } from './shipping/state-carriers.js';
 import { webhooksRoutes } from './payments/webhooks.routes.js';
 import type { PartnersRepository } from './partners/partners.repository.js';
 import { partnersRoutes } from './partners/partners.routes.js';
@@ -50,6 +52,8 @@ export interface BuildAppOptions {
     metaCatalogId: string;
     broadcast: BroadcastSender | null;
     retryLabel?: RetryLabel;
+    carrierChoices?: Pick<CarrierChoices, 'save'>;
+    stateCarriers?: Pick<StateCarriers, 'list' | 'save'>;
   };
   /** Webhooks de pagamento (registrados quando informado). */
   webhooks?: { repo: PaymentsRepository; queue: Pick<JobQueue, 'enqueue'> };

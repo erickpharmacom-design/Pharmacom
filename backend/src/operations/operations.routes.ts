@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync, FastifyReply } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { SessionValidator } from '../auth/session-validator.js';
 import { type BroadcastSender, InvalidBroadcastError } from '../broadcasts/broadcasts.js';
 import type { Rpc } from '../db/rpc.js';
@@ -6,8 +6,10 @@ import { sendDbError } from '../http/db-errors.js';
 import { requireClientId, requireSession } from '../http/guards.js';
 import type { JobQueue } from '../jobs/job-queue.js';
 import { ManualSaleError, type ManualSaleInput, registerManualSale } from '../sales/manual-sale.js';
-import { CARRIERS } from '../shipping/carrier.js';
+import { type Carrier, CARRIERS } from '../shipping/carrier.js';
+import type { CarrierChoices } from '../shipping/carrier-choices.js';
 import type { RetryLabel } from '../shipping/retry-label.js';
+import { BRAZIL_STATES, type StateCarrier, type StateCarriers } from '../shipping/state-carriers.js';
 
 export interface OperationsRoutesOptions {
   rpc: Rpc;
@@ -20,6 +22,10 @@ export interface OperationsRoutesOptions {
   broadcast: BroadcastSender | null;
   /** Reprocessar etiqueta de pedido pago; sem ele a rota responde 503. */
   retryLabel?: RetryLabel;
+  /** Guarda a transportadora escolhida no "Enviar catálogo" até o pagamento. */
+  carrierChoices?: Pick<CarrierChoices, 'save'>;
+  /** Transportadora por estado (tela Envios). */
+  stateCarriers?: Pick<StateCarriers, 'list' | 'save'>;
 }
 
 const READ_RATE_LIMIT = { rateLimit: { max: 120, timeWindow: '1 minute' } };
@@ -34,7 +40,7 @@ const searchValue = (body: { search?: string | null } | undefined) => body?.sear
 // Rotas que o front ainda chamava na Hyperflow: estoque, catálogo da Meta e venda manual.
 export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = async (
   app,
-  { rpc, queue, clientId, sessions, metaCatalogId, broadcast, retryLabel },
+  { rpc, queue, clientId, sessions, metaCatalogId, broadcast, retryLabel, carrierChoices, stateCarriers },
 ) => {
   // Envio do carrinho (lista de produtos do catálogo da Meta) direto ao cliente no WhatsApp.
   const sendCart = async (reply: FastifyReply, cart: Record<string, unknown> & { phone: string }) => {
@@ -179,6 +185,7 @@ export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = asy
     include_discount: { type: 'boolean' },
     discount_type: { type: ['string', 'null'], enum: ['percentage', 'fixed', null] },
     discount_value: { type: ['number', 'null'], minimum: 0 },
+    carrier: { type: ['string', 'null'], enum: [...CARRIERS, null] },
   };
 
   type CartBody = {
@@ -188,6 +195,24 @@ export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = asy
     include_discount?: boolean;
     discount_type?: string | null;
     discount_value?: number | null;
+    carrier?: Carrier | null;
+  };
+
+  // Com transportadora escolhida, ela fica guardada antes do disparo: se não der para
+  // guardar, o carrinho não sai (melhor repetir do que a etiqueta ir pela transportadora errada).
+  const sendCartWithCarrier = async (request: FastifyRequest<{ Body: CartBody }>, reply: FastifyReply) => {
+    const { carrier } = request.body;
+    if (carrier) {
+      if (!carrierChoices) {
+        return reply.code(503).send({ success: false, message: 'Escolha de transportadora indisponível no momento.' });
+      }
+      try {
+        await carrierChoices.save(request.body.phone, carrier, request.sessionUserId ?? null);
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    }
+    return sendCart(reply, cartPayload(request.body, request.sessionUserId));
   };
 
   const cartPayload = (body: CartBody, userId: string | null) => ({
@@ -209,14 +234,14 @@ export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = asy
   app.post<{ Body: CartBody }>(
     '/catalog/send_client_product',
     { config: WRITE_RATE_LIMIT, schema: { body: { type: 'object', required: ['phone', 'products'], properties: cartSchema } } },
-    async (request, reply) => sendCart(reply, cartPayload(request.body, request.sessionUserId)),
+    async (request, reply) => sendCartWithCarrier(request, reply),
   );
 
   // "Enviar catálogo" da venda manual: o mesmo disparo enviar_carrinho, com as quantidades escolhidas.
   app.post<{ Body: CartBody }>(
     '/catalog/send_manual_catalog',
     { config: WRITE_RATE_LIMIT, schema: { body: { type: 'object', required: ['phone', 'products'], properties: cartSchema } } },
-    async (request, reply) => sendCart(reply, cartPayload(request.body, request.sessionUserId)),
+    async (request, reply) => sendCartWithCarrier(request, reply),
   );
 
   // Venda manual paga na hora, com ou sem entrega. Com entrega, a etiqueta e a mensagem
@@ -315,6 +340,54 @@ export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = asy
             message: 'Etiqueta reenviada ao Melhor Envio.',
             last_error: result.lastError,
           };
+      }
+    },
+  );
+
+  // ── Envios: transportadora por estado ─────────────────────────────────────
+
+  const stateCarriersUnavailable = (reply: FastifyReply) =>
+    reply.code(503).send({ success: false, message: 'Configuração de envios indisponível.' });
+
+  app.post('/shipping/get_state_carriers', { config: READ_RATE_LIMIT }, async (_request, reply) => {
+    if (!stateCarriers) return stateCarriersUnavailable(reply);
+    try {
+      return { success: true, items: await stateCarriers.list() };
+    } catch (error) {
+      return sendDbError(reply, error);
+    }
+  });
+
+  app.post<{ Body: { items: StateCarrier[] } }>(
+    '/shipping/save_state_carriers',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['items'],
+          properties: {
+            items: {
+              type: 'array',
+              minItems: 1,
+              maxItems: BRAZIL_STATES.length,
+              items: {
+                type: 'object',
+                required: ['state', 'carrier'],
+                properties: { state: { type: 'string', enum: [...BRAZIL_STATES] }, carrier: { type: 'string', enum: [...CARRIERS] } },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!stateCarriers) return stateCarriersUnavailable(reply);
+      try {
+        await stateCarriers.save(request.body.items, request.sessionUserId ?? null);
+        return { success: true, items: await stateCarriers.list() };
+      } catch (error) {
+        return sendDbError(reply, error);
       }
     },
   );

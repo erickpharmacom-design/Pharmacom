@@ -38,6 +38,9 @@ import {
   type CatalogClient,
   type MetaProduct
 } from '@/services/catalog.service';
+import CarrierPicker from '@/components/orders/CarrierPicker';
+import { useStateCarriers } from '@/hooks/useStateCarriers';
+import { suggestCarrier, type Carrier } from '@/utils/carrier';
 
 const parsePriceBRL = (price: string): string => {
   const num = parseFloat(price);
@@ -70,6 +73,15 @@ const CatalogSendPage = () => {
   const [clients, setClients] = useState<CatalogClient[]>([]);
   const [loadingClients, setLoadingClients] = useState(false);
   const [selectedClient, setSelectedClient] = useState<CatalogClient | null>(null);
+  // Só a escolha feita pelo usuário é guardada; sem ela, a etiqueta segue a regra pelo endereço de entrega.
+  const [carrierOverride, setCarrierOverride] = useState<Carrier | null>(null);
+  const clientState = clientMode === 'search' ? (selectedClient?.state ?? '').trim().toUpperCase() : '';
+  const { map: configuredCarriers } = useStateCarriers();
+  const suggestedCarrier = suggestCarrier(clientState, configuredCarriers);
+
+  useEffect(() => {
+    setCarrierOverride(null);
+  }, [selectedClient, clientMode]);
   const [manualPhone, setManualPhone] = useState<PhoneFieldValue>({
     country: DEFAULT_PHONE_COUNTRY,
     nationalNumber: ''
@@ -174,6 +186,7 @@ const CatalogSendPage = () => {
     setClientSearch('');
     setManualPhone({ country: DEFAULT_PHONE_COUNTRY, nationalNumber: '' });
     setIncludeInsurance(true);
+    setCarrierOverride(null);
     setDiscountEnabled(false);
     setDiscountType('fixed');
     setDiscountValue('');
@@ -253,10 +266,11 @@ const CatalogSendPage = () => {
             includeInsurance,
             discount,
             sendProductsToClient: true,
-          }
+          },
+          carrierOverride
         );
       } else {
-        await sendCatalogToClient(productIds, phone, includeInsurance, discount);
+        await sendCatalogToClient(productIds, phone, includeInsurance, discount, carrierOverride);
       }
       toast.success('Catálogo enviado com sucesso!', {
         description: `${productIds.length} produto${productIds.length !== 1 ? 's' : ''} enviado${productIds.length !== 1 ? 's' : ''} ao cliente.`
@@ -754,6 +768,17 @@ const CatalogSendPage = () => {
             <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#d0d9e8]">
               Opções adicionais
             </p>
+
+            {/* Transportadora: a regra do estado já vem marcada; trocar guarda a escolha até o pagamento */}
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+              <CarrierPicker
+                selected={carrierOverride ?? suggestedCarrier}
+                suggested={suggestedCarrier}
+                state={clientState}
+                onSelect={(carrier) => { setCarrierOverride(carrier); setSendError(null); }}
+                emptyHint="Sem estado do cliente: sem escolha, vale a regra pelo endereço de entrega."
+              />
+            </div>
 
             {/* Insurance toggle */}
             <button

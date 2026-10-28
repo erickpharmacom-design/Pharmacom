@@ -94,7 +94,9 @@ export const sendCatalogToClient = async (
   productIds: number[],
   phone: string,
   includeInsurance: boolean,
-  discount?: CatalogDiscount
+  discount?: CatalogDiscount,
+  /** Transportadora escolhida; fica guardada até o pagamento. Sem ela, vale a regra do estado. */
+  carrier?: Carrier | null
 ): Promise<void> => {
   const body: Record<string, unknown> = {
     catalog_id: CATALOG_ID,
@@ -110,6 +112,9 @@ export const sendCatalogToClient = async (
   if (discount) {
     body.discount_type = discount.type;
     body.discount_value = discount.value;
+  }
+  if (carrier) {
+    body.carrier = carrier;
   }
   const response = await request(buildUrl('/catalog/send_client_product'), body);
   const data = (await response.json().catch(() => null)) as unknown;
@@ -376,11 +381,13 @@ export const registerManualSale = async (
 export const sendManualCatalog = async (
   products: ManualCatalogProduct[],
   phone: string,
-  options: ManualSaleOptions
+  options: ManualSaleOptions,
+  carrier?: Carrier | null
 ): Promise<void> => {
   const body = {
     ...buildManualSalePayload(products, phone, options),
-    phone: phone.replace(/\D/g, '')
+    phone: phone.replace(/\D/g, ''),
+    ...(carrier ? { carrier } : {}),
   };
   const response = await request(buildUrl('/catalog/send_manual_catalog'), body);
   const data = (await response.json().catch(() => null)) as unknown;

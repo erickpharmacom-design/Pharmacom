@@ -128,6 +128,56 @@ test('transportadora desconhecida é falha definitiva', async () => {
   assert.equal(me.calls.length, 0);
 });
 
+test('sem escolha na venda, usa a transportadora escolhida no catálogo e apaga a escolha', async () => {
+  const { repo } = fakeRepo();
+  const me = fakeMelhorEnvio();
+  const { ctx } = fakeQueue();
+  const calls: string[] = [];
+  const carrierChoices = {
+    find: async (phone: string) => (calls.push(`find:${phone}`), 'correios' as const),
+    clear: async (phone: string) => void calls.push(`clear:${phone}`),
+  };
+  const run = createLabelHandler({ repo, melhorEnvio: me.client, fallbackEmail: 'x@y.z', sleep: async () => {}, pollAttempts: 3, carrierChoices });
+
+  const result = (await run({ sale_order_id: '259' }, ctx)) as Record<string, unknown>;
+
+  assert.equal(result.carrier_rule, 'correios_pac_fallback');
+  assert.deepEqual(calls, ['find:5511988887777', 'clear:5511988887777']);
+});
+
+test('transportadora da venda manual tem prioridade sobre a do catálogo', async () => {
+  const { repo } = fakeRepo();
+  const me = fakeMelhorEnvio();
+  const { ctx } = fakeQueue();
+  const calls: string[] = [];
+  const carrierChoices = {
+    find: async () => (calls.push('find'), 'jadlog' as const),
+    clear: async () => void calls.push('clear'),
+  };
+  const run = createLabelHandler({ repo, melhorEnvio: me.client, fallbackEmail: 'x@y.z', sleep: async () => {}, pollAttempts: 3, carrierChoices });
+
+  const result = (await run({ sale_order_id: '259', carrier: 'correios' }, ctx)) as Record<string, unknown>;
+
+  assert.equal(result.carrier_rule, 'correios_pac_fallback');
+  assert.deepEqual(calls, []);
+});
+
+test('sem escolha nenhuma, usa a transportadora configurada para o estado (tela Envios)', async () => {
+  const { repo } = fakeRepo();
+  const me = fakeMelhorEnvio();
+  const { ctx } = fakeQueue();
+  const states: string[] = [];
+  const run = createLabelHandler({
+    repo, melhorEnvio: me.client, fallbackEmail: 'x@y.z', sleep: async () => {}, pollAttempts: 3,
+    carrierForState: async (state) => (states.push(state), 'correios'),
+  });
+
+  const result = (await run({ sale_order_id: '259' }, ctx)) as Record<string, unknown>;
+
+  assert.equal(result.carrier_rule, 'correios_pac_fallback');
+  assert.deepEqual(states, ['SP']);
+});
+
 test('nova tentativa depois da compra não coloca no carrinho nem paga de novo', async () => {
   const { repo, state } = fakeRepo({
     saleOrderId: '259',

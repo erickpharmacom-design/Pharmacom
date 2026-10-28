@@ -34,3 +34,10 @@ test('sem UF válida não sugere nada', () => {
   assert.equal(suggestCarrier(undefined), null);
   assert.equal(suggestCarrier('São Paulo'), null);
 });
+
+test('configuração da tela Envios tem prioridade sobre a regra padrão', () => {
+  const configured = new Map([['SP', 'correios'], ['MG', 'loggi']]);
+  assert.equal(suggestCarrier('SP', configured), 'correios');
+  assert.equal(suggestCarrier('MG', configured), 'loggi');
+  assert.equal(suggestCarrier('RJ', configured), 'jadlog');
+});

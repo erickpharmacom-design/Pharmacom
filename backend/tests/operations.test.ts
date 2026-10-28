@@ -6,7 +6,7 @@ import type { Rpc } from '../src/db/rpc.js';
 import type { RetryLabel } from '../src/shipping/retry-label.js';
 import { AUTH_HEADERS, CLIENT_ID, HEADERS, makeDashboardRepo, makeRepo, ORIGIN, SESSION } from './helpers.js';
 
-function setup(result: unknown = [{ id: 1 }], error?: Error, broadcastError?: Error, retryLabel?: RetryLabel) {
+function setup(result: unknown = [{ id: 1 }], error?: Error, broadcastError?: Error, retryLabel?: RetryLabel, carrierChoices?: { save: (...args: any[]) => Promise<void> }, stateCarriers?: any) {
   const sent: unknown[] = [];
   const broadcast = async (...args: unknown[]) => {
     sent.push(args);
@@ -24,7 +24,7 @@ function setup(result: unknown = [{ id: 1 }], error?: Error, broadcastError?: Er
     config: { allowedOrigins: [ORIGIN], clientId: CLIENT_ID },
     repo: makeRepo(),
     dashboardRepo: makeDashboardRepo().repo,
-    operations: { rpc, queue: queue as never, metaCatalogId: 'cat-1', broadcast: broadcast as never, retryLabel },
+    operations: { rpc, queue: queue as never, metaCatalogId: 'cat-1', broadcast: broadcast as never, retryLabel, carrierChoices, stateCarriers },
   });
   return { app, calls, enqueued, sent };
 }
@@ -263,4 +263,61 @@ test('reenviar etiqueta sem configuração responde 503', async () => {
   const { app } = setup();
   const response = await post(app, '/orders/retry_label', { sale_order_id: 259 });
   assert.equal(response.statusCode, 503);
+});
+
+const cart = { phone: '5538991886083', products: [{ id: 1 }] };
+
+test('enviar catálogo com transportadora: guarda a escolha e dispara o carrinho', async () => {
+  const saved: unknown[] = [];
+  const { app, sent } = setup(undefined, undefined, undefined, undefined, { save: async (...args) => void saved.push(args) });
+  const response = await post(app, '/catalog/send_client_product', { ...cart, carrier: 'jadlog' });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(saved, [['5538991886083', 'jadlog', SESSION.user_id]]);
+  assert.equal(sent.length, 1);
+  assert.equal((sent[0] as any[])[1].carrier, undefined);
+});
+
+test('enviar catálogo sem transportadora não grava escolha', async () => {
+  const saved: unknown[] = [];
+  const { app, sent } = setup(undefined, undefined, undefined, undefined, { save: async (...args) => void saved.push(args) });
+  await post(app, '/catalog/send_manual_catalog', cart);
+  assert.equal(saved.length, 0);
+  assert.equal(sent.length, 1);
+});
+
+test('enviar catálogo: se não der para guardar a transportadora, o carrinho não sai', async () => {
+  const { app, sent } = setup(undefined, undefined, undefined, undefined, { save: async () => { throw new Error('banco fora'); } });
+  const response = await post(app, '/catalog/send_client_product', { ...cart, carrier: 'loggi' });
+  assert.equal(response.statusCode >= 500, true);
+  assert.equal(sent.length, 0);
+});
+
+test('enviar catálogo recusa transportadora desconhecida', async () => {
+  const { app, sent } = setup();
+  const response = await post(app, '/catalog/send_client_product', { ...cart, carrier: 'fedex' });
+  assert.equal(response.statusCode, 400);
+  assert.equal(sent.length, 0);
+});
+
+test('envios: lista e salva a transportadora por estado', async () => {
+  const saved: unknown[] = [];
+  const stateCarriers = {
+    list: async () => [{ state: 'SP', carrier: 'loggi' }],
+    save: async (...args: unknown[]) => void saved.push(args),
+  };
+  const { app } = setup(undefined, undefined, undefined, undefined, undefined, stateCarriers);
+  const listed = await post(app, '/shipping/get_state_carriers', {});
+  assert.deepEqual(listed.json(), { success: true, items: [{ state: 'SP', carrier: 'loggi' }] });
+
+  const response = await post(app, '/shipping/save_state_carriers', { items: [{ state: 'SP', carrier: 'correios' }] });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(saved, [[[{ state: 'SP', carrier: 'correios' }], SESSION.user_id]]);
+});
+
+test('envios: recusa estado ou transportadora inválidos', async () => {
+  const stateCarriers = { list: async () => [], save: async () => {} };
+  const { app } = setup(undefined, undefined, undefined, undefined, undefined, stateCarriers);
+  assert.equal((await post(app, '/shipping/save_state_carriers', { items: [{ state: 'XX', carrier: 'jadlog' }] })).statusCode, 400);
+  assert.equal((await post(app, '/shipping/save_state_carriers', { items: [{ state: 'SP', carrier: 'fedex' }] })).statusCode, 400);
+  assert.equal((await post(app, '/shipping/save_state_carriers', { items: [] })).statusCode, 400);
 });

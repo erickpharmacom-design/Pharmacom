@@ -14,7 +14,6 @@ import {
   Search,
   Send,
   ShieldCheck,
-  Truck,
   ShoppingBag,
   Tag,
   UserCheck,
@@ -70,7 +69,9 @@ import {
   getMunicipalitiesByState,
   type BrazilMunicipality,
 } from '@/services/locations.service';
-import { CARRIERS, CARRIER_LABELS, suggestCarrier, type Carrier } from '@/utils/carrier';
+import CarrierPicker from '@/components/orders/CarrierPicker';
+import { useStateCarriers } from '@/hooks/useStateCarriers';
+import { suggestCarrier, type Carrier } from '@/utils/carrier';
 
 interface ManualSaleDialogProps {
   open: boolean;
@@ -353,7 +354,8 @@ const ManualSaleDialog = ({
   const destinationState = (
     (deliverySameAsMain ? clientForm.state : clientForm.deliveryState) || selectedClient?.state || ''
   ).trim().toUpperCase();
-  const suggestedCarrier = suggestCarrier(destinationState);
+  const { map: configuredCarriers } = useStateCarriers();
+  const suggestedCarrier = suggestCarrier(destinationState, configuredCarriers);
   const selectedCarrier = carrierOverride ?? suggestedCarrier;
 
   useEffect(() => {
@@ -1477,33 +1479,14 @@ const ManualSaleDialog = ({
                       ) : (
                         <p className="mt-2 text-[11px] text-[#9ec5df]">Informe o valor cobrado pelo envio.</p>
                       )}
-                      <div className="mt-3" role="radiogroup" aria-label="Transportadora">
-                        <span className={labelClassName}>Transportadora</span>
-                        <div className="grid grid-cols-3 gap-2">
-                          {CARRIERS.map((carrier) => {
-                            const active = selectedCarrier === carrier;
-                            return (
-                              <button
-                                key={carrier}
-                                type="button"
-                                role="radio"
-                                aria-checked={active}
-                                onClick={() => { setCarrierOverride(carrier); setError(null); }}
-                                className={`flex flex-col items-center gap-0.5 rounded-xl border px-2 py-2 text-xs font-semibold transition ${active ? 'border-primary/60 bg-primary/15 text-[#e5eef9]' : 'border-white/10 bg-white/[0.02] text-text-secondary hover:border-primary/30'}`}
-                              >
-                                <span className="inline-flex items-center gap-1.5"><Truck className="h-3.5 w-3.5" />{CARRIER_LABELS[carrier]}</span>
-                                {suggestedCarrier === carrier && <span className="text-[10px] font-medium text-primary">Regra {destinationState}</span>}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <p className="mt-2 text-[11px] text-[#9ec5df]">
-                          {suggestedCarrier
-                            ? `Pré-selecionada pela regra do estado (${destinationState}).`
-                            : 'Sem UF de entrega: sem escolha, vale a regra do estado do cadastro.'}
-                          {selectedCarrier === 'loggi' ? ' Sem cotação da Loggi, vai pelos Correios.' : ''}
-                          {selectedCarrier === 'jadlog' ? ' Sem cotação da Jadlog, a etiqueta não é gerada.' : ''}
-                        </p>
+                      <div className="mt-3">
+                        <CarrierPicker
+                          selected={selectedCarrier}
+                          suggested={suggestedCarrier}
+                          state={destinationState}
+                          onSelect={(carrier) => { setCarrierOverride(carrier); setError(null); }}
+                          emptyHint="Sem UF de entrega: sem escolha, vale a regra do estado do cadastro."
+                        />
                       </div>
                     </div>
                   )}
