@@ -1,19 +1,19 @@
 import { Client, ClientDetails, Seller, Supplier } from '@/types/domain';
 import { findClientRecordById } from '@/utils/clientSelection';
 import { normalizeOptionalDate, sanitizeDateLikeFields } from '@/utils/payloadGuards';
-import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage } from '@/lib/api';
+import { backendClientId, websiteBackendHost, getAccessToken, getErrorMessage, fetchWithAuth } from '@/lib/api';
 
 interface ClientsApiRecord {
   id: number;
   contact_type_id: number;
   contact_type_name: string;
-  seller_id: number;
-  seller_name: string;
-  full_name: string;
-  cpf: string;
-  birth_date: string;
-  email: string;
-  phone: string;
+  seller_id: number | null;
+  seller_name: string | null;
+  full_name: string | null;
+  cpf: string | null;
+  birth_date: string | null;
+  email: string | null;
+  phone: string | null;
   contact_source: string | null;
   notes: string | null;
   main_street: string | null;
@@ -242,14 +242,15 @@ const getPagination = (
 
 const mapClientSummary = (record: ClientsApiRecord): Client => ({
   id: String(record.id),
-  name: record.full_name,
-  cpf: record.cpf,
-  phone: record.phone,
+  name: normalizeText(record.full_name),
+  cpf: normalizeText(record.cpf),
+  phone: normalizeText(record.phone),
   city: [normalizeText(record.main_city), normalizeText(record.main_state)]
     .filter(Boolean)
     .join('/'),
-  sellerId: String(record.seller_id),
-  sellerName: record.seller_name,
+  // Cliente sem vendedor vem com seller_id/seller_name nulos.
+  sellerId: normalizeUnknownText(record.seller_id),
+  sellerName: normalizeText(record.seller_name),
   isActive: record.is_active
 });
 
@@ -257,13 +258,14 @@ const mapClientDetails = (record: ClientsApiRecord): ClientDetails => ({
   id: String(record.id),
   contactTypeId: record.contact_type_id,
   contactTypeName: record.contact_type_name,
-  sellerId: String(record.seller_id),
-  sellerName: record.seller_name,
-  fullName: record.full_name,
-  cpf: record.cpf,
-  birthDate: record.birth_date,
-  email: record.email,
-  phone: record.phone,
+  // Cliente sem vendedor vem com seller_id/seller_name nulos.
+  sellerId: normalizeUnknownText(record.seller_id),
+  sellerName: normalizeText(record.seller_name),
+  fullName: normalizeText(record.full_name),
+  cpf: normalizeText(record.cpf),
+  birthDate: normalizeText(record.birth_date),
+  email: normalizeText(record.email),
+  phone: normalizeText(record.phone),
   contactSource: normalizeText(record.contact_source),
   notes: normalizeText(record.notes),
   mainStreet: normalizeText(record.main_street),
@@ -339,7 +341,8 @@ const requestWithContactsMiddleware = async ({
     throw new Error('Sessão expirada. Faça login novamente.');
   }
 
-  return fetch(endpoint, {
+  // fetchWithAuth renova a sessão num 401 e repete a chamada.
+  return fetchWithAuth(endpoint, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
