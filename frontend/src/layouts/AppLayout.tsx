@@ -61,7 +61,7 @@ const AppLayout = () => {
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
         <AppTopbar />
         <main className="scroll-area flex-1 bg-background px-4 pb-[calc(5.25rem+env(safe-area-inset-bottom))] pt-1 sm:px-6 sm:pt-5 lg:px-10 lg:pb-12 lg:pt-9">
-          <div className="mx-auto w-full max-w-[1400px] space-y-6 lg:space-y-8">
+          <div className="w-full space-y-6 lg:space-y-8">
             <Outlet />
           </div>
         </main>
