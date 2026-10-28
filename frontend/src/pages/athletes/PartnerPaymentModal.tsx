@@ -5,6 +5,7 @@ import type { PartnerAgreementSummary } from '@/services/partnerPayments.service
 import PartnerProductPaymentForm from '@/pages/athletes/PartnerProductPaymentForm';
 import PartnerCashPaymentForm from '@/pages/athletes/PartnerCashPaymentForm';
 import { formatCurrency } from '@/utils/format';
+import { GLASS_CARD, MODAL_BG } from '@/styles/glass';
 
 type PaymentMode = 'choice' | 'products' | 'cash';
 
@@ -31,7 +32,7 @@ const PartnerPaymentModal = ({ open, partnerId, agreement, onClose, onSuccess }:
       open={open}
       onClose={onClose}
       title={title}
-      panelClassName="w-[min(640px,96vw)]"
+      panelClassName={`w-[min(640px,96vw)] lg:w-[min(820px,94vw)] ${MODAL_BG}`}
     >
       {mode === 'choice' ? (
         <div className="space-y-4">
@@ -40,14 +41,14 @@ const PartnerPaymentModal = ({ open, partnerId, agreement, onClose, onSuccess }:
             <span className="font-semibold tabular-nums text-text-primary">{formatCurrency(agreement.remainingBalance)}</span>
           </p>
 
-          <ul className="border-t border-line" aria-label="Forma de pagamento">
+          <ul className={`px-4 ${GLASS_CARD}`} aria-label="Forma de pagamento">
             {(
               [
                 { mode: 'products', icon: Package, title: 'Produtos', description: 'Pagar com produtos do estoque' },
                 { mode: 'cash', icon: Banknote, title: 'Dinheiro', description: 'Pagar a partir de uma conta financeira' }
               ] as const
             ).map((option) => (
-              <li key={option.mode} className="border-b border-line">
+              <li key={option.mode} className="border-b border-white/[0.06] last:border-b-0">
                 <button
                   type="button"
                   onClick={() => setMode(option.mode)}

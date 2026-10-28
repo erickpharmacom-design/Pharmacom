@@ -5,13 +5,14 @@ import clsx from 'clsx';
 import { navItems } from '@/constants/nav';
 import BrandLogo from './BrandLogo';
 import ThemeToggle from './ThemeToggle';
+import AlertsBell from './AlertsBell';
 import { useAuth } from '@/hooks/useAuth';
 import { useTheme } from '@/lib/theme';
 import { logout as apiLogout } from '@/services/auth.service';
 import { getFirstName } from '@/utils/format';
 
 // Rótulos só aparecem com o menu aberto (passar o mouse ou navegar pelo teclado).
-const revealCls = 'whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover/side:opacity-100 group-focus-within/side:opacity-100';
+const revealCls = 'whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover/side:opacity-100 group-has-[:focus-visible]/side:opacity-100';
 const itemCls = 'flex h-10 w-full items-center gap-3 rounded-lg px-[15px] text-sm transition-colors';
 
 /**
@@ -54,17 +55,17 @@ const AppSidebar = () => {
         className={clsx(
           'group/side fixed inset-y-0 left-0 z-40 flex w-[72px] flex-col overflow-hidden border-r border-line bg-background',
           'transition-[width,box-shadow] duration-200 ease-out',
-          'hover:w-60 hover:shadow-elevated focus-within:w-60 focus-within:shadow-elevated'
+          'hover:w-60 hover:shadow-elevated has-[:focus-visible]:w-60 has-[:focus-visible]:shadow-elevated'
         )}
         aria-label="Menu"
       >
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-5">
           {/* Fechado: só os três blocos da marca; aberto: logo completo. */}
           <div className="relative h-9">
-            <BrandLogo className="absolute left-[11px] top-1/2 h-[22px] w-auto -translate-y-1/2 opacity-0 transition-opacity duration-150 group-hover/side:opacity-100 group-focus-within/side:opacity-100" />
+            <BrandLogo className="absolute left-[11px] top-1/2 h-[22px] w-auto -translate-y-1/2 opacity-0 transition-opacity duration-150 group-hover/side:opacity-100 group-has-[:focus-visible]/side:opacity-100" />
             <svg
               viewBox="196 43 90 41"
-              className="absolute left-[14px] top-1/2 h-[14px] w-auto -translate-y-1/2 transition-opacity duration-150 group-hover/side:opacity-0 group-focus-within/side:opacity-0"
+              className="absolute left-[14px] top-1/2 h-[14px] w-auto -translate-y-1/2 transition-opacity duration-150 group-hover/side:opacity-0 group-has-[:focus-visible]/side:opacity-0"
               aria-hidden="true"
             >
               <g fill="#1FA8FF">
@@ -85,7 +86,7 @@ const AppSidebar = () => {
                   {showGroupLabel ? (
                     // Fechado: um traço curto separa os grupos; aberto: o nome do grupo.
                     <div className={clsx('relative flex h-7 items-center px-[15px]', index > 0 && 'mt-3')}>
-                      <span className="absolute left-[15px] h-px w-[18px] bg-line transition-opacity duration-150 group-hover/side:opacity-0 group-focus-within/side:opacity-0" />
+                      <span className="absolute left-[15px] h-px w-[18px] bg-line transition-opacity duration-150 group-hover/side:opacity-0 group-has-[:focus-visible]/side:opacity-0" />
                       <span className={clsx('text-xs font-medium text-text-muted', revealCls)}>{item.group}</span>
                     </div>
                   ) : null}
@@ -109,7 +110,10 @@ const AppSidebar = () => {
           </nav>
         </div>
 
-        <div className="shrink-0 px-3 pb-2">
+        <div className="shrink-0 space-y-1 px-3 pb-2">
+          <AlertsBell className={clsx(itemCls, 'text-text-secondary hover:bg-white/[0.04] hover:text-text-primary')}>
+            <span className={revealCls}>Pontos de atenção</span>
+          </AlertsBell>
           <ThemeToggle className={clsx(itemCls, 'text-text-secondary hover:bg-white/[0.04] hover:text-text-primary')}>
             <span className={revealCls}>{theme === 'dark' ? 'Tema escuro' : 'Tema claro'}</span>
           </ThemeToggle>

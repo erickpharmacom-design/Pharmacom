@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { AsYouType, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
+import { GLASS_INPUT } from '@/styles/glass';
 
 export interface PhoneFieldValue {
   country: CountryCode;
@@ -71,9 +72,13 @@ interface PhoneNumberFieldProps {
   value: PhoneFieldValue;
   onChange: (value: PhoneFieldValue) => void;
   disabled?: boolean;
+  /** Campo no padrão vidro dos modais escuros. */
+  glass?: boolean;
 }
 
-const PhoneNumberField = ({ value, onChange, disabled = false }: PhoneNumberFieldProps) => {
+const glassInputClassName = `h-11 w-full min-w-0 px-3.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT} disabled:cursor-not-allowed disabled:opacity-50`;
+
+const PhoneNumberField = ({ value, onChange, disabled = false, glass = false }: PhoneNumberFieldProps) => {
   return (
     <div className="flex gap-2">
       <Suspense fallback={<CountrySelectFallback />}>
@@ -81,6 +86,7 @@ const PhoneNumberField = ({ value, onChange, disabled = false }: PhoneNumberFiel
           value={value.country}
           onChange={(iso) => onChange({ country: iso, nationalNumber: '' })}
           disabled={disabled}
+          glass={glass}
         />
       </Suspense>
       <input
@@ -95,7 +101,7 @@ const PhoneNumberField = ({ value, onChange, disabled = false }: PhoneNumberFiel
           onChange({ country: value.country, nationalNumber: new AsYouType(value.country).input(digits) });
         }}
         placeholder="Número"
-        className={inputClassName}
+        className={glass ? glassInputClassName : inputClassName}
       />
     </div>
   );

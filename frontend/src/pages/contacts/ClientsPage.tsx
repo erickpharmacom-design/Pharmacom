@@ -1,8 +1,9 @@
 ﻿import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { ChevronDown, Copy, MoreHorizontal, Pencil, Plus, Search, Trash2, UserRound } from 'lucide-react';
+import { Copy, MoreHorizontal, Pencil, Plus, Search, Trash2, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
+import { GLASS_CARD, GLASS_CARD_INTERACTIVE, GLASS_DIVIDER, GLASS_INPUT, GLASS_POPOVER, MODAL_BG } from '@/styles/glass';
 import PageHeader from '@/components/ui/PageHeader';
 import SearchInput from '@/components/ui/SearchInput';
 import RefreshButton from '@/components/ui/RefreshButton';
@@ -72,6 +73,10 @@ interface ClientFormState {
 
 const contactSourceOptions = ['WhatsApp', 'Instagram', 'Facebook'] as const;
 const defaultContactSource = contactSourceOptions[0];
+const contactSourceDropdownOptions: SelectDropdownOption[] = contactSourceOptions.map((option) => ({
+  value: option,
+  label: option
+}));
 const normalizeContactSource = (value: string) =>
   contactSourceOptions.includes(value as (typeof contactSourceOptions)[number])
     ? value
@@ -106,18 +111,15 @@ const emptyFormState: ClientFormState = {
   updatedAt: ''
 };
 
-// Campos do formulário: superfície sutil, sem borda; rótulos em frase normal.
+// Campos do formulário no padrão vidro (o mesmo de Parceiros); rótulos em frase normal.
 const modalLabelClassName = 'text-[13px] text-text-secondary';
-const modalInputClassName =
-  'h-10 w-full min-w-0 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
+const modalInputClassName = `h-11 w-full min-w-0 px-3.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT}`;
 const readOnlyInputClassName =
-  'h-10 w-full min-w-0 cursor-default rounded-lg bg-white/[0.025] px-3 text-sm text-text-secondary focus:outline-none';
-const selectClassName = `${modalInputClassName} appearance-none pr-9`;
-const textareaClassName =
-  'min-h-28 w-full min-w-0 resize-y rounded-lg bg-white/[0.045] px-3 py-2.5 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
+  'h-11 w-full min-w-0 cursor-default rounded-xl border border-white/[0.04] bg-white/[0.015] px-3.5 text-sm text-text-secondary focus:outline-none';
+const textareaClassName = `min-h-28 w-full min-w-0 resize-y px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT}`;
 const fieldHintClassName = 'text-[12.5px] text-text-muted';
 const sectionTitleClassName = 'text-[15px] font-semibold text-text-primary';
-const formSectionClassName = 'space-y-4 border-t border-line pt-6';
+const formSectionClassName = `space-y-4 border-t ${GLASS_DIVIDER} pt-6`;
 const loadingSkeletonClassName = 'animate-pulse rounded bg-white/[0.06]';
 
 // Desktop: colunas alinhadas sob um cabeçalho discreto. Celular: nome como título e detalhes abaixo.
@@ -192,7 +194,7 @@ const RowMenu = ({ label, onEdit, onDelete }: { label: string; onEdit: () => voi
         align="end"
         sideOffset={4}
         onClick={(event) => event.stopPropagation()}
-        className="z-50 min-w-[11rem] rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]"
+        className={`z-50 min-w-[11rem] rounded-xl p-1 ${GLASS_POPOVER}`}
       >
         <DropdownMenu.Item className={clsx(menuItemClassName, 'text-text-primary data-[highlighted]:bg-white/[0.07]')} onSelect={onEdit}>
           <Pencil className="h-4 w-4 text-text-secondary" /> Editar
@@ -216,9 +218,9 @@ const ClientsListSkeleton = () => (
       <div className="h-10 w-10 shrink-0 animate-pulse rounded-lg bg-white/[0.03]" />
     </div>
     <div className={`${loadingSkeletonClassName} h-3.5 w-48`} />
-    <div className="pt-3">
+    <div className="space-y-2 pt-3">
       {Array.from({ length: 6 }, (_, index) => (
-        <div key={index} className="flex items-center gap-3 border-b border-line py-4">
+        <div key={index} className={`flex items-center gap-3 px-4 py-4 ${GLASS_CARD}`}>
           <span className="flex flex-1 flex-col gap-2">
             <span className={`${loadingSkeletonClassName} h-3.5 w-1/2 md:w-1/4`} />
             <span className="h-3 w-1/3 animate-pulse rounded bg-white/[0.04] md:w-1/6" />
@@ -251,7 +253,7 @@ const ClientEditorSkeleton = () => (
       <SkeletonField />
     </div>
     {['Dados pessoais', 'Endereço principal', 'Endereço de entrega'].map((section) => (
-      <div key={section} className="space-y-4 border-t border-line pt-6">
+      <div key={section} className={`space-y-4 border-t ${GLASS_DIVIDER} pt-6`}>
         <div className={`${loadingSkeletonClassName} h-4 w-36`} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <SkeletonField className="sm:col-span-2 lg:col-span-3" />
@@ -1215,7 +1217,7 @@ const ClientsPage = () => {
           {visibleClients.length ? (
             <div className={clsx('min-w-0 transition-opacity', refreshing && 'opacity-60')} aria-busy={refreshing}>
               <div
-                className={clsx('hidden border-b border-line pb-2.5 text-[12.5px] text-text-secondary', CLIENT_GRID)}
+                className={clsx('hidden px-4 pb-2.5 text-[12.5px] text-text-secondary', CLIENT_GRID)}
                 role="presentation"
               >
                 <span>Cliente</span>
@@ -1224,7 +1226,7 @@ const ClientsPage = () => {
                 <span>Vendedor</span>
                 <span />
               </div>
-              <ul>
+              <ul className="space-y-2">
                 {visibleClients.map((row) => {
                   const [city, state] = row.city.split('/');
                   const phone = formatPhoneDisplay(row.phone);
@@ -1237,7 +1239,8 @@ const ClientsPage = () => {
                         void openEditModal(row);
                       }}
                       className={clsx(
-                        'flex cursor-pointer items-center gap-3 border-b border-line py-3.5 transition-colors last:border-b-0 md:hover:bg-white/[0.025]',
+                        'flex cursor-pointer items-center gap-3 px-4 py-3.5',
+                        GLASS_CARD_INTERACTIVE,
                         CLIENT_GRID
                       )}
                     >
@@ -1290,7 +1293,7 @@ const ClientsPage = () => {
               </ul>
             </div>
           ) : (
-            <p className="border-t border-line py-12 text-center text-sm text-text-secondary">
+            <p className={`py-12 text-center text-sm text-text-secondary ${GLASS_CARD}`}>
               {isSearching
                 ? 'Nenhum cliente encontrado para a pesquisa. Tente outro nome, telefone ou cidade.'
                 : 'Nenhum cliente cadastrado ainda. Use “Adicionar cliente” para começar.'}
@@ -1309,7 +1312,7 @@ const ClientsPage = () => {
         open={isEditorOpen}
         onClose={closeEditorModal}
         title={editingClientId ? 'Editar cliente' : 'Adicionar cliente'}
-        size="desktop-form"
+        panelClassName={`w-[min(760px,96vw)] lg:w-[min(1000px,94vw)] ${MODAL_BG}`}
       >
         {editorLoading ? (
           <ClientEditorSkeleton />
@@ -1337,6 +1340,7 @@ const ClientsPage = () => {
                   options={sellerDropdownOptions}
                   placeholder="Selecione o vendedor"
                   ariaLabel="Selecionar vendedor"
+                  glass
                   disabled={sellerDropdownOptions.length === 0}
                   onChange={handleSellerChange}
                 />
@@ -1390,6 +1394,7 @@ const ClientsPage = () => {
                   <PhoneNumberField
                     value={formState.phone}
                     onChange={(value) => updateFormField('phone', value)}
+                    glass
                   />
                   <p className={fieldHintClassName} aria-live="polite">
                     {getPhoneFieldFeedback(formState.phone)}
@@ -1406,21 +1411,15 @@ const ClientsPage = () => {
                   />
                 </Field>
 
-                <Field label="Origem do contato">
-                  <div className="relative">
-                    <select
-                      value={formState.contactSource}
-                      onChange={(event) => updateFormField('contactSource', event.target.value)}
-                      className={selectClassName}
-                    >
-                      {contactSourceOptions.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
-                  </div>
+                <Field label="Origem do contato" as="div">
+                  <SelectDropdown
+                    value={formState.contactSource}
+                    options={contactSourceDropdownOptions}
+                    placeholder="Selecione a origem"
+                    ariaLabel="Selecionar origem do contato"
+                    glass
+                    onChange={(value) => updateFormField('contactSource', value)}
+                  />
                 </Field>
               </div>
             </section>
@@ -1479,7 +1478,7 @@ const ClientsPage = () => {
               </p>
             )}
 
-            <div className="flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-end">
+            <div className={`flex flex-col-reverse gap-2 border-t ${GLASS_DIVIDER} pt-5 sm:flex-row sm:justify-end`}>
               <Button variant="ghost" onClick={closeEditorModal} className="w-full sm:w-auto">
                 Cancelar
               </Button>
@@ -1506,6 +1505,7 @@ const ClientsPage = () => {
           setDeleteClientError(null);
         }}
         title="Confirmar exclusão"
+        panelClassName={`w-[min(520px,94vw)] ${MODAL_BG}`}
       >
         <p className="text-sm text-text-secondary">
           Tem certeza que deseja inativar o cliente{' '}

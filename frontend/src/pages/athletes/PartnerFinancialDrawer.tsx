@@ -14,6 +14,7 @@ import {
 } from '@/services/partnerPayments.service';
 import { formatCurrency, formatDateBR } from '@/utils/format';
 import PartnerPaymentModal from '@/pages/athletes/PartnerPaymentModal';
+import { GLASS_CARD, MODAL_BG } from '@/styles/glass';
 
 interface PartnerFinancialDrawerProps {
   partner: Athlete | null;
@@ -132,7 +133,7 @@ const PartnerFinancialDrawer = ({ partner, onClose }: PartnerFinancialDrawerProp
 
   return (
     <Fragment>
-      <SideDrawer open={Boolean(partner)} onClose={onClose} title={partner?.name}>
+      <SideDrawer open={Boolean(partner)} onClose={onClose} title={partner?.name} panelClassName={`lg:max-w-2xl ${MODAL_BG}`}>
         {partner ? (
           <div className="space-y-6">
             <p className="text-[13px] text-text-secondary">{getPartnerTypeLabel(partner.profileType)}</p>
@@ -154,7 +155,7 @@ const PartnerFinancialDrawer = ({ partner, onClose }: PartnerFinancialDrawerProp
                 </button>
               </div>
             ) : !agreements.length ? (
-              <div className="border-t border-line py-10 text-center">
+              <div className={`py-10 text-center ${GLASS_CARD}`}>
                 <p className="text-[15px] font-medium text-text-primary">Nenhum acordo cadastrado</p>
                 <p className="mt-1 text-sm text-text-secondary">Este parceiro ainda não possui acordos financeiros.</p>
               </div>
@@ -189,7 +190,7 @@ const PartnerFinancialDrawer = ({ partner, onClose }: PartnerFinancialDrawerProp
                           {formatCurrency(selectedAgreement.totalPaid)}
                         </dd>
                       </div>
-                      <div className="min-w-0 border-l border-line pl-6">
+                      <div className="min-w-0 border-l border-white/[0.06] pl-6">
                         <dt className="text-[13px] text-text-secondary">Saldo restante</dt>
                         <dd className="mt-0.5 text-[15px] font-medium tabular-nums text-text-primary">
                           {formatCurrency(selectedAgreement.remainingBalance)}
@@ -242,13 +243,13 @@ const PartnerFinancialDrawer = ({ partner, onClose }: PartnerFinancialDrawerProp
                       </button>
                     </div>
                   ) : !history.length ? (
-                    <p className="border-t border-line py-6 text-sm text-text-secondary">
+                    <p className={`px-4 py-6 text-sm text-text-secondary ${GLASS_CARD}`}>
                       Nenhum pagamento registrado para este acordo.
                     </p>
                   ) : (
-                    <ul className="border-t border-line">
+                    <ul className={`px-4 ${GLASS_CARD}`}>
                       {history.map((payment) => (
-                        <li key={payment.paymentId} className="border-b border-line py-3.5 last:border-b-0">
+                        <li key={payment.paymentId} className="border-b border-white/[0.06] py-3.5 last:border-b-0">
                           <div className="flex items-start justify-between gap-3">
                             <div className="flex min-w-0 items-start gap-2.5">
                               {payment.paymentType === 'product' ? (

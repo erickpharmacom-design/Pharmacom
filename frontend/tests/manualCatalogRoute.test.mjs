@@ -26,7 +26,8 @@ await fs.writeFile(
    export const getAccessToken = () => 'test-token';
    export const getCurrentUserId = () => 'user-1';
    export const getCurrentUserName = () => 'Usuário Teste';
-   export const getErrorMessage = (data) => data?.message || '';`,
+   export const getErrorMessage = (data) => data?.message || '';
+   export const fetchWithAuth = (...args) => globalThis.fetch(...args);`,
   'utf8',
 );
 await fs.writeFile(

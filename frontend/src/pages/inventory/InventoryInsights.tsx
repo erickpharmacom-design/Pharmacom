@@ -5,6 +5,7 @@ import * as Tooltip from '@radix-ui/react-tooltip';
 import { Check, ChevronDown, ReceiptText, Search, UserRound } from 'lucide-react';
 import { DatePickerButton, toIsoDate } from '@/components/ui/DateRangePicker';
 import RefreshButton from '@/components/ui/RefreshButton';
+import { GLASS_CARD, GLASS_POPOVER } from '@/styles/glass';
 import { getInventoryMovementType } from '@/services/inventory.service';
 import { Product, StockBalance, StockMovement } from '@/types/domain';
 import { formatCurrency, formatShortDate } from '@/utils/format';
@@ -36,7 +37,7 @@ const InventoryTooltip = ({ content, children }: { content: string; children: Re
         side="top"
         sideOffset={7}
         collisionPadding={10}
-        className="z-[1200] max-w-72 rounded-lg bg-surface-raised px-2.5 py-1.5 text-[12px] leading-4 text-text-primary shadow-elevated ring-1 ring-white/[0.06]"
+        className={`z-[1200] max-w-72 rounded-lg px-2.5 py-1.5 text-[12px] leading-4 text-text-primary ${GLASS_POPOVER}`}
       >
         {content}
         <Tooltip.Arrow className="fill-surface-raised" />
@@ -48,8 +49,7 @@ const InventoryTooltip = ({ content, children }: { content: string; children: Re
 // Campo de filtro e itens de menu no padrão do design system (sem borda, fundo sutil).
 const filterTriggerCls =
   'group flex h-10 w-full min-w-0 items-center gap-2 rounded-lg bg-white/[0.045] px-3 text-left text-sm text-text-primary transition-colors hover:bg-white/[0.07] focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-white/[0.07]';
-const menuContentCls =
-  'z-[1000] max-h-72 min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]';
+const menuContentCls = `z-[1000] max-h-72 min-w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-xl p-1 ${GLASS_POPOVER}`;
 const menuItemCls =
   'flex h-9 cursor-pointer select-none items-center justify-between gap-3 rounded-md px-2.5 text-sm text-text-secondary outline-none data-[highlighted]:bg-white/[0.07] data-[highlighted]:text-text-primary data-[state=checked]:text-text-primary';
 
@@ -463,13 +463,10 @@ const InventoryInsights = ({
           </div>
         </div>
 
-        {/* Indicadores: números em linha, sem caixa. */}
-        <dl className="grid grid-cols-3">
-          {kpis.map((kpi, index) => (
-            <div
-              key={kpi.label}
-              className={clsx('flex min-w-0 flex-col justify-between pr-3 sm:pr-6', index > 0 && 'border-l border-line pl-3 sm:pl-6')}
-            >
+        {/* Indicadores em caixas de vidro, como em Parceiros. */}
+        <dl className="grid grid-cols-3 gap-2 sm:gap-4">
+          {kpis.map((kpi) => (
+            <div key={kpi.label} className={`flex min-w-0 flex-col justify-between px-3 py-3 sm:px-5 sm:py-4 ${GLASS_CARD}`}>
               <dt className="text-[12.5px] leading-snug text-text-secondary">{kpi.label}</dt>
               <dd className="mt-1">
                 {resultsLoading ? (
@@ -599,9 +596,9 @@ const InventoryInsights = ({
         </div>
 
         {resultsLoading ? (
-          <div aria-busy="true" aria-label="Atualizando movimentações" role="status">
+          <div className="space-y-2" aria-busy="true" aria-label="Atualizando movimentações" role="status">
             {Array.from({ length: 6 }, (_, index) => (
-              <div key={index} className="flex items-center justify-between gap-3 border-b border-line py-4">
+              <div key={index} className={`flex items-center justify-between gap-3 px-4 py-4 ${GLASS_CARD}`}>
                 <span className="flex flex-1 flex-col gap-2">
                   <span className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.06]" />
                   <span className="h-3 w-1/3 animate-pulse rounded bg-white/[0.04]" />
@@ -611,7 +608,7 @@ const InventoryInsights = ({
             ))}
           </div>
         ) : filteredMovements.length === 0 ? (
-          <p className="border-t border-line py-12 text-center text-sm text-text-secondary">
+          <p className={`py-12 text-center text-sm text-text-secondary ${GLASS_CARD}`}>
             Nenhuma movimentação corresponde aos filtros. Ajuste o período ou limpe os filtros.
           </p>
         ) : (
@@ -625,7 +622,7 @@ const InventoryInsights = ({
             >
               <div
                 className={clsx(
-                  'sticky top-0 z-[1] hidden border-b border-line bg-background pb-2.5 text-[12.5px] text-text-secondary',
+                  'sticky top-0 z-[1] hidden bg-background px-4 pb-2.5 text-[12.5px] text-text-secondary',
                   HISTORY_GRID
                 )}
                 role="presentation"
@@ -638,7 +635,7 @@ const InventoryInsights = ({
                 <span>Origem e observação</span>
               </div>
 
-              <ul>
+              <ul className="space-y-2">
                 {filteredMovements.map((movement) => {
                   const product = resolveProduct(movement);
                   const isEntry = movement.operation === 'in';
@@ -667,7 +664,7 @@ const InventoryInsights = ({
                   );
 
                   return (
-                    <li key={movement.id} className={clsx('border-b border-line py-3.5 last:border-b-0', HISTORY_GRID)}>
+                    <li key={movement.id} className={clsx('px-4 py-3.5', GLASS_CARD, HISTORY_GRID)}>
                       {/* Produto (+ quantidade e custo à direita no celular) */}
                       <div className="flex min-w-0 items-start justify-between gap-3">
                         <div className="min-w-0">

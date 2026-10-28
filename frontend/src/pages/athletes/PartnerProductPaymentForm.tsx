@@ -12,6 +12,7 @@ import {
   type PartnerPaymentProduct
 } from '@/services/partnerPayments.service';
 import { formatCurrency } from '@/utils/format';
+import { GLASS_CARD, GLASS_INPUT } from '@/styles/glass';
 
 interface PartnerProductPaymentFormProps {
   partnerId: string;
@@ -33,8 +34,7 @@ const normalizeSearchText = (value: string) =>
     .toLocaleLowerCase('pt-BR');
 
 const labelClassName = 'block text-[13px] text-text-secondary';
-const fieldClassName =
-  'w-full rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted outline-none transition-colors hover:bg-white/[0.07] focus:ring-1 focus:ring-primary/60 disabled:opacity-50';
+const fieldClassName = `w-full px-3.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT} disabled:opacity-50`;
 
 const PartnerProductPaymentForm = ({
   partnerId,
@@ -161,11 +161,11 @@ const PartnerProductPaymentForm = ({
       ) : loadError ? (
         <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{loadError}</p>
       ) : !filteredProducts.length ? (
-        <p className="border-t border-line py-6 text-sm text-text-secondary">
+        <p className={`px-4 py-6 text-sm text-text-secondary ${GLASS_CARD}`}>
           {products.length ? 'Nenhum produto encontrado para essa busca.' : 'Nenhum produto disponível para pagamento.'}
         </p>
       ) : (
-        <ul className="max-h-[22rem] overflow-y-auto overscroll-contain border-t border-line">
+        <ul className={`max-h-[22rem] overflow-y-auto overscroll-contain px-3 ${GLASS_CARD}`}>
           {filteredProducts.map((product) => {
             const disabled = !product.isAvailable || product.stockQuantity <= 0;
             const quantity = quantities[product.productId] ?? 0;
@@ -173,7 +173,7 @@ const PartnerProductPaymentForm = ({
             return (
               <li
                 key={product.productId}
-                className={`flex items-center gap-3 border-b border-line py-3 last:border-b-0 ${disabled ? 'opacity-50' : ''}`}
+                className={`flex items-center gap-3 border-b border-white/[0.06] py-3 last:border-b-0 ${disabled ? 'opacity-50' : ''}`}
               >
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white/[0.04]">
                   {product.imageUrl ? (
@@ -248,7 +248,7 @@ const PartnerProductPaymentForm = ({
         />
       </label>
 
-      <dl className="space-y-1.5 border-t border-line pt-4 text-sm">
+      <dl className={`space-y-1.5 p-4 text-sm ${GLASS_CARD}`}>
         <div className="flex justify-between gap-3 text-text-secondary">
           <dt>Saldo disponível do acordo</dt>
           <dd className="tabular-nums text-text-primary">{formatCurrency(agreement.remainingBalance)}</dd>
@@ -265,7 +265,7 @@ const PartnerProductPaymentForm = ({
         </div>
       </dl>
 
-      <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+      <div className="flex flex-col-reverse gap-2 border-t border-white/[0.06] pt-4 sm:flex-row sm:justify-end">
         <Button variant="ghost" onClick={onCancel} disabled={isSubmitting} className="w-full sm:w-auto">
           Cancelar
         </Button>

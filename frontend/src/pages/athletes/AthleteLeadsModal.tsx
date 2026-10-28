@@ -16,6 +16,7 @@ import { Athlete, AthleteLead, createAthleteLead, deactivateAthleteLead } from '
 import { getPartnerTypeLabel } from '@/components/ui/PartnerTypeBadge';
 import { formatShortDate } from '@/utils/format';
 import ClientOrdersSearchModal from '@/pages/dashboard/ClientOrdersSearchModal';
+import { GLASS_CARD, MODAL_BG } from '@/styles/glass';
 
 interface AthleteLeadsModalProps {
   athlete: Athlete | null;
@@ -126,7 +127,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
           onClose();
         }}
         title={athlete ? `Leads de ${athlete.name} · ${getPartnerTypeLabel(athlete.profileType)}` : 'Leads'}
-        panelClassName="w-[min(640px,96vw)]"
+        panelClassName={`w-[min(640px,96vw)] lg:w-[min(820px,94vw)] ${MODAL_BG}`}
       >
         {athlete ? (
           formOpen ? (
@@ -146,7 +147,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                 </p>
               </label>
 
-              <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:justify-end">
+              <div className="flex flex-col-reverse gap-2 border-t border-white/[0.06] pt-4 sm:flex-row sm:justify-end">
                 <Button variant="ghost" onClick={resetForm} disabled={saving} className="w-full sm:w-auto">
                   Cancelar
                 </Button>
@@ -177,9 +178,9 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
               </div>
 
               {athleteLeads.length ? (
-                <ul className="border-t border-line">
+                <ul className={`px-3 ${GLASS_CARD}`}>
                   {athleteLeads.map((lead) => (
-                    <li key={lead.id} className="flex items-center justify-between gap-3 border-b border-line py-3 last:border-b-0">
+                    <li key={lead.id} className="flex items-center justify-between gap-3 border-b border-white/[0.06] py-3 last:border-b-0">
                       <div className="min-w-0">
                         <p className="truncate text-[15px] font-medium tabular-nums text-text-primary">{formatPhoneDisplay(lead.phone)}</p>
                         {lead.createdAt ? (
@@ -216,7 +217,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
                   ))}
                 </ul>
               ) : (
-                <div className="border-t border-line py-10 text-center">
+                <div className={`py-10 text-center ${GLASS_CARD}`}>
                   <p className="text-[15px] font-medium text-text-primary">Nenhum lead vinculado a este parceiro.</p>
                   <p className="mt-1 text-sm text-text-secondary">Adicione o telefone do primeiro contato interessado.</p>
                   <Button variant="primary" onClick={openCreateForm} className="mt-5 w-full sm:w-auto">
@@ -238,7 +239,7 @@ const AthleteLeadsModal = ({ athlete, leads, onClose, onMutated }: AthleteLeadsM
           setDeactivateError(null);
         }}
         title="Desativar lead"
-        panelClassName="w-[min(480px,94vw)]"
+        panelClassName={`w-[min(480px,94vw)] ${MODAL_BG}`}
       >
         <div className="space-y-5">
           {deactivateError ? (

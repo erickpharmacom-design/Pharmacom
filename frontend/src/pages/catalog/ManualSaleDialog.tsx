@@ -73,6 +73,7 @@ import {
 import CarrierPicker from '@/components/orders/CarrierPicker';
 import { useStateCarriers } from '@/hooks/useStateCarriers';
 import { suggestCarrier, type Carrier } from '@/utils/carrier';
+import { GLASS_CARD, GLASS_INPUT } from '@/styles/glass';
 
 interface ManualSaleDialogProps {
   open: boolean;
@@ -131,9 +132,8 @@ const emptyClientForm: QuickClientForm = {
   sellerId: '',
 };
 
-const fieldClassName =
-  'w-full rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
-const inputClassName = `${fieldClassName} h-10`;
+const fieldClassName = `w-full px-3.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT}`;
+const inputClassName = `${fieldClassName} h-11`;
 const labelClassName = 'mb-1.5 block text-[13px] text-text-secondary';
 const hintClassName = 'mt-1.5 block text-[12.5px] text-text-secondary';
 const errorHintClassName = 'mt-1.5 text-[12.5px] text-danger';
@@ -141,7 +141,7 @@ const errorHintClassName = 'mt-1.5 text-[12.5px] text-danger';
 // Rodapé do modal sempre visível: compensa o padding da área de rolagem do ModalShell
 // (o ! na margem vence o margin-bottom: 0 que o space-y do pai aplica).
 const STICKY_FOOTER =
-  'sticky bottom-[calc(-1.25rem-env(safe-area-inset-bottom))] z-10 -mx-5 !mb-[calc(-1.25rem-env(safe-area-inset-bottom))] border-t border-line bg-surface px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 sm:-bottom-6 sm:-mx-6 sm:!-mb-6 sm:px-6 sm:pb-6';
+  'sticky bottom-[calc(-1.25rem-env(safe-area-inset-bottom))] z-10 -mx-5 !mb-[calc(-1.25rem-env(safe-area-inset-bottom))] border-t border-white/[0.06] bg-background px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] pt-3 sm:-bottom-6 sm:-mx-6 sm:!-mb-6 sm:px-6 sm:pb-6';
 
 const Switch = ({ checked }: { checked: boolean }) => (
   <span className={`h-5 w-9 shrink-0 rounded-full p-0.5 transition-colors ${checked ? 'bg-primary' : 'bg-white/15'}`} aria-hidden="true">
@@ -868,7 +868,7 @@ const ManualSaleDialog = ({
         if (!submitting && !savingClient) onClose();
       }}
       title="Registrar venda manual"
-      panelClassName="w-full sm:w-[min(900px,96vw)]"
+      panelClassName="w-full bg-background sm:w-[min(900px,96vw)] lg:w-[min(1180px,94vw)]"
     >
       <div className="space-y-6">
         <ol className="flex items-center gap-3 text-[13px]" aria-label="Etapas">
@@ -933,7 +933,7 @@ const ManualSaleDialog = ({
             {clientMode === 'existing' ? (
               <div className="space-y-2">
                 {selectedClient ? (
-                  <div className="flex items-center gap-3 border-y border-line py-3">
+                  <div className={`flex items-center gap-3 px-3.5 py-3 ${GLASS_CARD}`}>
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ok/15 text-sm font-semibold text-ok">
                       {selectedClient.full_name.charAt(0).toUpperCase()}
                     </span>
@@ -967,7 +967,7 @@ const ManualSaleDialog = ({
                         autoFocus
                       />
                     </div>
-                    <div className="max-h-56 overflow-y-auto">
+                    <div className={`max-h-56 overflow-y-auto px-2 ${GLASS_CARD}`}>
                       {loadingClients ? (
                         <div className="flex items-center justify-center gap-2 py-8 text-sm text-text-secondary">
                           <ButtonSpinner className="text-primary" />
@@ -976,11 +976,11 @@ const ManualSaleDialog = ({
                       ) : filteredClients.length > 0 ? (
                         <ul>
                           {filteredClients.map((client) => (
-                            <li key={`${client.client_id}-${client.phone}`} className="border-b border-line last:border-b-0">
+                            <li key={`${client.client_id}-${client.phone}`} className="border-b border-white/[0.06] last:border-b-0">
                               <button
                                 type="button"
                                 onClick={() => { setSelectedClient(client); setError(null); }}
-                                className="flex w-full items-center gap-3 px-1 py-2.5 text-left transition-colors hover:bg-white/[0.03]"
+                                className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-white/[0.04]"
                               >
                                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-xs font-semibold text-text-secondary">
                                   {client.full_name.charAt(0).toUpperCase()}
@@ -1045,7 +1045,7 @@ const ManualSaleDialog = ({
                   </label>
                 </div>
                 {errorAlert}
-                <div className="flex justify-end border-t border-line pt-4">
+                <div className="flex justify-end border-t border-white/[0.06] pt-4">
                   <Button variant="primary" onClick={goToSaleWithWhatsAppRegistration} className="w-full sm:w-auto">
                     Enviar cadastro ao cliente <ArrowRight className="h-4 w-4" />
                   </Button>
@@ -1145,7 +1145,7 @@ const ManualSaleDialog = ({
                   </div>
                 </div>
 
-                <div className="border-t border-line">
+                <div className="border-t border-white/[0.06]">
                   <button
                     type="button"
                     onClick={() => setShowAdditionalClientDetails((current) => !current)}
@@ -1206,7 +1206,7 @@ const ManualSaleDialog = ({
                         />
                       </div>
 
-                      <section className="grid gap-4 border-t border-line pt-5 min-[430px]:col-span-2 sm:grid-cols-2">
+                      <section className="grid gap-4 border-t border-white/[0.06] pt-5 min-[430px]:col-span-2 sm:grid-cols-2">
                         <div className="sm:col-span-2">
                           <h5 className="text-sm font-medium text-text-primary">Endereço principal</h5>
                           <p className="mt-0.5 text-[12.5px] text-text-secondary">Use o CEP para preencher os dados automaticamente.</p>
@@ -1254,7 +1254,7 @@ const ManualSaleDialog = ({
                         </label>
                       </section>
 
-                      <section className="space-y-4 border-t border-line pt-5 min-[430px]:col-span-2">
+                      <section className="space-y-4 border-t border-white/[0.06] pt-5 min-[430px]:col-span-2">
                         <div className="flex items-start justify-between gap-3">
                           <div>
                             <h5 className="text-sm font-medium text-text-primary">Endereço de entrega</h5>
@@ -1308,7 +1308,7 @@ const ManualSaleDialog = ({
                         )}
                       </section>
 
-                      <label className="border-t border-line pt-5 min-[430px]:col-span-2">
+                      <label className="border-t border-white/[0.06] pt-5 min-[430px]:col-span-2">
                         <span className={labelClassName}>Observações *</span>
                         <textarea
                           className={`${fieldClassName} min-h-24 resize-y py-2.5`}
@@ -1355,7 +1355,7 @@ const ManualSaleDialog = ({
           </div>
         ) : (
           <div className="space-y-6">
-            <div className="flex items-center gap-3 border-b border-line pb-4">
+            <div className="flex items-center gap-3 border-b border-white/[0.06] pb-4">
               <UserCheck className="h-5 w-5 shrink-0 text-ok" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-text-primary">{selectedClient?.full_name}</p>
@@ -1382,12 +1382,12 @@ const ManualSaleDialog = ({
 
                 <section>
                   <h4 className="text-[15px] font-semibold text-text-primary">Produtos</h4>
-                  <ul className="mt-2 border-t border-line">
+                  <ul className={`mt-2 px-3 ${GLASS_CARD}`}>
                     {products.map((product) => {
                       const quantity = quantities[product.product_id] ?? 1;
                       const maxQuantity = Math.max(1, product.stock || 1);
                       return (
-                        <li key={product.product_id} className="flex items-center gap-3 border-b border-line py-2.5 last:border-b-0">
+                        <li key={product.product_id} className="flex items-center gap-3 border-b border-white/[0.06] py-2.5 last:border-b-0">
                           {product.image_link ? (
                             <img src={product.image_link} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white/[0.04] object-contain" />
                           ) : (
@@ -1401,7 +1401,7 @@ const ManualSaleDialog = ({
                               <span className={`tabular-nums ${product.stock <= 0 ? 'text-danger' : ''}`}>{product.stock} em estoque</span>
                             </p>
                           </div>
-                          <div className="flex shrink-0 items-center rounded-lg bg-white/[0.045]">
+                          <div className="flex shrink-0 items-center rounded-lg border border-white/[0.06] bg-white/[0.025]">
                             <button type="button" onClick={() => changeQuantity(product, -1)} disabled={quantity <= 1} className="flex h-8 w-8 items-center justify-center rounded-lg text-text-secondary transition-colors hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-35" aria-label={`Diminuir ${product.title}`}><Minus className="h-3.5 w-3.5" /></button>
                             <span className="w-6 text-center text-sm font-medium tabular-nums text-text-primary">{quantity}</span>
                             <button type="button" onClick={() => changeQuantity(product, 1)} disabled={quantity >= maxQuantity} className="flex h-8 w-8 items-center justify-center rounded-lg text-text-secondary transition-colors hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-35" aria-label={`Aumentar ${product.title}`}><Plus className="h-3.5 w-3.5" /></button>
@@ -1414,12 +1414,12 @@ const ManualSaleDialog = ({
 
                 <section>
                   <h4 className="text-[15px] font-semibold text-text-primary">Opções da venda</h4>
-                  <div className="mt-1">
+                  <div className={`mt-3 px-4 ${GLASS_CARD}`}>
                     <button
                       type="button"
                       onClick={() => setIncludeInsurance((current) => !current)}
                       aria-pressed={includeInsurance}
-                      className="flex w-full items-center gap-3 border-b border-line py-3 text-left"
+                      className="flex w-full items-center gap-3 border-b border-white/[0.06] py-3 text-left"
                     >
                       <ShieldCheck className={`h-5 w-5 shrink-0 ${includeInsurance ? 'text-primary' : 'text-text-secondary'}`} />
                       <span className="min-w-0 flex-1">
@@ -1430,7 +1430,7 @@ const ManualSaleDialog = ({
                     </button>
 
                     {includeInsurance && (
-                      <div className="border-b border-line pb-4 pl-8 pt-3">
+                      <div className="border-b border-white/[0.06] pb-4 pl-8 pt-3">
                         <label className="block sm:max-w-xs">
                           <span className={labelClassName}>Valor do seguro *</span>
                           <div className="relative">
@@ -1464,7 +1464,7 @@ const ManualSaleDialog = ({
                       }}
                       disabled={requiresWhatsAppRegistration}
                       aria-pressed={sendProductsToClient}
-                      className="flex w-full items-center gap-3 border-b border-line py-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex w-full items-center gap-3 border-b border-white/[0.06] py-3 text-left disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Send className={`h-5 w-5 shrink-0 ${sendProductsToClient ? 'text-primary' : 'text-text-secondary'}`} />
                       <span className="min-w-0 flex-1">
@@ -1478,7 +1478,7 @@ const ManualSaleDialog = ({
                       <Switch checked={sendProductsToClient} />
                     </button>
                     {sendProductsToClient && (
-                      <div className="border-b border-line pb-4 pl-8 pt-3">
+                      <div className="border-b border-white/[0.06] pb-4 pl-8 pt-3">
                         <label className="block sm:max-w-xs">
                           <span className={labelClassName}>Valor do frete *</span>
                           <div className="relative">
@@ -1518,7 +1518,7 @@ const ManualSaleDialog = ({
                       type="button"
                       onClick={() => { setDiscountEnabled((current) => !current); setError(null); }}
                       aria-pressed={discountEnabled}
-                      className={`flex w-full items-center gap-3 py-3 text-left ${discountEnabled ? 'border-b border-line' : ''}`}
+                      className={`flex w-full items-center gap-3 py-3 text-left ${discountEnabled ? 'border-b border-white/[0.06]' : ''}`}
                     >
                       <Tag className={`h-5 w-5 shrink-0 ${discountEnabled ? 'text-primary' : 'text-text-secondary'}`} />
                       <span className="min-w-0 flex-1">
@@ -1529,7 +1529,7 @@ const ManualSaleDialog = ({
                     </button>
 
                     {discountEnabled && (
-                      <div className="space-y-2 pb-1 pl-8 pt-3">
+                      <div className="space-y-2 pb-4 pl-8 pt-3">
                         <div className="flex items-center gap-1" role="radiogroup" aria-label="Tipo de desconto">
                           {([
                             { type: 'fixed' as const, label: 'Valor fixo', icon: <span className="text-xs font-semibold">R$</span> },
@@ -1590,14 +1590,14 @@ const ManualSaleDialog = ({
                 </section>
               </div>
 
-              <aside className="md:sticky md:top-0" aria-label="Resumo da venda">
+              <aside className={`p-5 md:sticky md:top-0 ${GLASS_CARD}`} aria-label="Resumo da venda">
                 <h4 className="text-[15px] font-semibold text-text-primary">Resumo</h4>
                 <dl className="mt-3 space-y-2.5 text-sm">
                   <div className="flex justify-between gap-3"><dt className="text-text-secondary">Subtotal</dt><dd className="tabular-nums text-text-primary">{formatCurrency(totals.subtotal)}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-text-secondary">Seguro</dt><dd className="tabular-nums text-text-primary">{formatCurrency(insuranceValuePreview ?? 0)}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-text-secondary">Frete</dt><dd className={`tabular-nums ${shippingValidationError ? 'text-danger' : 'text-text-primary'}`}>{shippingValidationError ? 'Valor inválido' : formatCurrency(shippingValuePreview)}</dd></div>
                   <div className="flex justify-between gap-3"><dt className="text-text-secondary">Desconto</dt><dd className={`tabular-nums ${hasInvalidDiscount ? 'text-danger' : 'text-text-primary'}`}>{hasInvalidDiscount ? 'Valor inválido' : `− ${formatCurrency(manualSaleDiscount)}`}</dd></div>
-                  <div className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
+                  <div className="flex items-baseline justify-between gap-3 border-t border-white/[0.06] pt-3">
                     <dt className="font-medium text-text-primary">Valor final</dt>
                     <dd className="text-2xl font-semibold tabular-nums text-text-primary">{formatCurrency(manualSaleGrandTotal)}</dd>
                   </div>

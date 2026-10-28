@@ -3,6 +3,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import * as FlagComponents from 'country-flag-icons/react/3x2';
 import { getCountries, getCountryCallingCode, type CountryCode } from 'libphonenumber-js';
+import { GLASS_INPUT, GLASS_POPOVER } from '@/styles/glass';
 
 const PRIORITY_COUNTRIES: CountryCode[] = ['BR', 'PY'];
 
@@ -44,9 +45,11 @@ export interface CountrySelectProps {
   value: CountryCode;
   onChange: (iso: CountryCode) => void;
   disabled?: boolean;
+  /** Campo no padrão vidro dos modais escuros. */
+  glass?: boolean;
 }
 
-const CountrySelect = ({ value, onChange, disabled = false }: CountrySelectProps) => {
+const CountrySelect = ({ value, onChange, disabled = false, glass = false }: CountrySelectProps) => {
   const [search, setSearch] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -89,7 +92,11 @@ const CountrySelect = ({ value, onChange, disabled = false }: CountrySelectProps
           type="button"
           disabled={disabled}
           aria-label="País do telefone"
-          className="group flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary outline-none transition-colors hover:bg-white/[0.07] focus-visible:ring-1 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-white/[0.07] data-[state=open]:ring-1 data-[state=open]:ring-primary/60"
+          className={
+            glass
+              ? `group flex h-11 shrink-0 items-center gap-1.5 px-3.5 text-sm text-text-primary outline-none ${GLASS_INPUT} focus-visible:border-primary/40 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:border-primary/40`
+              : 'group flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary outline-none transition-colors hover:bg-white/[0.07] focus-visible:ring-1 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-white/[0.07] data-[state=open]:ring-1 data-[state=open]:ring-primary/60'
+          }
         >
           <FlagIcon iso={value} />
           <span className="tabular-nums">+{selected?.callingCode ?? ''}</span>
@@ -102,7 +109,7 @@ const CountrySelect = ({ value, onChange, disabled = false }: CountrySelectProps
           align="start"
           sideOffset={6}
           collisionPadding={16}
-          className="z-[10050] w-[300px] max-w-[88vw] overflow-hidden rounded-xl bg-surface-raised p-1 shadow-elevated outline-none ring-1 ring-white/[0.06]"
+          className={`z-[10050] w-[300px] max-w-[88vw] overflow-hidden rounded-xl p-1 outline-none ${GLASS_POPOVER}`}
         >
           <div className="p-0.5 pb-1">
             <div className="flex h-9 items-center gap-2 rounded-lg bg-white/[0.045] px-2.5 focus-within:ring-1 focus-within:ring-primary/60">

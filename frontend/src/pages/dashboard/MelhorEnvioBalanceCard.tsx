@@ -3,7 +3,7 @@ import { formatCurrency } from '@/utils/format';
 import { errorMessage, useMelhorEnvioBalance } from './dashboardQueries';
 
 /** Abaixo disso o saldo fica em alerta: pode faltar para os próximos fretes. */
-const LOW_BALANCE = 100;
+export const LOW_BALANCE = 100;
 
 /** Saldo da conta do Melhor Envio, que paga as etiquetas. */
 const MelhorEnvioBalanceCard = () => {

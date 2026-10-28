@@ -9,6 +9,7 @@ import Button from '@/components/ui/Button';
 import ModalShell from '@/components/ui/ModalShell';
 import ListPageSkeleton from '@/components/ui/ListPageSkeleton';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
+import { GLASS_CARD, GLASS_CARD_INTERACTIVE, GLASS_DIVIDER, GLASS_INPUT, GLASS_POPOVER, MODAL_BG } from '@/styles/glass';
 import {
   createBrand,
   deactivateBrand,
@@ -24,8 +25,7 @@ type BrandFormState = {
 };
 
 const labelClassName = 'block text-[13px] text-text-secondary';
-const inputClassName =
-  'h-10 w-full min-w-0 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
+const inputClassName = `h-11 w-full min-w-0 px-3.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT}`;
 const textAreaClassName = `${inputClassName} h-auto min-h-[112px] resize-y py-2.5`;
 
 // Desktop: colunas alinhadas sob um cabeçalho discreto. Celular: nome e descrição, ações à direita.
@@ -305,9 +305,9 @@ const BrandsPage = () => {
       </div>
 
       {refreshing && filteredBrands.length === 0 ? (
-        <div aria-busy="true" aria-label="Carregando marcas">
+        <div className="space-y-2" aria-busy="true" aria-label="Carregando marcas">
           {Array.from({ length: 5 }, (_, index) => (
-            <div key={index} className="flex flex-col gap-2 border-b border-line py-4">
+            <div key={index} className={`flex flex-col gap-2 px-4 py-4 ${GLASS_CARD}`}>
               <span className="h-3.5 w-1/3 animate-pulse rounded bg-white/[0.06]" />
               <span className="h-3 w-1/2 animate-pulse rounded bg-white/[0.04]" />
             </div>
@@ -316,7 +316,7 @@ const BrandsPage = () => {
       ) : filteredBrands.length ? (
         <div className={clsx('min-w-0 transition-opacity', refreshing && 'opacity-60')} aria-busy={refreshing}>
           <div
-            className={clsx('hidden border-b border-line pb-2.5 text-[12.5px] text-text-secondary', BRAND_GRID)}
+            className={clsx('hidden px-4 pb-2.5 text-[12.5px] text-text-secondary', BRAND_GRID)}
             role="presentation"
           >
             <span>Marca</span>
@@ -325,13 +325,14 @@ const BrandsPage = () => {
             <span />
           </div>
 
-          <ul>
+          <ul className="space-y-2">
             {filteredBrands.map((brand) => (
               <li
                 key={brand.id || brand.name}
                 onClick={() => openEditEditor(brand)}
                 className={clsx(
-                  'flex cursor-pointer items-start gap-3 border-b border-line py-3.5 transition-colors last:border-b-0 md:hover:bg-white/[0.025]',
+                  'flex cursor-pointer items-start gap-3 px-4 py-3.5',
+                  GLASS_CARD_INTERACTIVE,
                   BRAND_GRID
                 )}
               >
@@ -397,7 +398,7 @@ const BrandsPage = () => {
                         align="end"
                         sideOffset={4}
                         onClick={(event) => event.stopPropagation()}
-                        className="z-50 min-w-[11rem] rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]"
+                        className={`z-50 min-w-[11rem] rounded-xl p-1 ${GLASS_POPOVER}`}
                       >
                         <DropdownMenu.Item className={menuItemCls} onSelect={() => openEditEditor(brand)}>
                           <Pencil className="h-4 w-4 text-text-secondary" /> Editar
@@ -430,7 +431,7 @@ const BrandsPage = () => {
           </ul>
         </div>
       ) : (
-        <div className="border-t border-line py-12 text-center">
+        <div className={`py-12 text-center ${GLASS_CARD}`}>
           <p className="text-[15px] font-medium text-text-primary">Nenhuma marca encontrada</p>
           <p className="mt-1 text-sm text-text-secondary">
             Ajuste a busca ou cadastre uma nova marca para começar.
@@ -442,6 +443,7 @@ const BrandsPage = () => {
         open={isEditorOpen}
         onClose={closeEditor}
         title={editingBrand ? 'Editar marca' : 'Nova marca'}
+        panelClassName={`w-[min(560px,94vw)] lg:w-[min(640px,94vw)] ${MODAL_BG}`}
       >
         <form onSubmit={handleFormSubmit} className="space-y-5">
           {formError ? (
@@ -497,7 +499,7 @@ const BrandsPage = () => {
             </p>
           ) : null}
 
-          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+          <div className={`flex flex-col-reverse gap-2 border-t ${GLASS_DIVIDER} pt-5 sm:flex-row sm:justify-end`}>
             <Button variant="ghost" onClick={closeEditor}>
               Cancelar
             </Button>
@@ -525,7 +527,7 @@ const BrandsPage = () => {
           setDeleteError(null);
         }}
         title="Remover marca"
-        panelClassName="w-full sm:max-w-md"
+        panelClassName={`w-[min(520px,94vw)] ${MODAL_BG}`}
       >
         <div className="space-y-5">
           {deleteError ? (

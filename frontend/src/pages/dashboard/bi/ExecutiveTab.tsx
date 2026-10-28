@@ -1,0 +1,494 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import clsx from 'clsx';
+import { Check, CheckCheck, ChevronRight } from 'lucide-react';
+import type { CrmMonthlyPoint, SalesScoreboardData } from '@/services/orders.service';
+import { errorMessage, useCrmIndicators, useSalesScoreboard, useSellersReport } from '../dashboardQueries';
+import { brl, brlCompact, capitalize, changePct, monthName, num, pct, share } from './format';
+import { lastMonthsRange, previousMonthToDate } from './period';
+import { Legend, LineChart, TooltipRow, HBarList, splitPartial } from './charts';
+import { Chip, DeltaChip, ErrorState, KpiCard, Panel, PanelHeader, ProgressBar, SkeletonBlock, SkeletonGrid, segmentCls } from './ui';
+import type { DashboardTab } from './tabs';
+import { summarizePartners, usePartnerStats } from './usePartnerStats';
+import { useAlertReads, useAttentionAlerts } from './alerts';
+
+// ─── Indicadores do mês ───────────────────────────────────────────────────────
+
+const ExecutiveKpis = ({
+  board,
+  monthPoint,
+  previousToDate,
+  previousToDateLabel
+}: {
+  board: SalesScoreboardData;
+  monthPoint: CrmMonthlyPoint | null;
+  previousToDate: { net_revenue: number; gross_margin_pct: number | null; avg_ticket: number } | null;
+  previousToDateLabel: string;
+}) => {
+  const goal = board.monthly_goal.revenue_goal;
+  const goalPct = goal > 0 ? board.monthly_goal.progress_revenue_pct ?? share(board.current_month.revenue, goal) : null;
+  const remaining = goal > 0 ? Math.max(board.monthly_goal.gap_to_goal, 0) : null;
+  const beaten = board.monthly_goal.goal_beaten;
+  const vsLabel = `vs ${previousToDateLabel}`;
+  const marginDelta =
+    monthPoint?.gross_margin_pct != null && previousToDate?.gross_margin_pct != null
+      ? monthPoint.gross_margin_pct - previousToDate.gross_margin_pct
+      : null;
+
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <KpiCard
+        label="Faturamento"
+        info={`Soma do valor final dos pedidos pagos de 1 a ${board.reference.day_of_month} de ${monthName(board.reference.current_month, true)}. A comparação usa o mesmo trecho do mês anterior.`}
+        value={brlCompact(board.current_month.revenue)}
+        delta={<DeltaChip value={board.comparison.same_day_revenue_change_pct} label={vsLabel} />}
+      />
+      <KpiCard
+        label="Meta do mês"
+        info="Quanto do faturamento já cobre a meta mensal cadastrada."
+        value={goalPct === null ? 'Sem meta' : pct(goalPct)}
+        tone={beaten ? 'good' : 'default'}
+        helper={
+          goal > 0
+            ? beaten
+              ? `Meta de ${brlCompact(goal)} batida`
+              : `${brl(remaining ?? 0)} restantes de ${brlCompact(goal)}`
+            : 'Nenhuma meta cadastrada para o mês'
+        }
+      >
+        {goalPct !== null && <ProgressBar value={goalPct} tone={beaten ? 'ok' : 'primary'} />}
+      </KpiCard>
+      <KpiCard
+        label="Margem bruta"
+        info="Lucro bruto ÷ receita líquida das vendas pagas do mês. CMV calculado com o custo atual de cada produto."
+        value={pct(monthPoint?.gross_margin_pct ?? null)}
+        delta={<DeltaChip value={marginDelta} unit="pp" label={vsLabel} />}
+      />
+      <KpiCard
+        label="Pedidos pagos"
+        info="Pedidos com pagamento confirmado no mês."
+        value={num(board.current_month.orders)}
+        delta={<DeltaChip value={board.comparison.same_day_orders_change_pct} label={vsLabel} />}
+      />
+      <KpiCard
+        label="Ticket médio"
+        info="Faturamento ÷ pedidos pagos do mês."
+        value={brl(board.current_month.avg_ticket)}
+        delta={<DeltaChip value={changePct(board.current_month.avg_ticket, previousToDate?.avg_ticket)} label={vsLabel} />}
+      />
+      <KpiCard
+        label="Receita líquida"
+        info="Receita dos produtos menos descontos, sem frete, seguro e impostos (definição do sistema)."
+        value={monthPoint ? brlCompact(monthPoint.net_revenue) : '—'}
+        delta={<DeltaChip value={monthPoint ? changePct(monthPoint.net_revenue, previousToDate?.net_revenue) : null} label={vsLabel} />}
+      />
+      <KpiCard
+        label="Projeção do mês"
+        info="Estimativa pelo ritmo diário atual. Não é faturamento realizado."
+        value={brlCompact(board.projection.run_rate_revenue)}
+        tone="projected"
+        helper={
+          goal > 0
+            ? board.projection.run_rate_revenue >= goal
+              ? 'Nesse ritmo, a meta é batida'
+              : `Abaixo da meta em ${brlCompact(goal - board.projection.run_rate_revenue)}`
+            : 'No ritmo atual de vendas'
+        }
+      />
+      <KpiCard
+        label="Clientes novos"
+        info="Clientes cuja primeira compra paga aconteceu neste mês."
+        value={num(board.current_month.new_clients)}
+        helper={`${num(board.current_month.unique_clients)} clientes compraram no mês`}
+      />
+    </div>
+  );
+};
+
+// ─── Gráfico principal ────────────────────────────────────────────────────────
+
+type ChartMode = 'daily' | 'monthly';
+
+const SalesEvolution = ({ board, months }: { board: SalesScoreboardData; months: CrmMonthlyPoint[] }) => {
+  const [mode, setMode] = useState<ChartMode>('daily');
+  const goal = board.monthly_goal.revenue_goal;
+  const currentLabel = capitalize(monthName(board.reference.current_month, true));
+  const previousLabel = capitalize(monthName(board.reference.previous_month, true));
+
+  const daily = useMemo(() => {
+    const totalDays = Math.max(board.reference.days_in_month, board.daily_series.previous.length, 1);
+    const today = board.reference.day_of_month;
+    const current = Array.from({ length: totalDays }, (_, index) => {
+      const point = board.daily_series.current.find((item) => item.day === index + 1);
+      return index + 1 <= today ? point?.cumulative_revenue ?? null : null;
+    });
+    // Preenche dias sem venda com o acumulado anterior (a linha não "cai" nem some).
+    let carry = 0;
+    for (let index = 0; index < today && index < totalDays; index += 1) {
+      if (current[index] === null) current[index] = carry;
+      carry = current[index] ?? carry;
+    }
+    const previous = Array.from({ length: totalDays }, (_, index) => {
+      const point = board.daily_series.previous.find((item) => item.day === index + 1);
+      return point ? point.cumulative_revenue : null;
+    });
+    // Projeção: do acumulado de hoje até a estimativa de fechamento, em linha reta (ritmo médio).
+    const projection = Array.from({ length: totalDays }, (_, index) => {
+      if (index + 1 < today) return null;
+      const daysLeft = totalDays - today;
+      if (daysLeft <= 0) return null;
+      const progress = (index + 1 - today) / daysLeft;
+      return carry + (board.projection.run_rate_revenue - carry) * progress;
+    });
+    return { totalDays, today, current, previous, projection };
+  }, [board]);
+
+  const monthly = useMemo(() => {
+    const labels = months.map((point) => capitalize(monthName(point.month)));
+    const lastIndex = months.length - 1;
+    const realized = months.map((point) => point.revenue);
+    const projected = months.map((_, index) =>
+      index === lastIndex ? board.projection.run_rate_revenue : index === lastIndex - 1 ? months[index].revenue : null
+    );
+    return { labels, realized, projected, lastIndex };
+  }, [months, board]);
+
+  return (
+    <Panel>
+      <PanelHeader
+        title="Evolução das vendas"
+        subtitle={
+          mode === 'daily'
+            ? `Acumulado de ${currentLabel.toLowerCase()} vs ${previousLabel.toLowerCase()}, dia a dia`
+            : 'Faturamento pago por mês · o mês atual ainda está em andamento'
+        }
+        action={
+          <div className="flex items-center gap-1" role="radiogroup" aria-label="Visualização do gráfico">
+            <button type="button" role="radio" aria-checked={mode === 'daily'} onClick={() => setMode('daily')} className={segmentCls(mode === 'daily')}>
+              Mês atual
+            </button>
+            <button type="button" role="radio" aria-checked={mode === 'monthly'} onClick={() => setMode('monthly')} className={segmentCls(mode === 'monthly')}>
+              Mensal
+            </button>
+          </div>
+        }
+      />
+
+      {mode === 'daily' ? (
+        <>
+          <Legend
+            items={[
+              { label: `${currentLabel} (realizado)`, tone: 'primary' },
+              { label: `${previousLabel}`, tone: 'muted', style: 'dashed' },
+              { label: 'Projeção', tone: 'primary', style: 'dotted' },
+              ...(goal > 0 ? [{ label: 'Meta', tone: 'warn' as const, style: 'dotted' as const }] : [])
+            ]}
+          />
+          <div className="mt-3">
+            <LineChart
+              ariaLabel="Faturamento acumulado do mês atual comparado ao mês anterior"
+              xLabels={Array.from({ length: daily.totalDays }, (_, index) => String(index + 1))}
+              xTickEvery={5}
+              series={[
+                { key: 'previous', label: previousLabel, tone: 'muted', values: daily.previous, style: 'dashed' },
+                { key: 'projection', label: 'Projeção', tone: 'primary', values: daily.projection, style: 'dotted' },
+                { key: 'current', label: currentLabel, tone: 'primary', values: daily.current, area: true }
+              ]}
+              references={goal > 0 ? [{ value: goal, label: `Meta ${brlCompact(goal)}`, tone: 'warn' }] : []}
+              yFormat={brlCompact}
+              renderTooltip={(index) => {
+                const day = index + 1;
+                const current = daily.current[index];
+                const previous = daily.previous[index];
+                const projected = daily.projection[index];
+                return (
+                  <>
+                    <p className="mb-1 text-[12px] text-text-muted">Dia {day}</p>
+                    {current !== null && <TooltipRow tone="primary" label={currentLabel} value={brl(current)} />}
+                    {current === null && projected !== null && (
+                      <TooltipRow tone="primary" dashed label="Projeção (estimativa)" value={brl(projected)} />
+                    )}
+                    {previous !== null && <TooltipRow tone="muted" label={previousLabel} value={brl(previous)} />}
+                    {current !== null && previous !== null && (
+                      <p className={clsx('mt-1 text-[12px] tabular-nums', current >= previous ? 'text-ok' : 'text-danger')}>
+                        {current >= previous ? '+' : '−'}
+                        {brl(Math.abs(current - previous))} vs mesmo dia
+                      </p>
+                    )}
+                  </>
+                );
+              }}
+            />
+          </div>
+        </>
+      ) : months.length === 0 ? (
+        <p className="py-10 text-center text-[13px] text-text-secondary">Sem histórico mensal para exibir.</p>
+      ) : (
+        <>
+          <Legend
+            items={[
+              { label: 'Meses fechados', tone: 'primary' },
+              { label: 'Mês atual (parcial)', tone: 'primary', style: 'dashed' },
+              { label: 'Projeção de fechamento', tone: 'muted', style: 'dotted' },
+              ...(goal > 0 ? [{ label: 'Meta do mês', tone: 'warn' as const, style: 'dotted' as const }] : [])
+            ]}
+          />
+          <div className="mt-3">
+            <LineChart
+              ariaLabel="Faturamento mensal dos últimos meses"
+              xLabels={monthly.labels}
+              series={[
+                { key: 'projected', label: 'Projeção', tone: 'muted', values: monthly.projected, style: 'dotted', dots: true },
+                ...splitPartial('realized', 'Realizado', 'primary', monthly.realized, { area: true })
+              ]}
+              references={goal > 0 ? [{ value: goal, label: `Meta ${brlCompact(goal)}`, tone: 'warn' }] : []}
+              yFormat={brlCompact}
+              renderTooltip={(index) => {
+                const point = months[index];
+                const isCurrent = index === monthly.lastIndex;
+                return (
+                  <>
+                    <p className="mb-1 text-[12px] text-text-muted">
+                      {capitalize(monthName(point.month, true))}
+                      {isCurrent ? ' · em andamento' : ''}
+                    </p>
+                    <TooltipRow tone="primary" label={isCurrent ? 'Realizado até hoje' : 'Realizado'} value={brl(point.revenue)} />
+                    {isCurrent && <TooltipRow tone="muted" dashed label="Projeção (estimativa)" value={brl(board.projection.run_rate_revenue)} />}
+                    <TooltipRow label="Pedidos" value={num(point.orders)} />
+                    {!isCurrent && point.growth_pct !== null && (
+                      <TooltipRow label="vs mês anterior" value={`${point.growth_pct >= 0 ? '+' : ''}${pct(point.growth_pct)}`} />
+                    )}
+                  </>
+                );
+              }}
+            />
+          </div>
+          <p className="mt-2 text-[12px] text-text-muted">
+            Crescimento entre meses fechados compara meses completos; o mês atual é comparado pelo mesmo trecho nos indicadores acima.
+          </p>
+        </>
+      )}
+    </Panel>
+  );
+};
+
+// ─── Resumo comercial ─────────────────────────────────────────────────────────
+
+const SellersSummary = ({ startDate, endDate, onOpen }: { startDate: string; endDate: string; onOpen: () => void }) => {
+  const { data, isPending, error, refetch } = useSellersReport(startDate, endDate);
+  const sellers = data?.sellers ?? [];
+  const total = sellers.reduce((sum, seller) => sum + seller.revenue, 0);
+
+  return (
+    <Panel>
+      <PanelHeader
+        title="Performance dos vendedores"
+        subtitle="Mês atual · faturamento pago"
+        action={
+          <button type="button" onClick={onOpen} className="inline-flex items-center gap-0.5 text-[13px] font-medium text-primary hover:underline">
+            Detalhar <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        }
+      />
+      {isPending ? (
+        <SkeletonBlock height={140} />
+      ) : error ? (
+        <ErrorState message={errorMessage(error, 'Falha ao carregar os vendedores.')} onRetry={() => void refetch()} />
+      ) : (
+        <HBarList
+          items={sellers.slice(0, 5).map((seller) => ({
+            key: seller.sellerId,
+            label: seller.sellerName,
+            value: seller.revenue,
+            valueLabel: brlCompact(seller.revenue),
+            detail: `${pct(share(seller.revenue, total))} do total · ${seller.sales} ${seller.sales === 1 ? 'venda' : 'vendas'}`
+          }))}
+          emptyLabel="Nenhuma venda no mês ainda."
+        />
+      )}
+    </Panel>
+  );
+};
+
+const PartnersSummary = ({ startDate, endDate, onOpen }: { startDate: string; endDate: string; onOpen: () => void }) => {
+  const { partners, loading, error, refetch } = usePartnerStats(startDate, endDate);
+  const totals = summarizePartners(partners);
+  const top = partners.find((item) => item.revenue > 0) ?? null;
+
+  return (
+    <Panel>
+      <PanelHeader
+        title="Performance dos parceiros"
+        subtitle="Mês atual · receita atribuída"
+        info="Vendas pagas atribuídas a parceiros no mês. Conversão = aquisições ÷ leads do mês; passa de 100% quando há vendas sem lead registrado no mês."
+        action={
+          <button type="button" onClick={onOpen} className="inline-flex items-center gap-0.5 text-[13px] font-medium text-primary hover:underline">
+            Detalhar <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        }
+      />
+      {loading ? (
+        <SkeletonBlock height={140} />
+      ) : error ? (
+        <ErrorState message={errorMessage(error, 'Falha ao carregar os parceiros.')} onRetry={refetch} />
+      ) : (
+        <div className="space-y-4">
+          <div>
+            <p className="text-[24px] font-semibold tabular-nums text-text-primary">{brlCompact(totals.revenue)}</p>
+            <p className="mt-0.5 text-[13px] text-text-secondary">
+              {num(totals.active)} {totals.active === 1 ? 'parceiro' : 'parceiros'} com resultado · {num(totals.leads)} {totals.leads === 1 ? 'lead' : 'leads'} · {num(totals.acquisitions)} {totals.acquisitions === 1 ? 'aquisição' : 'aquisições'}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl bg-background/60 px-3 py-2.5">
+              <p className="text-[12.5px] text-text-secondary">Conversão</p>
+              <p className="mt-0.5 text-[17px] font-semibold tabular-nums text-text-primary">{pct(totals.conversion)}</p>
+            </div>
+            <div className="rounded-xl bg-background/60 px-3 py-2.5">
+              <p className="text-[12.5px] text-text-secondary">Receita por lead</p>
+              <p className="mt-0.5 text-[17px] font-semibold tabular-nums text-text-primary">
+                {totals.leads > 0 ? brlCompact(totals.revenue / totals.leads) : '—'}
+              </p>
+            </div>
+          </div>
+          {top && (
+            <p className="text-[13px] text-text-secondary">
+              Maior receita: <span className="font-medium text-text-primary">{top.name}</span>{' '}
+              <span className="tabular-nums">· {brlCompact(top.revenue)}</span>
+            </p>
+          )}
+        </div>
+      )}
+    </Panel>
+  );
+};
+
+// ─── Pontos de atenção ────────────────────────────────────────────────────────
+
+const Alerts = () => {
+  const { alerts } = useAttentionAlerts();
+  const { isRead, markRead } = useAlertReads();
+  const unread = alerts.filter((alert) => !isRead(alert));
+
+  return (
+    <Panel className={unread.some((alert) => alert.tone === 'danger') ? 'border-danger/25 bg-danger/[0.03]' : undefined}>
+      <PanelHeader
+        title="Pontos de atenção"
+        subtitle={alerts.length ? `${unread.length} não ${unread.length === 1 ? 'lido' : 'lidos'} · também no sino do menu` : undefined}
+        action={
+          unread.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => markRead(unread.map((alert) => alert.signature))}
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline"
+            >
+              <CheckCheck className="h-3.5 w-3.5" /> Marcar todos como lidos
+            </button>
+          ) : undefined
+        }
+      />
+      {alerts.length === 0 ? (
+        <p className="text-[13px] text-text-secondary">Nenhum ponto de atenção no momento.</p>
+      ) : (
+        <ul className="divide-y divide-white/[0.06]">
+          {alerts.map((alert) => {
+            const read = isRead(alert);
+            return (
+              <li key={alert.key} className={clsx('flex items-center gap-3 py-2.5', read && 'opacity-60')}>
+                <Link to={alert.to ?? '/dashboard'} onClick={() => markRead([alert.signature])} className="flex min-w-0 flex-1 items-center gap-3 rounded-md transition-colors hover:bg-white/[0.03]">
+                  <alert.icon className={clsx('h-4 w-4 shrink-0', alert.tone === 'danger' ? 'text-danger' : 'text-warn')} aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13.5px] text-text-primary">{alert.label}</span>
+                    <span className="block text-[12px] text-text-muted">{alert.detail}</span>
+                  </span>
+                  <Chip className={alert.tone === 'danger' ? 'bg-danger/10 text-danger' : 'bg-warn/10 text-warn'}>{alert.value}</Chip>
+                </Link>
+                {read ? (
+                  <span className="inline-flex w-[7.5rem] shrink-0 items-center justify-end gap-1 text-[12px] text-text-muted">
+                    <Check className="h-3.5 w-3.5" /> Lido
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => markRead([alert.signature])}
+                    className="inline-flex w-[7.5rem] shrink-0 items-center justify-end gap-1 text-[12px] font-medium text-text-secondary hover:text-text-primary"
+                  >
+                    <Check className="h-3.5 w-3.5" /> Marcar como lido
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+};
+
+// ─── Aba ──────────────────────────────────────────────────────────────────────
+
+const ExecutiveTab = ({ onTab }: { onTab: (tab: DashboardTab) => void }) => {
+  const history = useMemo(() => lastMonthsRange(6), []);
+  const previousToDate = useMemo(() => previousMonthToDate(), []);
+  const monthStart = history.endDate.slice(0, 8) + '01';
+
+  const scoreboard = useSalesScoreboard();
+  const crmHistory = useCrmIndicators(history.startDate, history.endDate);
+  const crmPrevious = useCrmIndicators(previousToDate.startDate, previousToDate.endDate);
+
+  const board = scoreboard.data ?? null;
+  const months = crmHistory.data?.monthly_series ?? [];
+  const monthPoint = months.find((point) => board && point.month === board.reference.current_month) ?? null;
+  const previousTotals = crmPrevious.data?.totals ?? null;
+
+  if (scoreboard.isPending) {
+    return (
+      <div className="space-y-4">
+        <SkeletonGrid count={8} className="grid-cols-2 lg:grid-cols-4" />
+        <SkeletonBlock height={340} />
+      </div>
+    );
+  }
+
+  if (!board) {
+    return (
+      <ErrorState
+        message={errorMessage(scoreboard.error, 'Não foi possível carregar o placar do mês.')}
+        onRetry={() => void scoreboard.refetch()}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <ExecutiveKpis
+        board={board}
+        monthPoint={monthPoint}
+        previousToDate={
+          previousTotals
+            ? { net_revenue: previousTotals.net_revenue, gross_margin_pct: previousTotals.gross_margin_pct, avg_ticket: previousTotals.avg_ticket }
+            : null
+        }
+        previousToDateLabel={previousToDate.label}
+      />
+
+      {crmHistory.error && !crmHistory.data && (
+        <ErrorState
+          message={`Indicadores financeiros indisponíveis: ${errorMessage(crmHistory.error, 'falha ao carregar.')}`}
+          onRetry={() => void crmHistory.refetch()}
+        />
+      )}
+
+      <SalesEvolution board={board} months={months} />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <SellersSummary startDate={monthStart} endDate={history.endDate} onOpen={() => onTab('commercial')} />
+        <PartnersSummary startDate={monthStart} endDate={history.endDate} onOpen={() => onTab('partners')} />
+      </div>
+
+      <Alerts />
+    </div>
+  );
+};
+
+export default ExecutiveTab;

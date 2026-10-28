@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { GLASS_INPUT, GLASS_POPOVER } from '@/styles/glass';
 
 export interface SelectDropdownOption {
   value: string;
@@ -22,6 +23,8 @@ interface SelectDropdownProps {
   searchPlaceholder?: string;
   emptyMessage?: string;
   contentMinWidth?: string;
+  /** Campo no padrão vidro dos modais escuros. */
+  glass?: boolean;
 }
 
 const normalizeSearchText = (value: string) =>
@@ -43,6 +46,7 @@ const SelectDropdown = ({
   searchPlaceholder = 'Buscar...',
   emptyMessage = 'Nenhuma opção encontrada.',
   contentMinWidth,
+  glass = false,
 }: SelectDropdownProps) => {
   const [search, setSearch] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -70,7 +74,11 @@ const SelectDropdown = ({
         <button
           type="button"
           disabled={disabled || loading}
-          className="group relative flex min-h-10 w-full items-center rounded-lg bg-white/[0.045] px-3 py-2 pr-10 text-left text-sm text-text-primary outline-none transition-colors hover:bg-white/[0.07] focus-visible:ring-1 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-white/[0.07] data-[state=open]:ring-1 data-[state=open]:ring-primary/60"
+          className={
+            glass
+              ? `group relative flex min-h-11 w-full items-center px-3.5 py-2 pr-10 text-left text-sm text-text-primary outline-none ${GLASS_INPUT} focus-visible:border-primary/40 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:border-primary/40`
+              : 'group relative flex min-h-10 w-full items-center rounded-lg bg-white/[0.045] px-3 py-2 pr-10 text-left text-sm text-text-primary outline-none transition-colors hover:bg-white/[0.07] focus-visible:ring-1 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-white/[0.07] data-[state=open]:ring-1 data-[state=open]:ring-primary/60'
+          }
           aria-label={ariaLabel}
         >
           <span className={`min-w-0 flex-1 leading-5 ${loading ? 'truncate whitespace-nowrap' : 'whitespace-normal break-words'} ${selectedOption ? 'text-text-primary' : 'text-text-muted'}`}>
@@ -96,7 +104,7 @@ const SelectDropdown = ({
           sideOffset={6}
           collisionPadding={16}
           style={contentMinWidth ? { minWidth: contentMinWidth } : undefined}
-          className="z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl bg-surface-raised p-1 shadow-elevated outline-none ring-1 ring-white/[0.06]"
+          className={`z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl p-1 outline-none ${GLASS_POPOVER}`}
         >
           {searchable && (
             <div className="p-0.5 pb-1">
@@ -110,7 +118,7 @@ const SelectDropdown = ({
                     if (event.key !== 'Escape') event.stopPropagation();
                   }}
                   placeholder={searchPlaceholder}
-                  className="min-w-0 flex-1 bg-transparent text-[13px] text-text-primary outline-none placeholder:text-text-muted"
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-text-primary outline-none placeholder:text-text-muted focus-visible:outline-none"
                 />
               </div>
             </div>

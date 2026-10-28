@@ -4,7 +4,8 @@ import {
   getAccessToken,
   getCurrentUserId,
   getCurrentUserName,
-  getErrorMessage
+  getErrorMessage,
+  fetchWithAuth
 } from '@/lib/api';
 import {
   buildManualSaleInsuranceFields,
@@ -47,7 +48,8 @@ const request = async (endpoint: string, body: Record<string, unknown> = {}): Pr
   if (!accessToken) {
     throw new Error('Sessão expirada. Faça login novamente.');
   }
-  return fetch(endpoint, {
+  // fetchWithAuth renova a sessão num 401 e repete a chamada.
+  return fetchWithAuth(endpoint, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
