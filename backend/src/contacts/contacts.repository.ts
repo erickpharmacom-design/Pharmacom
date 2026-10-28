@@ -32,7 +32,7 @@ export interface ContactsRepository {
 // Campos na ordem dos parâmetros das funções existentes; o tipo define o cast SQL.
 type FieldType = 'text' | 'bigint' | 'date' | 'boolean';
 
-const CLIENT_FIELDS: Array<[string, FieldType]> = [
+export const CLIENT_FIELDS: Array<[string, FieldType]> = [
   ['contact_type_id', 'bigint'],
   ['seller_id', 'bigint'],
   ['full_name', 'text'],
@@ -58,7 +58,7 @@ const CLIENT_FIELDS: Array<[string, FieldType]> = [
   ['delivery_complement', 'text'],
 ];
 
-const SUPPLIER_FIELDS: Array<[string, FieldType]> = [
+export const SUPPLIER_FIELDS: Array<[string, FieldType]> = [
   ['contact_type_id', 'bigint'],
   ['company_name', 'text'],
   ['trade_name', 'text'],

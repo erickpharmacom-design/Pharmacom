@@ -48,7 +48,22 @@ export interface CatalogRepository {
   getProductGroups(input: { clientId: string; limit: number; page: number }): Promise<unknown>;
   createProductGroup(input: { name: string; description: string | null; isActive: boolean }): Promise<unknown>;
   updateMinimumStock(productId: string, minimumStock: number): Promise<void>;
+  /** Cria o produto com todos os campos do cadastro; devolve a linha criada. */
+  createProduct(fields: Record<string, unknown>): Promise<unknown>;
+  createBrand(input: BrandInput): Promise<unknown>;
+  /** null se a marca não existe (ou foi excluída). */
+  updateBrand(brandId: string, input: BrandInput): Promise<unknown>;
 }
+
+export interface BrandInput {
+  name: string;
+  description: string | null;
+  logoUrl: string | null;
+  isActive: boolean;
+}
+
+// Campos que create_product recebe; o resto do cadastro entra em seguida por update_product1.
+const CREATED_FIELDS = new Set(['code', 'name', 'supplier_id', 'group_id', 'cost_price', 'margin_percent']);
 
 const cast = (type: FieldType) => (type === 'text' ? '' : `::${type}`);
 const LIST = (call: string) => `select coalesce(jsonb_agg(t), '[]'::jsonb) as result from ${call} t`;
@@ -103,6 +118,49 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query'>): CatalogRepos
         description,
         isActive,
       ]),
+
+    // create_product só grava 6 campos. Na mesma instrução (atômica), update_product1 grava o
+    // cadastro completo; campos não enviados mantêm o que create_product calculou (ex.: preço de venda).
+    async createProduct(fields) {
+      const value = (name: string) => (fields[name] === undefined || fields[name] === '' ? null : fields[name]);
+      const params: unknown[] = [
+        value('name'), value('code'), value('supplier_id'), value('group_id'), value('cost_price'), value('margin_percent'),
+      ];
+      const updateArgs = PRODUCT_UPDATE_FIELDS.map(([name, type]) => {
+        if (name === 'id') return 'id => c.id';
+        if (CREATED_FIELDS.has(name)) return `${name} => c.${name}`;
+        params.push(value(name));
+        const fallback = name === 'sale_price' || name === 'is_active' ? `c.${name}` : 'null';
+        return `${name} => coalesce($${params.length}${cast(type)}, ${fallback})`;
+      });
+      const { rows } = await db.query(
+        `with c as (
+           select * from catalog.create_product(
+             p_name => $1, p_code => $2, p_supplier_id => $3::bigint, p_group_id => $4::bigint,
+             p_cost_price => $5::numeric, p_margin_percent => $6::numeric)
+         )
+         select to_jsonb(u) as result
+           from c, lateral catalog.update_product1(${updateArgs.join(', ')}) u`,
+        params,
+      );
+      return rows[0]?.result ?? null;
+    },
+
+    createBrand: ({ name, description, logoUrl, isActive }) =>
+      result(
+        'select to_jsonb(t) as result from catalog.create_brand(p_name => $1, p_description => $2, p_logo_url => $3, p_is_active => $4::boolean) t',
+        [name, description, logoUrl, isActive],
+      ),
+
+    // Não existe função de atualizar marca: o salvar da Hyperflow criava uma marca duplicada.
+    updateBrand: (brandId, { name, description, logoUrl, isActive }) =>
+      result(
+        `update catalog.brands
+            set name = $2, description = $3, logo_url = $4, is_active = $5, updated_at = now()
+          where id = $1::bigint and not is_deleted
+          returning to_jsonb(brands.*) as result`,
+        [brandId, name, description, logoUrl, isActive],
+      ),
 
     async updateMinimumStock(productId, minimumStock) {
       await db.query(

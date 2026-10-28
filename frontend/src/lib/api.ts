@@ -14,6 +14,9 @@ export const usesOwnDashboardApi = Boolean(getEnv('VITE_DASHBOARD_API_URL')?.tri
 export const contactsWebsiteHost = resolveWebsiteHost(getEnv('VITE_CONTACTS_API_URL'), websiteBackendHost);
 export const partnersWebsiteHost = resolveWebsiteHost(getEnv('VITE_PARTNERS_API_URL'), websiteBackendHost);
 export const catalogWebsiteHost = resolveWebsiteHost(getEnv('VITE_CATALOG_API_URL'), websiteBackendHost);
+// Estoque, venda manual (clientes/produtos da Meta, registrar venda) e envio do catálogo ao cliente.
+export const usesOwnOperationsApi = Boolean(getEnv('VITE_OPERATIONS_API_URL')?.trim());
+export const operationsWebsiteHost = resolveWebsiteHost(getEnv('VITE_OPERATIONS_API_URL'), websiteBackendHost);
 export const dashboardWebsiteHost = resolveWebsiteHost(
   getEnv('VITE_DASHBOARD_API_URL'),
   websiteBackendHost

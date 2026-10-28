@@ -15,6 +15,13 @@ test('lê e normaliza as variáveis', () => {
     clientId: 'abc',
     allowedOrigins: ['http://localhost:5173', 'https://app.example.com'],
     melhorEnvio: null,
+    jobsEnabled: false,
+    publicApiUrl: null,
+    infinitePayHandle: null,
+    hyperflow: null,
+    hyperflowInboundSecret: null,
+    notifyTrackingAvailable: false,
+    metaCatalogId: '955507900848313',
   });
 });
 
@@ -50,9 +57,51 @@ test('Melhor Envio ligado com token e e-mail', () => {
     token: 'tok',
     email: 'ops@x.com',
     baseUrl: 'https://www.melhorenvio.com.br',
+    refreshToken: null,
+    oauth: null,
   });
 });
 
 test('Melhor Envio com token exige e-mail', () => {
   assert.throws(() => loadConfig({ ...base, MELHOR_ENVIO_TOKEN: 'tok' }), /MELHOR_ENVIO_EMAIL/);
+});
+
+test('renovação do token do Melhor Envio exige client id e secret', () => {
+  const me = loadConfig({
+    ...base,
+    MELHOR_ENVIO_TOKEN: 'tok',
+    MELHOR_ENVIO_EMAIL: 'ops@x.com',
+    MELHOR_ENVIO_REFRESH_TOKEN: 'ref',
+    MELHOR_ENVIO_CLIENT_ID: '1',
+    MELHOR_ENVIO_CLIENT_SECRET: 's',
+  }).melhorEnvio;
+  assert.equal(me?.refreshToken, 'ref');
+  assert.deepEqual(me?.oauth, { clientId: '1', clientSecret: 's' });
+});
+
+test('fila de tarefas só liga com JOBS_ENABLED=true', () => {
+  assert.equal(loadConfig({ ...base, JOBS_ENABLED: 'true' }).jobsEnabled, true);
+  assert.equal(loadConfig({ ...base, JOBS_ENABLED: '1' }).jobsEnabled, false);
+});
+
+test('integrações de pagamento e mensagens', () => {
+  const config = loadConfig({
+    ...base,
+    PUBLIC_API_URL: 'https://pharmacom-hub-api.fly.dev/',
+    INFINITEPAY_HANDLE: 'pharmacom',
+    HYPERFLOW_BROADCAST_URL: 'https://runtime.hyperflowapis.global/api/x/broadcasts/',
+    HYPERFLOW_CLIENT_ID: 'cid',
+  });
+  assert.equal(config.publicApiUrl, 'https://pharmacom-hub-api.fly.dev');
+  assert.equal(config.infinitePayHandle, 'pharmacom');
+  assert.deepEqual(config.hyperflow, {
+    broadcastUrl: 'https://runtime.hyperflowapis.global/api/x/broadcasts',
+    clientId: 'cid',
+    clientSecret: null,
+  });
+});
+
+test('PUBLIC_API_URL precisa ser https (exceto localhost)', () => {
+  assert.throws(() => loadConfig({ ...base, PUBLIC_API_URL: 'http://exemplo.com' }), /https/);
+  assert.equal(loadConfig({ ...base, PUBLIC_API_URL: 'http://localhost:8080' }).publicApiUrl, 'http://localhost:8080');
 });

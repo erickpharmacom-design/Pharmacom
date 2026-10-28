@@ -11,11 +11,16 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "lint": "tsc --noEmit -p tsconfig.json",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts",
+    "db:up": "docker compose up -d --wait db",
+    "db:down": "docker compose down -v",
+    "test:db": "npm run db:up && TEST_DATABASE_URL=postgresql://hub:hub@127.0.0.1:54329/hub_test node --import tsx --test --test-concurrency=1 \"tests/db/*.test.ts\"",
+    "check:db-calls": "node --import tsx scripts/check-db-calls.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",
     "@fastify/rate-limit": "^11.2.0",
+    "croner": "^9.1.0",
     "fastify": "^5.12.5",
     "pg": "^8.23.1"
   },

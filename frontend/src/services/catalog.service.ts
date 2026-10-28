@@ -1,4 +1,4 @@
-import { backendClientId, websiteBackendHost, getAccessToken, getCurrentUserId, getCurrentUserName, getErrorMessage } from '@/lib/api';
+import { backendClientId, websiteBackendHost, operationsWebsiteHost, getAccessToken, getCurrentUserId, getCurrentUserName, getErrorMessage } from '@/lib/api';
 import {
   buildManualSaleInsuranceFields,
   calculateManualSaleDiscount,
@@ -29,11 +29,20 @@ export interface CatalogClient {
 
 const CATALOG_ID = '955507900848313';
 
-const buildUrl = (path: string) => `${websiteBackendHost}${path}`;
+// Estas vão para o backend próprio quando VITE_OPERATIONS_API_URL existe; o resto continua na Hyperflow.
+const OPERATIONS_PATHS = new Set([
+  '/catalog/get-meta-products',
+  '/clients/get-all-clients',
+  '/catalog/send_client_product',
+  '/catalog/send_manual_catalog',
+  '/orders/register_manual_sale',
+]);
+const buildUrl = (path: string) =>
+  `${OPERATIONS_PATHS.has(path) ? operationsWebsiteHost : websiteBackendHost}${path}`;
 
 const request = async (endpoint: string, body: Record<string, unknown> = {}): Promise<Response> => {
   const accessToken = getAccessToken();
-  if (!websiteBackendHost || !backendClientId) {
+  if (!endpoint.startsWith('http') || !backendClientId) {
     throw new Error('Configuração do serviço indisponível.');
   }
   if (!accessToken) {
@@ -374,7 +383,10 @@ export const sendManualCatalog = async (
   phone: string,
   options: ManualSaleOptions
 ): Promise<void> => {
-  const body = buildManualSalePayload(products, phone, options);
+  const body = {
+    ...buildManualSalePayload(products, phone, options),
+    phone: phone.replace(/\D/g, '')
+  };
   const response = await request(buildUrl('/catalog/send_manual_catalog'), body);
   const data = (await response.json().catch(() => null)) as unknown;
   if (!response.ok) {

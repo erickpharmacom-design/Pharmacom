@@ -1,0 +1,82 @@
+import type { Pool } from 'pg';
+import { BROADCAST_JOB, createBroadcastHandler } from '../broadcasts/broadcasts.js';
+import type { Config } from '../config.js';
+import { createRpc } from '../db/rpc.js';
+import { createInfinitePayClient } from '../infinitepay/infinitepay.client.js';
+import { createMelhorEnvioShippingClient } from '../melhor-envio/melhor-envio.client.js';
+import type { TokenStore } from '../melhor-envio/token-store.js';
+import { createPgPaymentsRepository } from '../payments/payments.repository.js';
+import { createProcessPaymentHandler, PROCESS_PAYMENT_JOB } from '../payments/process-payment.job.js';
+import { CREATE_LABEL_JOB, createLabelHandler } from '../shipping/create-label.job.js';
+import { createPgShippingRepository } from '../shipping/shipping.repository.js';
+import { createTrackingSyncHandler, TRACKING_SYNC_CRONS, TRACKING_SYNC_JOB } from '../shipping/tracking-sync.job.js';
+import { createReplenishmentHandler, REPLENISHMENT_CRON, REPLENISHMENT_JOB } from '../reminders/replenishment.job.js';
+import type { Schedule } from './scheduler.js';
+import type { JobHandler } from './worker.js';
+
+export const REFRESH_MELHOR_ENVIO_TOKEN_JOB = 'melhor_envio.refresh_token';
+
+/** Todos os tipos de tarefa que o worker sabe executar. */
+export function buildHandlers({
+  config,
+  db,
+  melhorEnvioTokens,
+}: {
+  config: Config;
+  db: Pick<Pool, 'query'>;
+  melhorEnvioTokens: TokenStore | null;
+}): Record<string, JobHandler> {
+  const rpc = createRpc(db);
+  const handlers: Record<string, JobHandler> = {
+    [BROADCAST_JOB]: createBroadcastHandler(
+      config.hyperflow
+        ? {
+            baseUrl: config.hyperflow.broadcastUrl,
+            clientId: config.hyperflow.clientId,
+            clientSecret: config.hyperflow.clientSecret,
+          }
+        : null,
+    ),
+    [PROCESS_PAYMENT_JOB]: createProcessPaymentHandler({
+      infinitePay: config.infinitePayHandle ? createInfinitePayClient({ handle: config.infinitePayHandle }) : null,
+      repo: createPgPaymentsRepository(db),
+    }),
+  };
+
+  handlers[REPLENISHMENT_JOB] = createReplenishmentHandler({ rpc });
+
+  if (config.melhorEnvio && melhorEnvioTokens) {
+    const shippingRepo = createPgShippingRepository(db);
+    const melhorEnvio = createMelhorEnvioShippingClient({
+      token: () => melhorEnvioTokens.current(),
+      email: config.melhorEnvio.email,
+      baseUrl: config.melhorEnvio.baseUrl,
+    });
+    handlers[CREATE_LABEL_JOB] = createLabelHandler({
+      repo: shippingRepo,
+      melhorEnvio,
+      fallbackEmail: config.melhorEnvio.email,
+    });
+    handlers[TRACKING_SYNC_JOB] = createTrackingSyncHandler({
+      rpc,
+      db,
+      melhorEnvio,
+      shippingRepo,
+      notifyTrackingAvailable: config.notifyTrackingAvailable,
+    });
+    handlers[REFRESH_MELHOR_ENVIO_TOKEN_JOB] = async () => ({ result: await melhorEnvioTokens.refreshIfNeeded() });
+  }
+
+  return handlers;
+}
+
+/** Rotinas agendadas (horário de São Paulo). */
+export function buildSchedules(config: Config): Schedule[] {
+  const schedules: Schedule[] = [{ kind: REPLENISHMENT_JOB, cron: REPLENISHMENT_CRON }];
+  if (config.melhorEnvio) {
+    // Confere todo dia; só renova quando faltar menos de 15 dias para expirar.
+    schedules.push({ kind: REFRESH_MELHOR_ENVIO_TOKEN_JOB, cron: '0 4 * * *' });
+    for (const cron of TRACKING_SYNC_CRONS) schedules.push({ kind: TRACKING_SYNC_JOB, cron });
+  }
+  return schedules;
+}

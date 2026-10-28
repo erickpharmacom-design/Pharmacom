@@ -189,7 +189,93 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
     },
   );
 
+  app.post<{ Body: Record<string, unknown> }>(
+    '/catalog/create-product',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['code', 'name'],
+          properties: {
+            code: { type: 'string', minLength: 1, maxLength: 200 },
+            name: { type: 'string', minLength: 1, maxLength: 500 },
+            supplier_id: optionalId,
+            group_id: optionalId,
+            cost_price: number,
+            sale_price: number,
+            margin_percent: number,
+            description: text,
+            brand_id: optionalId,
+            barcode: text,
+            product_type: text,
+            unit_type: text,
+            is_service: boolean,
+            minimum_stock: number,
+            notes: text,
+            image_url: text,
+            is_active: boolean,
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      let row: unknown;
+      try {
+        row = await repo.createProduct(request.body);
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+      productsChanged();
+      return { success: true, message: 'Produto criado com sucesso.', payload: [row] };
+    },
+  );
+
   // ── Marcas ──────────────────────────────────────────────────────────────────
+
+  // O front usa a mesma rota para criar (sem id) e editar (com id) a marca.
+  app.post<{
+    Body: { id?: unknown; brand_id?: unknown; p_brand_id?: unknown; name: string; description?: string | null; logo_url?: string | null; is_active?: boolean | null };
+  }>(
+    '/catalog/create_brand',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['name'],
+          properties: {
+            id: optionalId,
+            brand_id: optionalId,
+            p_brand_id: optionalId,
+            name: { type: 'string', minLength: 1, maxLength: 200 },
+            description: text,
+            logo_url: text,
+            is_active: boolean,
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const body = request.body;
+      const brandId = toId(body.id) ?? toId(body.brand_id) ?? toId(body.p_brand_id);
+      const input = {
+        name: body.name.trim(),
+        description: body.description?.trim() || null,
+        logoUrl: body.logo_url ?? null,
+        isActive: body.is_active ?? true,
+      };
+      let row: unknown;
+      try {
+        row = brandId ? await repo.updateBrand(brandId, input) : await repo.createBrand(input);
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+      if (!row) return reply.code(404).send({ success: false, message: 'Marca não encontrada.' });
+      return { success: true, message: brandId ? 'Marca atualizada com sucesso.' : 'Marca criada com sucesso.', payload: [row] };
+    },
+  );
+
 
   app.post<{ Body: { p_limit?: number; p_page?: number } }>(
     '/catalog/list_active_brands',

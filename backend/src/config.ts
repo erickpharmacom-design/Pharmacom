@@ -4,10 +4,36 @@ export interface Config {
   allowedOrigins: string[];
   clientId: string;
   /** null = integração desligada (rota de etiqueta responde 503). */
-  melhorEnvio: { token: string; email: string; baseUrl: string } | null;
+  melhorEnvio: {
+    token: string;
+    email: string;
+    baseUrl: string;
+    refreshToken: string | null;
+    /** Sem client id/secret o token não é renovado automaticamente. */
+    oauth: { clientId: string; clientSecret: string } | null;
+  } | null;
+  /** Fila de tarefas e rotinas agendadas. Desligado = webhooks só enfileiram. */
+  jobsEnabled: boolean;
+  /** URL pública deste backend (monta o webhook_url de cada link de pagamento). */
+  publicApiUrl: string | null;
+  infinitePayHandle: string | null;
+  hyperflow: {
+    broadcastUrl: string;
+    clientId: string | null;
+    clientSecret: string | null;
+  } | null;
+  /** Envia rastreio_disponivel quando o rastreio aparece depois (exige template aprovado na Meta). */
+  notifyTrackingAvailable: boolean;
+  /** Catálogo da Meta usado no carrinho do WhatsApp. */
+  metaCatalogId: string;
+  /** Segredo que a Hyperflow envia (header x-hub-secret) ao chamar as rotas /hyperflow/*. */
+  hyperflowInboundSecret: string | null;
 }
 
 const REQUIRED = ['DB_URL', 'CLIENT_ID', 'ALLOWED_ORIGINS'] as const;
+
+const optional = (env: NodeJS.ProcessEnv, key: string) => env[key]?.trim() || null;
+const withoutTrailingSlash = (value: string | null) => value?.replace(/\/+$/, '') ?? null;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const missing = REQUIRED.filter((key) => !env[key]?.trim());
@@ -20,12 +46,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`PORT inválida: ${env.PORT}`);
   }
 
-  const melhorEnvioToken = env.MELHOR_ENVIO_TOKEN?.trim();
-  const melhorEnvioEmail = env.MELHOR_ENVIO_EMAIL?.trim();
+  const melhorEnvioToken = optional(env, 'MELHOR_ENVIO_TOKEN');
+  const melhorEnvioEmail = optional(env, 'MELHOR_ENVIO_EMAIL');
   if (melhorEnvioToken && !melhorEnvioEmail) {
     // O Melhor Envio exige um e-mail de contato técnico no User-Agent.
     throw new Error('MELHOR_ENVIO_EMAIL é obrigatório quando MELHOR_ENVIO_TOKEN está definido');
   }
+  const meClientId = optional(env, 'MELHOR_ENVIO_CLIENT_ID');
+  const meClientSecret = optional(env, 'MELHOR_ENVIO_CLIENT_SECRET');
+
+  const publicApiUrl = withoutTrailingSlash(optional(env, 'PUBLIC_API_URL'));
+  if (publicApiUrl && !publicApiUrl.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(publicApiUrl)) {
+    throw new Error('PUBLIC_API_URL precisa ser https');
+  }
+
+  const broadcastUrl = withoutTrailingSlash(optional(env, 'HYPERFLOW_BROADCAST_URL'));
 
   return {
     port,
@@ -39,8 +74,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       ? {
           token: melhorEnvioToken,
           email: melhorEnvioEmail!,
-          baseUrl: env.MELHOR_ENVIO_BASE_URL?.trim() || 'https://www.melhorenvio.com.br',
+          baseUrl: optional(env, 'MELHOR_ENVIO_BASE_URL') || 'https://www.melhorenvio.com.br',
+          refreshToken: optional(env, 'MELHOR_ENVIO_REFRESH_TOKEN'),
+          oauth: meClientId && meClientSecret ? { clientId: meClientId, clientSecret: meClientSecret } : null,
         }
       : null,
+    jobsEnabled: env.JOBS_ENABLED?.trim().toLowerCase() === 'true',
+    publicApiUrl,
+    infinitePayHandle: optional(env, 'INFINITEPAY_HANDLE'),
+    hyperflow: broadcastUrl
+      ? {
+          broadcastUrl,
+          clientId: optional(env, 'HYPERFLOW_CLIENT_ID'),
+          clientSecret: optional(env, 'HYPERFLOW_CLIENT_SECRET'),
+        }
+      : null,
+    hyperflowInboundSecret: optional(env, 'HYPERFLOW_INBOUND_SECRET'),
+    notifyTrackingAvailable: env.NOTIFY_TRACKING_AVAILABLE?.trim().toLowerCase() === 'true',
+    metaCatalogId: optional(env, 'META_CATALOG_ID') || '955507900848313',
   };
 }
