@@ -10,6 +10,7 @@ import ClientsPage from '@/pages/contacts/ClientsPage';
 import SuppliersPage from '@/pages/contacts/SuppliersPage';
 import SettingsPage from '@/pages/settings/SettingsPage';
 import CatalogSendPage from '@/pages/catalog/CatalogSendPage';
+import ShippingPage from '@/pages/shipping/ShippingPage';
 import AppLayout from '@/layouts/AppLayout';
 import LoginPage from '@/pages/auth/LoginPage';
 
@@ -35,7 +36,8 @@ const Router = () => {
         { path: '/contacts/clients', element: <ClientsPage /> },
         { path: '/contacts/suppliers', element: <SuppliersPage /> },
         { path: '/settings', element: <SettingsPage /> },
-        { path: '/catalog/send', element: <CatalogSendPage /> }
+        { path: '/catalog/send', element: <CatalogSendPage /> },
+        { path: '/shipping', element: <ShippingPage /> }
       ]
     }
   ]);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createMelhorEnvioClient } from '../src/melhor-envio/melhor-envio.client.js';
+import { createMelhorEnvioClient, MelhorEnvioError, parseBalance } from '../src/melhor-envio/melhor-envio.client.js';
 
 type Call = { url: string; init: RequestInit };
 
@@ -92,4 +92,27 @@ test('recusa texto que não é URL', async () => {
   const { fetchFn } = fakeFetch(() => json("https-'onclick=alert(1)"));
   const client = createMelhorEnvioClient({ ...config, fetch: fetchFn });
   await assert.rejects(client.labelUrl('order-1'), /sem URL/);
+});
+
+test('saldo: GET /me/balance com reservado e débitos', async () => {
+  const { calls, fetchFn } = fakeFetch(() => json({ balance: 152.4, reserved: 30, debts: 0 }));
+  const client = createMelhorEnvioClient({ ...config, fetch: fetchFn });
+
+  assert.deepEqual(await client.balance(), { balance: 152.4, reserved: 30, debts: 0 });
+  assert.equal(calls[0].url, 'https://www.melhorenvio.com.br/api/v2/me/balance');
+  assert.equal(calls[0].init.method, 'GET');
+});
+
+test('saldo: aceita número puro ou texto, e campos opcionais ausentes', () => {
+  assert.deepEqual(parseBalance(80), { balance: 80, reserved: null, debts: null });
+  assert.deepEqual(parseBalance({ balance: '12.50' }), { balance: 12.5, reserved: null, debts: null });
+  assert.equal(parseBalance({ saldo: 1 }), null);
+  assert.equal(parseBalance(null), null);
+});
+
+test('saldo: erro do Melhor Envio guarda o status (ex.: token sem permissão)', async () => {
+  const { fetchFn } = fakeFetch(() => json({ message: 'Unauthorized' }, 403));
+  const client = createMelhorEnvioClient({ ...config, fetch: fetchFn });
+
+  await assert.rejects(client.balance(), (error: unknown) => error instanceof MelhorEnvioError && error.status === 403);
 });

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   carrierLabel,
+  defaultCarrier,
   extractTracking,
   NoCarrierError,
   normalizeState,
@@ -86,4 +87,38 @@ test('rastreio: transportadora primeiro, depois o do Melhor Envio', () => {
     source: 'melhor_envio',
   });
   assert.deepEqual(extractTracking({}, {}, 'o1'), { code: null, source: null });
+});
+
+test('transportadora padrão segue o estado: Jadlog na lista, Loggi nos demais', () => {
+  assert.equal(defaultCarrier('MG'), 'jadlog');
+  assert.equal(defaultCarrier('Rio de Janeiro'), 'jadlog');
+  assert.equal(defaultCarrier('SP'), 'loggi');
+  assert.equal(defaultCarrier(''), 'loggi');
+});
+
+test('escolha Correios num estado Jadlog usa SEDEX', () => {
+  const { quote, rule } = selectQuote(QUOTES, 'MG', 'correios');
+  assert.equal(rule, 'correios_sedex_fallback');
+  assert.equal(quote.id, 2);
+});
+
+test('escolha Jadlog fora da lista usa a Jadlog mais barata', () => {
+  const { quote, rule } = selectQuote(QUOTES, 'SP', 'jadlog');
+  assert.equal(rule, 'jadlog');
+  assert.equal(quote.id, 4);
+});
+
+test('escolha Loggi num estado Jadlog usa a Loggi Express', () => {
+  const { quote, rule } = selectQuote(QUOTES, 'MG', 'loggi');
+  assert.equal(rule, 'loggi_express');
+  assert.equal(quote.id, 5);
+});
+
+test('escolha Loggi sem cotação da Loggi cai para os Correios', () => {
+  const { rule } = selectQuote(QUOTES.filter((quote) => quote.id !== 5), 'MG', 'loggi');
+  assert.equal(rule, 'correios_sedex_fallback');
+});
+
+test('escolha Jadlog sem cotação da Jadlog é erro (sem trocar de transportadora)', () => {
+  assert.throws(() => selectQuote(QUOTES.filter((quote) => quote.id !== 3 && quote.id !== 4), 'SP', 'jadlog'), NoCarrierError);
 });

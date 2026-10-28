@@ -27,7 +27,17 @@ export interface JobQueue {
   failPermanently(id: string, error: string): Promise<void>;
   /** Devolve à fila tarefas travadas por um processo que morreu no meio. */
   releaseStale(olderThanMs: number): Promise<number>;
+  /**
+   * Reabre a tarefa que falhou de vez (tentativas zeradas). Não mexe em tarefa pendente,
+   * rodando ou concluída; devolve o estado encontrado e o último erro.
+   */
+  retry(dedupeKey: string): Promise<RetryOutcome>;
 }
+
+export type RetryOutcome =
+  | { status: 'requeued'; lastError: string | null }
+  | { status: 'pending' | 'running' | 'done'; lastError: string | null }
+  | { status: 'missing'; lastError: null };
 
 const MAX_ERROR_LENGTH = 4_000;
 
@@ -108,6 +118,22 @@ export function createPgJobQueue(db: Pick<Pool, 'query'>): JobQueue {
           where id = $1`,
         [id, error.slice(0, MAX_ERROR_LENGTH)],
       );
+    },
+
+    async retry(dedupeKey) {
+      const reopened = await db.query<{ last_error: string | null }>(
+        `update hub.jobs
+            set status = 'pending', attempts = 0, run_at = now(), locked_at = null, updated_at = now()
+          where dedupe_key = $1 and status = 'failed'
+          returning last_error`,
+        [dedupeKey],
+      );
+      if (reopened.rows[0]) return { status: 'requeued', lastError: reopened.rows[0].last_error };
+      const { rows } = await db.query<{ status: 'pending' | 'running' | 'done'; last_error: string | null }>(
+        'select status, last_error from hub.jobs where dedupe_key = $1',
+        [dedupeKey],
+      );
+      return rows[0] ? { status: rows[0].status, lastError: rows[0].last_error } : { status: 'missing', lastError: null };
     },
 
     async releaseStale(olderThanMs) {

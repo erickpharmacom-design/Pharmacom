@@ -70,6 +70,9 @@ import {
   getMunicipalitiesByState,
   type BrazilMunicipality,
 } from '@/services/locations.service';
+import CarrierPicker from '@/components/orders/CarrierPicker';
+import { useStateCarriers } from '@/hooks/useStateCarriers';
+import { suggestCarrier, type Carrier } from '@/utils/carrier';
 
 interface ManualSaleDialogProps {
   open: boolean;
@@ -230,6 +233,7 @@ const ManualSaleDialog = ({
   const [discountValue, setDiscountValue] = useState('');
   const [sendProductsToClient, setSendProductsToClient] = useState(false);
   const [shippingValueInput, setShippingValueInput] = useState('');
+  const [carrierOverride, setCarrierOverride] = useState<Carrier | null>(null);
   const [error, setErrorState] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const inPersonSaleIdempotencyKey = useRef('');
@@ -259,6 +263,7 @@ const ManualSaleDialog = ({
     setDiscountValue('');
     setSendProductsToClient(false);
     setShippingValueInput('');
+    setCarrierOverride(null);
     inPersonSaleIdempotencyKey.current = '';
     setError(null);
     setQuantities(
@@ -358,6 +363,18 @@ const ManualSaleDialog = ({
   const requiresWhatsAppRegistration = Boolean(
     selectedClient && (!Number.isInteger(selectedClient.client_id) || selectedClient.client_id <= 0)
   );
+
+  // Transportadora: a do estado de entrega (tela Envios) já vem marcada; o usuário pode trocar.
+  const destinationState = (
+    (deliverySameAsMain ? clientForm.state : clientForm.deliveryState) || selectedClient?.state || ''
+  ).trim().toUpperCase();
+  const { map: configuredCarriers } = useStateCarriers();
+  const suggestedCarrier = suggestCarrier(destinationState, configuredCarriers);
+  const selectedCarrier = carrierOverride ?? suggestedCarrier;
+
+  useEffect(() => {
+    setCarrierOverride(null);
+  }, [selectedClient, destinationState]);
 
   const municipalityOptions = useMemo<SelectDropdownOption[]>(
     () => municipalities.map((municipality) => ({
@@ -782,6 +799,7 @@ const ManualSaleDialog = ({
         includeDelivery: sendProductsToClient,
         deliveryType: sendProductsToClient ? ('melhor_envio' as const) : undefined,
         deliveryAddress,
+        carrier: sendProductsToClient ? selectedCarrier : null,
         saleOrderId: undefined,
         paymentId: undefined,
         idempotencyKey,
@@ -1484,6 +1502,15 @@ const ManualSaleDialog = ({
                         ) : (
                           <p className={hintClassName}>Informe o valor cobrado pelo envio.</p>
                         )}
+                        <div className="mt-4 sm:max-w-md">
+                          <CarrierPicker
+                            selected={selectedCarrier}
+                            suggested={suggestedCarrier}
+                            state={destinationState}
+                            onSelect={(carrier) => { setCarrierOverride(carrier); setError(null); }}
+                            emptyHint="Sem UF de entrega: sem escolha, vale a regra do estado do cadastro."
+                          />
+                        </div>
                       </div>
                     )}
 

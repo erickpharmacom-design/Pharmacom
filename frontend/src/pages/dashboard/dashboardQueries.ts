@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useCallback } from 'react';
 import { requestFresh } from '@/lib/freshRequests';
 import { getAthletesPerformance } from '@/services/athletes.service';
-import { getCrmIndicators, getSalesOrders, getSalesScoreboard } from '@/services/orders.service';
+import { getCrmIndicators, getMelhorEnvioBalance, getSalesOrders, getSalesScoreboard } from '@/services/orders.service';
 import { getSellersReport } from '@/services/sellers-report.service';
 
 // Todas as queries da tela Início ficam sob ['dashboard'] para "Atualizar" pegar a tela toda.
@@ -13,6 +13,7 @@ export const dashboardKeys = {
   orders: (startDate: string, endDate: string) => [...dashboardKeys.all, 'orders', startDate, endDate] as const,
   sellers: (startDate: string, endDate: string) => [...dashboardKeys.all, 'sellers', startDate, endDate] as const,
   athletes: () => [...dashboardKeys.all, 'athletes'] as const,
+  melhorEnvioBalance: () => [...dashboardKeys.all, 'melhorEnvioBalance'] as const,
 };
 
 const SECOND = 1_000;
@@ -51,6 +52,14 @@ export const useAthletesPerformance = () =>
   useQuery({
     queryKey: dashboardKeys.athletes(),
     queryFn: getAthletesPerformance,
+  });
+
+export const useMelhorEnvioBalance = () =>
+  useQuery({
+    queryKey: dashboardKeys.melhorEnvioBalance(),
+    queryFn: getMelhorEnvioBalance,
+    refetchInterval: 120 * SECOND,
+    retry: 1,
   });
 
 // "Atualizar": pede dados novos ao backend (passando por cima do cache dele)

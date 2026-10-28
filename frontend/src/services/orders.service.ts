@@ -342,6 +342,73 @@ export const toggleLabelPrinted = async (saleOrderId: number): Promise<string | 
   return typeof result.label_printed_at === 'string' ? result.label_printed_at : null;
 };
 
+// ─── Reenviar etiqueta ao Melhor Envio ───────────────────────────────────────
+
+/** Pedido pago, com frete e ainda sem rastreio: a etiqueta pode ter falhado (ex.: sem saldo no Melhor Envio). */
+export const canRetryLabel = (order: Pick<SaleOrderRecord, 'payment_status' | 'shipping_value' | 'order_tracking_status' | 'order_tracking_code'>) =>
+  order.payment_status === 'paid'
+  && ((order.shipping_value ?? 0) > 0 || Boolean(order.order_tracking_status))
+  && !order.order_tracking_code;
+
+export interface RetryLabelResult {
+  message: string;
+  /** Motivo da falha anterior, quando a etiqueta tinha falhado. */
+  lastError: string | null;
+}
+
+export const retryLabel = async (saleOrderId: number): Promise<RetryLabelResult> => {
+  const accessToken = getAccessToken();
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
+
+  const response = await fetchWithAuth(`${websiteBackendHost}/orders/retry_label`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      client_id: backendClientId,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ sale_order_id: saleOrderId }),
+  });
+
+  const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!response.ok) throw new Error(getErrorMessage(data) || 'Não foi possível reenviar a etiqueta.');
+  return {
+    message: typeof data?.message === 'string' ? data.message : 'Etiqueta reenviada ao Melhor Envio.',
+    lastError: typeof data?.last_error === 'string' ? data.last_error : null,
+  };
+};
+
+// ─── Saldo do Melhor Envio ───────────────────────────────────────────────────
+
+export interface MelhorEnvioBalance {
+  balance: number;
+  /** Fretes comprados e ainda reservados, quando o Melhor Envio informa. */
+  reserved: number | null;
+  debts: number | null;
+}
+
+const optionalAmount = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+export const getMelhorEnvioBalance = async (): Promise<MelhorEnvioBalance> => {
+  const accessToken = getAccessToken();
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
+
+  const response = await fetchWithAuth(`${websiteBackendHost}/melhor_envio/get_balance`, {
+    method: 'POST',
+    headers: dashboardHeaders(accessToken),
+    body: '{}',
+  });
+
+  const data = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!response.ok) throw new Error(getErrorMessage(data) || 'Falha ao consultar o saldo do Melhor Envio.');
+  const balance = optionalAmount(data?.balance);
+  if (balance === null) throw new Error('Resposta sem saldo.');
+  return { balance, reserved: optionalAmount(data?.reserved), debts: optionalAmount(data?.debts) };
+};
+
 // ─── Scoreboard (placar mês atual vs mês anterior) ────────────────────────────
 
 export interface ScoreboardMonthStats {

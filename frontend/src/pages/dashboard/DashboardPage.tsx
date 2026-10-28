@@ -9,6 +9,8 @@ import { DatePickerButton, toIsoDate, formatDateRange } from '@/components/ui/Da
 import { formatCurrency, formatPhoneBR } from '@/utils/format';
 import { useQueryClient } from '@tanstack/react-query';
 import { getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/services/orders.service';
+import RetryLabelButton from '@/components/orders/RetryLabelButton';
+import MelhorEnvioBalanceCard from './MelhorEnvioBalanceCard';
 import { requestFresh } from '@/lib/freshRequests';
 import { updateCachedOrders } from '@/utils/orderCache';
 import { dashboardKeys, errorMessage, useRefreshDashboard, useSalesOrders } from './dashboardQueries';
@@ -201,6 +203,7 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted, onO
 
   const actions = (
     <div className="flex items-center justify-end gap-0.5">
+      <RetryLabelButton order={order} className={clsx(iconBtn, 'text-warn hover:bg-warn/10')} />
       <button
         type="button"
         onClick={handlePrintClick}
@@ -463,7 +466,7 @@ const DashboardPage = () => {
   if (loading) {
     return (
       <div className="space-y-8">
-        <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} compact />
+        <PageHeader title="Início" description={`Vendas · ${dateRangeLabel}`} action={<MelhorEnvioBalanceCard />} compact />
         {insightSections}
         <div aria-busy="true" aria-label="Carregando pedidos">
           {Array.from({ length: 5 }, (_, index) => (
@@ -501,6 +504,7 @@ const DashboardPage = () => {
       <PageHeader
         title="Início"
         description={`Vendas de ${dateRangeLabel}`}
+        action={<MelhorEnvioBalanceCard />}
         compact
       />
 

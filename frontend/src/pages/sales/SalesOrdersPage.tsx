@@ -13,6 +13,7 @@ import {
   type SaleOrderRecord,
 } from '@/services/orders.service';
 import { formatCurrency, formatShortDate } from '@/utils/format';
+import RetryLabelButton from '@/components/orders/RetryLabelButton';
 import { getAccessToken } from '@/lib/api';
 
 // ─── Date helpers ─────────────────────────────────────────────────────────────
@@ -135,6 +136,7 @@ const OrderRow = ({ order, isPrinting, isToggling, onPrint, onTogglePrinted }: O
 
   const actions = (
     <div className="flex items-center justify-end gap-0.5">
+      <RetryLabelButton order={order} className={clsx(iconBtnCls, 'text-warn')} />
       <button
         type="button"
         onClick={onPrint}

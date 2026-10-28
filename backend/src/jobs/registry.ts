@@ -7,7 +7,9 @@ import { createMelhorEnvioShippingClient } from '../melhor-envio/melhor-envio.cl
 import type { TokenStore } from '../melhor-envio/token-store.js';
 import { createPgPaymentsRepository } from '../payments/payments.repository.js';
 import { createProcessPaymentHandler, PROCESS_PAYMENT_JOB } from '../payments/process-payment.job.js';
+import { createPgCarrierChoices } from '../shipping/carrier-choices.js';
 import { CREATE_LABEL_JOB, createLabelHandler } from '../shipping/create-label.job.js';
+import { createPgStateCarriers } from '../shipping/state-carriers.js';
 import { createPgShippingRepository } from '../shipping/shipping.repository.js';
 import { createTrackingSyncHandler, TRACKING_SYNC_CRONS, TRACKING_SYNC_JOB } from '../shipping/tracking-sync.job.js';
 import { createReplenishmentHandler, REPLENISHMENT_CRON, REPLENISHMENT_JOB } from '../reminders/replenishment.job.js';
@@ -56,6 +58,9 @@ export function buildHandlers({
       repo: shippingRepo,
       melhorEnvio,
       fallbackEmail: config.melhorEnvio.email,
+      carrierChoices: createPgCarrierChoices(db),
+      // Cache próprio de 1 minuto: uma mudança na tela Envios vale para a fila em até 1 minuto.
+      carrierForState: createPgStateCarriers(db).carrierFor,
     });
     handlers[TRACKING_SYNC_JOB] = createTrackingSyncHandler({
       rpc,

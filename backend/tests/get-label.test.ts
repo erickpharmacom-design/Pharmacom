@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildApp } from '../src/app.js';
-import type { MelhorEnvioClient } from '../src/melhor-envio/melhor-envio.client.js';
+import { type MelhorEnvioClient, MelhorEnvioError } from '../src/melhor-envio/melhor-envio.client.js';
 import { AUTH_HEADERS, CLIENT_ID, HEADERS, makeDashboardRepo, makeRepo, ORIGIN } from './helpers.js';
 
 const FRENTE = 'https://me-0047-prod.s3.amazonaws.com/pdf/frente.pdf';
@@ -12,6 +12,7 @@ function makeMelhorEnvio(overrides: Partial<MelhorEnvioClient> = {}) {
   const client: MelhorEnvioClient = {
     labelUrl: async (id) => { calls.push(`pdf:${id}`); return FRENTE; },
     daceUrl: async (id) => { calls.push(`dace:${id}`); return VERSO; },
+    balance: async () => { calls.push('balance'); return { balance: 152.4, reserved: 30, debts: null }; },
     ...overrides,
   };
   return { client, calls };
@@ -115,5 +116,41 @@ test('etiqueta tem limite de 60 por minuto (cada uma chama o Melhor Envio 2 veze
     assert.equal((await app.inject(LABEL)).statusCode, 200);
   }
   assert.equal((await app.inject(LABEL)).statusCode, 429);
+  await app.close();
+});
+
+const BALANCE = { method: 'POST' as const, url: '/website/melhor_envio/get_balance', headers: AUTH_HEADERS, payload: {} };
+
+test('saldo do Melhor Envio para o card do Início, com cache', async () => {
+  const me = makeMelhorEnvio();
+  const { app } = await appWith({ melhorEnvio: me.client });
+  const res = await app.inject(BALANCE);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), { success: true, balance: 152.4, reserved: 30, debts: null });
+  await app.inject(BALANCE);
+  assert.deepEqual(me.calls, ['balance']);
+  await app.close();
+});
+
+test('saldo: token sem permissão vira mensagem clara', async () => {
+  const me = makeMelhorEnvio({ balance: async () => { throw new MelhorEnvioError('403', 403, null); } });
+  const { app } = await appWith({ melhorEnvio: me.client });
+  const res = await app.inject(BALANCE);
+  assert.equal(res.statusCode, 502);
+  assert.match(res.json().message, /permissão/);
+  await app.close();
+});
+
+test('saldo sem Melhor Envio configurado responde 503', async () => {
+  const { app } = await appWith({ melhorEnvio: null });
+  const res = await app.inject(BALANCE);
+  assert.equal(res.statusCode, 503);
+  await app.close();
+});
+
+test('saldo exige sessão', async () => {
+  const { app } = await appWith();
+  const res = await app.inject({ ...BALANCE, headers: HEADERS });
+  assert.equal(res.statusCode, 401);
   await app.close();
 });

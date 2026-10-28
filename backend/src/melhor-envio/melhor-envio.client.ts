@@ -5,6 +5,34 @@ export interface MelhorEnvioClient {
   labelUrl(orderId: string): Promise<string | null>;
   /** Link da DACE (declaração de conteúdo, o "verso"); null se não houver. */
   daceUrl(orderId: string): Promise<string | null>;
+  /** Saldo da conta (GET /api/v2/me/balance), usado para pagar os fretes. */
+  balance(): Promise<MelhorEnvioBalance>;
+}
+
+export interface MelhorEnvioBalance {
+  /** Saldo disponível, em reais. */
+  balance: number;
+  /** Valor reservado (fretes comprados ainda não postados), quando o Melhor Envio informa. */
+  reserved: number | null;
+  /** Débitos pendentes, quando o Melhor Envio informa. */
+  debts: number | null;
+}
+
+const toAmount = (value: unknown): number | null => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value.trim().replace(',', '.'));
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+};
+
+/** Aceita { balance, reserved?, debts? } ou o número puro. */
+export function parseBalance(body: unknown): MelhorEnvioBalance | null {
+  const record = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  const balance = toAmount(record ? record.balance : body);
+  if (balance === null) return null;
+  return { balance, reserved: toAmount(record?.reserved), debts: toAmount(record?.debts) };
 }
 
 /** Chamadas de compra de frete (fluxo do webhook de pagamento). */
@@ -98,6 +126,16 @@ export function createMelhorEnvioClient(config: MelhorEnvioConfig): MelhorEnvioC
   return {
     labelUrl: (orderId) => fetchPrintUrl('pdf', orderId),
     daceUrl: (orderId) => fetchPrintUrl('dace/pdf', orderId),
+    async balance() {
+      const response = await request('GET', '/api/v2/me/balance');
+      const body = (await response.json().catch(() => null)) as unknown;
+      if (!response.ok) {
+        throw new MelhorEnvioError(`Melhor Envio respondeu ${response.status} em /me/balance`, response.status, body);
+      }
+      const parsed = parseBalance(body);
+      if (!parsed) throw new MelhorEnvioError('Resposta do Melhor Envio sem saldo em /me/balance', response.status, body);
+      return parsed;
+    },
   };
 }
 

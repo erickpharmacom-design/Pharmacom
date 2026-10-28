@@ -3,9 +3,10 @@ import test from 'node:test';
 import { buildApp } from '../src/app.js';
 import { createBroadcastSender } from '../src/broadcasts/broadcasts.js';
 import type { Rpc } from '../src/db/rpc.js';
+import type { RetryLabel } from '../src/shipping/retry-label.js';
 import { AUTH_HEADERS, CLIENT_ID, HEADERS, makeDashboardRepo, makeRepo, ORIGIN, SESSION } from './helpers.js';
 
-function setup(result: unknown = [{ id: 1 }], error?: Error, broadcastError?: Error) {
+function setup(result: unknown = [{ id: 1 }], error?: Error, broadcastError?: Error, retryLabel?: RetryLabel, carrierChoices?: { save: (...args: any[]) => Promise<void> }, stateCarriers?: any) {
   const sent: unknown[] = [];
   const broadcast = async (...args: unknown[]) => {
     sent.push(args);
@@ -23,7 +24,7 @@ function setup(result: unknown = [{ id: 1 }], error?: Error, broadcastError?: Er
     config: { allowedOrigins: [ORIGIN], clientId: CLIENT_ID },
     repo: makeRepo(),
     dashboardRepo: makeDashboardRepo().repo,
-    operations: { rpc, queue: queue as never, metaCatalogId: 'cat-1', broadcast: broadcast as never },
+    operations: { rpc, queue: queue as never, metaCatalogId: 'cat-1', broadcast: broadcast as never, retryLabel, carrierChoices, stateCarriers },
   });
   return { app, calls, enqueued, sent };
 }
@@ -147,4 +148,118 @@ test('venda com frete: recusa do banco volta com a mensagem', async () => {
   });
   assert.equal(response.statusCode, 400);
   assert.equal(response.json().message, 'Vendedor não encontrado ou inativo.');
+});
+
+const saleWithDelivery = {
+  phone: '11988887777',
+  client_id: 1,
+  user_id: 'u-1',
+  seller_id: 3,
+  include_delivery: true,
+  address: { zip_code: '01001000', street: 'Praça da Sé', number: '1', city: 'São Paulo', state: 'SP' },
+  products: [{ id: 1, quantity: 1 }],
+  idempotency_key: 'venda-1234',
+};
+
+test('venda com frete leva a transportadora escolhida para a etiqueta', async () => {
+  const { app, enqueued } = setup([{ sale_order_id: 77, payment_id: 5 }]);
+  const response = await post(app, '/orders/vendamanual_frete', { ...saleWithDelivery, carrier: 'correios' });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(enqueued[0], [
+    'shipping.create_label',
+    { sale_order_id: '77', source: 'manual_sale', carrier: 'correios' },
+    { dedupeKey: 'label:77', maxAttempts: 12 },
+  ]);
+});
+
+test('venda com frete sem transportadora segue a regra do estado', async () => {
+  const { app, enqueued } = setup([{ sale_order_id: 77, payment_id: 5 }]);
+  await post(app, '/orders/vendamanual_frete', saleWithDelivery);
+  assert.deepEqual((enqueued[0] as unknown[])[1], { sale_order_id: '77', source: 'manual_sale' });
+});
+
+test('venda com frete recusa transportadora desconhecida', async () => {
+  const { app, calls } = setup([{ sale_order_id: 77 }]);
+  const response = await post(app, '/orders/vendamanual_frete', { ...saleWithDelivery, carrier: 'fedex' });
+  assert.equal(response.statusCode, 400);
+  assert.equal(calls.length, 0);
+});
+
+test('reenviar etiqueta: devolve o motivo da falha anterior', async () => {
+  const asked: string[] = [];
+  const retryLabel: RetryLabel = async (id) => (asked.push(id), { status: 'requeued', lastError: 'Saldo insuficiente' });
+  const { app } = setup(undefined, undefined, undefined, retryLabel);
+  const response = await post(app, '/orders/retry_label', { sale_order_id: 259 });
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().last_error, 'Saldo insuficiente');
+  assert.deepEqual(asked, ['259']);
+});
+
+test('reenviar etiqueta de pedido não pago é recusado', async () => {
+  const { app } = setup(undefined, undefined, undefined, async () => ({ status: 'not_paid' }));
+  const response = await post(app, '/orders/retry_label', { sale_order_id: 259 });
+  assert.equal(response.statusCode, 409);
+});
+
+test('reenviar etiqueta sem configuração responde 503', async () => {
+  const { app } = setup();
+  const response = await post(app, '/orders/retry_label', { sale_order_id: 259 });
+  assert.equal(response.statusCode, 503);
+});
+
+const cart = { phone: '5538991886083', products: [{ id: 1 }] };
+
+test('enviar catálogo com transportadora: guarda a escolha e dispara o carrinho', async () => {
+  const saved: unknown[] = [];
+  const { app, sent } = setup(undefined, undefined, undefined, undefined, { save: async (...args) => void saved.push(args) });
+  const response = await post(app, '/catalog/send_client_product', { ...cart, carrier: 'jadlog' });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(saved, [['5538991886083', 'jadlog', SESSION.user_id]]);
+  assert.equal(sent.length, 1);
+  assert.equal((sent[0] as any[])[1].carrier, undefined);
+});
+
+test('enviar catálogo sem transportadora não grava escolha', async () => {
+  const saved: unknown[] = [];
+  const { app, sent } = setup(undefined, undefined, undefined, undefined, { save: async (...args) => void saved.push(args) });
+  await post(app, '/catalog/send_manual_catalog', cart);
+  assert.equal(saved.length, 0);
+  assert.equal(sent.length, 1);
+});
+
+test('enviar catálogo: se não der para guardar a transportadora, o carrinho não sai', async () => {
+  const { app, sent } = setup(undefined, undefined, undefined, undefined, { save: async () => { throw new Error('banco fora'); } });
+  const response = await post(app, '/catalog/send_client_product', { ...cart, carrier: 'loggi' });
+  assert.equal(response.statusCode >= 500, true);
+  assert.equal(sent.length, 0);
+});
+
+test('enviar catálogo recusa transportadora desconhecida', async () => {
+  const { app, sent } = setup();
+  const response = await post(app, '/catalog/send_client_product', { ...cart, carrier: 'fedex' });
+  assert.equal(response.statusCode, 400);
+  assert.equal(sent.length, 0);
+});
+
+test('envios: lista e salva a transportadora por estado', async () => {
+  const saved: unknown[] = [];
+  const stateCarriers = {
+    list: async () => [{ state: 'SP', carrier: 'loggi' }],
+    save: async (...args: unknown[]) => void saved.push(args),
+  };
+  const { app } = setup(undefined, undefined, undefined, undefined, undefined, stateCarriers);
+  const listed = await post(app, '/shipping/get_state_carriers', {});
+  assert.deepEqual(listed.json(), { success: true, items: [{ state: 'SP', carrier: 'loggi' }] });
+
+  const response = await post(app, '/shipping/save_state_carriers', { items: [{ state: 'SP', carrier: 'correios' }] });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(saved, [[[{ state: 'SP', carrier: 'correios' }], SESSION.user_id]]);
+});
+
+test('envios: recusa estado ou transportadora inválidos', async () => {
+  const stateCarriers = { list: async () => [], save: async () => {} };
+  const { app } = setup(undefined, undefined, undefined, undefined, undefined, stateCarriers);
+  assert.equal((await post(app, '/shipping/save_state_carriers', { items: [{ state: 'XX', carrier: 'jadlog' }] })).statusCode, 400);
+  assert.equal((await post(app, '/shipping/save_state_carriers', { items: [{ state: 'SP', carrier: 'fedex' }] })).statusCode, 400);
+  assert.equal((await post(app, '/shipping/save_state_carriers', { items: [] })).statusCode, 400);
 });

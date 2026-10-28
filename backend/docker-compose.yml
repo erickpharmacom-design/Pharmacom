@@ -18,6 +18,8 @@ services:
       - ./supabase/schema/production.sql:/docker-entrypoint-initdb.d/010_production_schema.sql:ro
       - ./supabase/migrations/20261028000000_create_hub_schema.sql:/docker-entrypoint-initdb.d/020_hub.sql:ro
       - ./supabase/migrations/20261028000100_fix_process_payment_retry.sql:/docker-entrypoint-initdb.d/030_fix_process_payment_retry.sql:ro
+      - ./supabase/migrations/20261028000200_create_carrier_choices.sql:/docker-entrypoint-initdb.d/040_carrier_choices.sql:ro
+      - ./supabase/migrations/20261028000300_create_state_carriers.sql:/docker-entrypoint-initdb.d/050_state_carriers.sql:ro
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

@@ -14,6 +14,7 @@ import {
   isCompleteManualSaleAddress,
   normalizeManualSaleSellerId,
 } from '@/utils/manualSale';
+import type { Carrier } from '@/utils/carrier';
 
 export interface MetaProduct {
   product_id: number;
@@ -100,7 +101,9 @@ export const sendCatalogToClient = async (
   productIds: number[],
   phone: string,
   includeInsurance: boolean,
-  discount?: CatalogDiscount
+  discount?: CatalogDiscount,
+  /** Transportadora escolhida; fica guardada até o pagamento. Sem ela, vale a regra do estado. */
+  carrier?: Carrier | null
 ): Promise<void> => {
   const body: Record<string, unknown> = {
     catalog_id: CATALOG_ID,
@@ -116,6 +119,9 @@ export const sendCatalogToClient = async (
   if (discount) {
     body.discount_type = discount.type;
     body.discount_value = discount.value;
+  }
+  if (carrier) {
+    body.carrier = carrier;
   }
   const response = await request(buildUrl('/catalog/send_client_product'), body);
   const data = (await response.json().catch(() => null)) as unknown;
@@ -151,6 +157,8 @@ interface InPersonManualSaleOptions extends Omit<ManualSaleOptions, 'sendProduct
   includeDelivery: boolean;
   deliveryType?: 'melhor_envio';
   deliveryAddress?: ManualSaleAddress;
+  /** Transportadora da etiqueta; sem ela, o backend segue a regra do estado. */
+  carrier?: Carrier | null;
   saleOrderId?: number;
   paymentId?: number;
 }
@@ -300,6 +308,7 @@ export const registerManualSaleWithFreight = async (
     include_insurance: options.includeInsurance,
     ...insuranceFields,
     shipping_value: shippingValue,
+    carrier: options.includeDelivery ? options.carrier ?? null : null,
     include_discount: !!options.discount,
     discount_type: options.discount?.type ?? null,
     discount_value: options.discount?.value ?? 0,
@@ -379,12 +388,14 @@ export const registerManualSale = async (
 export const sendManualCatalog = async (
   products: ManualCatalogProduct[],
   phone: string,
-  options: ManualSaleOptions
+  options: ManualSaleOptions,
+  carrier?: Carrier | null
 ): Promise<void> => {
   // O backend recebe o destinatário em phone (repassa à Hyperflow como user_phone).
   const body = {
     ...buildManualSalePayload(products, phone, options),
-    phone: phone.replace(/\D/g, '')
+    phone: phone.replace(/\D/g, ''),
+    ...(carrier ? { carrier } : {}),
   };
   const response = await request(buildUrl('/catalog/send_manual_catalog'), body);
   const data = (await response.json().catch(() => null)) as unknown;

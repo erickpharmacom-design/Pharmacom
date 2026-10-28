@@ -89,3 +89,26 @@ test('dois consumidores simultâneos nunca pegam a mesma tarefa', { skip }, asyn
   assert.equal(ids.length, 20);
   assert.equal(new Set(ids).size, 20);
 });
+
+test('retry reabre só a tarefa que falhou de vez, com tentativas zeradas', { skip }, async () => {
+  const queue = createPgJobQueue(pool);
+  await queue.enqueue('shipping.create_label', { sale_order_id: '1' }, { dedupeKey: 'label:1', maxAttempts: 1 });
+  const job = await queue.claim();
+  assert.equal(await queue.fail(job!.id, 'Saldo insuficiente', 0), 'failed');
+
+  assert.deepEqual(await queue.retry('label:1'), { status: 'requeued', lastError: 'Saldo insuficiente' });
+  const { rows: [row] } = await pool.query("select status, attempts from hub.jobs where dedupe_key = 'label:1'");
+  assert.deepEqual(row, { status: 'pending', attempts: 0 });
+  assert.equal((await queue.claim())?.id, job!.id);
+});
+
+test('retry não mexe em tarefa pendente, rodando ou concluída', { skip }, async () => {
+  const queue = createPgJobQueue(pool);
+  assert.deepEqual(await queue.retry('label:9'), { status: 'missing', lastError: null });
+  await queue.enqueue('a', {}, { dedupeKey: 'label:9' });
+  assert.equal((await queue.retry('label:9')).status, 'pending');
+  const job = await queue.claim();
+  assert.equal((await queue.retry('label:9')).status, 'running');
+  await queue.complete(job!.id);
+  assert.equal((await queue.retry('label:9')).status, 'done');
+});
