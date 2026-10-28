@@ -4,7 +4,7 @@ import ProductsPage from '@/pages/products/ProductsPage';
 import BrandsPage from '@/pages/brands/BrandsPage';
 import AthletesPage from '@/pages/athletes/AthletesPage';
 import InventoryPage from '@/pages/inventory/InventoryPage';
-import SalesOrdersPage from '@/pages/sales/SalesOrdersPage';
+import OrdersPage from '@/pages/orders/OrdersPage';
 import PurchaseOrdersPage from '@/pages/purchases/PurchaseOrdersPage';
 import ClientsPage from '@/pages/contacts/ClientsPage';
 import SuppliersPage from '@/pages/contacts/SuppliersPage';
@@ -31,7 +31,8 @@ const Router = () => {
         { path: '/brands', element: <BrandsPage /> },
         { path: '/athletes', element: <AthletesPage /> },
         { path: '/inventory', element: <InventoryPage /> },
-        { path: '/orders/sales', element: <SalesOrdersPage /> },
+        { path: '/orders', element: <OrdersPage /> },
+        { path: '/orders/sales', element: <Navigate to="/orders" replace /> },
         { path: '/orders/purchases', element: <PurchaseOrdersPage /> },
         { path: '/contacts/clients', element: <ClientsPage /> },
         { path: '/contacts/suppliers', element: <SuppliersPage /> },

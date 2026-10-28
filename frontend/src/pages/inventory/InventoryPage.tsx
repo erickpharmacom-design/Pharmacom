@@ -9,6 +9,7 @@ import Button from '@/components/ui/Button';
 import ModalShell from '@/components/ui/ModalShell';
 import SideDrawer from '@/components/ui/SideDrawer';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
+import { GLASS_CARD, GLASS_CARD_INTERACTIVE, GLASS_DIVIDER, GLASS_INPUT, MODAL_BG } from '@/styles/glass';
 import { Product, StockBalance, StockMovement } from '@/types/domain';
 import { getCurrentUserId, getCurrentUserName, getAccessToken } from '@/lib/api';
 import {
@@ -141,8 +142,7 @@ const getProductSearchScore = (product: Product | undefined, rawSearch: string, 
 
 const PAGE_DESCRIPTION = 'Entradas, saídas e saldo atual de cada produto, com rastreabilidade.';
 
-const FIELD_CLS =
-  'h-10 w-full rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60';
+const FIELD_CLS = `h-11 w-full px-3.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT}`;
 
 // Desktop: colunas sob um cabeçalho discreto. Celular: nome à esquerda, saldo à direita.
 const BALANCE_GRID = 'md:grid md:grid-cols-[minmax(0,1fr)_8rem_5rem_9.5rem_2.25rem] md:items-center md:gap-6';
@@ -765,9 +765,9 @@ const InventoryPage = () => {
     return (
       <div className="space-y-6">
         <PageHeader title="Estoque" description={PAGE_DESCRIPTION} />
-        <div aria-busy="true" aria-label="Carregando estoque">
+        <div className="space-y-2" aria-busy="true" aria-label="Carregando estoque">
           {Array.from({ length: 6 }, (_, index) => (
-            <div key={index} className="flex items-center justify-between gap-3 border-b border-line py-4">
+            <div key={index} className={`flex items-center justify-between gap-3 px-4 py-4 ${GLASS_CARD}`}>
               <span className="flex flex-1 flex-col gap-2">
                 <span className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.06]" />
                 <span className="h-3 w-1/3 animate-pulse rounded bg-white/[0.04]" />
@@ -855,19 +855,19 @@ const InventoryPage = () => {
         </div>
 
         {filteredBalances.length === 0 ? (
-          <p className="border-t border-line py-12 text-center text-sm text-text-secondary">
+          <p className={`py-12 text-center text-sm text-text-secondary ${GLASS_CARD}`}>
             Nenhum produto encontrado para esta busca. Tente outro nome ou código.
           </p>
         ) : (
           <div className={clsx('min-w-0 transition-opacity', refreshingData && 'opacity-60')} aria-busy={refreshingData}>
-            <div className={clsx('hidden border-b border-line pb-2.5 text-[12.5px] text-text-secondary', BALANCE_GRID)} role="presentation">
+            <div className={clsx('hidden px-4 pb-2.5 text-[12.5px] text-text-secondary', BALANCE_GRID)} role="presentation">
               <span>Produto</span>
               <span>Estoque</span>
               <span className="text-right">Mínimo</span>
               <span>Situação</span>
               <span />
             </div>
-            <ul>
+            <ul className="space-y-2">
               {filteredBalances.map((row) => {
                 const product = productMap[row.productId];
                 const name = product?.name || row.productId;
@@ -877,7 +877,8 @@ const InventoryPage = () => {
                     key={row.productId}
                     onClick={() => openStockEditor(row)}
                     className={clsx(
-                      'flex cursor-pointer items-center gap-3 border-b border-line py-3.5 transition-colors last:border-b-0 md:hover:bg-white/[0.025]',
+                      'flex cursor-pointer items-center gap-3 px-4 py-3.5',
+                      GLASS_CARD_INTERACTIVE,
                       BALANCE_GRID
                     )}
                   >
@@ -933,6 +934,7 @@ const InventoryPage = () => {
       <SideDrawer
         open={Boolean(selectedBalance)}
         onClose={closeStockEditor}
+        panelClassName={MODAL_BG}
         title={selectedBalance ? productMap[selectedBalance.productId]?.name || selectedBalance.productId : undefined}
       >
         {selectedBalance ? (
@@ -1000,6 +1002,7 @@ const InventoryPage = () => {
           setAdjustmentError(null);
         }}
         title="Confirmar movimentação"
+        panelClassName={`w-[min(520px,94vw)] ${MODAL_BG}`}
       >
         {selectedBalance && pendingAdjustment ? (
           <div className="space-y-5">
@@ -1016,7 +1019,7 @@ const InventoryPage = () => {
               un ({pendingAdjustment.movementQuantity > 0 ? `+${pendingAdjustment.movementQuantity}` : pendingAdjustment.movementQuantity} un)
             </p>
 
-            <dl className="flex items-baseline justify-between gap-4 border-t border-line pt-4 text-sm">
+            <dl className={`flex items-baseline justify-between gap-4 border-t ${GLASS_DIVIDER} pt-4 text-sm`}>
               <dt className="text-text-secondary">Tipo</dt>
               <dd className="text-right text-text-primary">
                 {INVENTORY_MOVEMENT_TYPES[pendingAdjustment.movementQuantity >= 0 ? 4 : 5].name}

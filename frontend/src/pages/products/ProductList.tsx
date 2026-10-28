@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { GLASS_CARD, GLASS_CARD_INTERACTIVE, GLASS_POPOVER } from '@/styles/glass';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { MoreHorizontal, Package, PackagePlus, Pencil, Trash2 } from 'lucide-react';
+import ImagePreview from '@/components/ui/ImagePreview';
 import { Product } from '@/types/domain';
 import { formatCurrency } from '@/utils/format';
 import { calculateSalesMarginPercent } from '@/utils/profitability';
@@ -56,14 +58,26 @@ const StockLevel = ({ product, align = 'left' }: { product: Product; align?: 'le
   );
 };
 
-const Thumb = ({ product }: { product: Product }) =>
+// Com foto: clicar amplia a imagem (sem abrir a edição da linha).
+const Thumb = ({ product, onPreview }: { product: Product; onPreview: (product: Product) => void }) =>
   product.imageUrl ? (
-    <img
-      src={product.imageUrl}
-      alt=""
-      loading="lazy"
-      className="h-10 w-10 shrink-0 rounded-lg bg-white/[0.04] object-cover"
-    />
+    <button
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
+        onPreview(product);
+      }}
+      className="shrink-0 cursor-zoom-in rounded-lg transition-opacity hover:opacity-80"
+      aria-label={`Ver foto de ${product.name}`}
+      title="Ver foto"
+    >
+      <img
+        src={product.imageUrl}
+        alt=""
+        loading="lazy"
+        className="h-10 w-10 rounded-lg bg-white/[0.04] object-cover"
+      />
+    </button>
   ) : (
     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-text-muted" aria-hidden="true">
       <Package className="h-[18px] w-[18px]" strokeWidth={1.6} />
@@ -90,7 +104,7 @@ const RowMenu = ({ product, onEdit, onDelete, onAdjustStock }: Pick<ProductListP
         align="end"
         sideOffset={4}
         onClick={(event) => event.stopPropagation()}
-        className="z-50 min-w-[11rem] rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]"
+        className={`z-50 min-w-[11rem] rounded-xl p-1 ${GLASS_POPOVER}`}
       >
         <DropdownMenu.Item className={clsx(menuItemCls, 'text-text-primary')} onSelect={() => onEdit(product)}>
           <Pencil className="h-4 w-4 text-text-secondary" /> Editar
@@ -122,6 +136,7 @@ const ProductList = ({
   emptyMessage = 'Nenhum produto encontrado. Ajuste a busca ou os filtros.'
 }: ProductListProps) => {
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const [preview, setPreview] = useState<Product | null>(null);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -138,9 +153,9 @@ const ProductList = ({
 
   if (loading && products.length === 0) {
     return (
-      <div aria-busy="true" aria-label="Carregando produtos">
+      <div className="space-y-2" aria-busy="true" aria-label="Carregando produtos">
         {Array.from({ length: 6 }, (_, index) => (
-          <div key={index} className="flex items-center gap-3 border-b border-line py-4">
+          <div key={index} className={`flex items-center gap-3 px-4 py-4 ${GLASS_CARD}`}>
             <span className="h-10 w-10 animate-pulse rounded-lg bg-white/[0.05]" />
             <span className="flex flex-1 flex-col gap-2">
               <span className="h-3.5 w-1/2 animate-pulse rounded bg-white/[0.06]" />
@@ -153,12 +168,12 @@ const ProductList = ({
   }
 
   if (products.length === 0) {
-    return <p className="border-t border-line py-12 text-center text-sm text-text-secondary">{emptyMessage}</p>;
+    return <p className={`py-12 text-center text-sm text-text-secondary ${GLASS_CARD}`}>{emptyMessage}</p>;
   }
 
   return (
     <div className={clsx('min-w-0 transition-opacity', loading && 'opacity-60')} aria-busy={loading}>
-      <div className={clsx('hidden border-b border-line pb-2.5 text-[12.5px] text-text-secondary', DESKTOP_GRID)} role="presentation">
+      <div className={clsx('hidden px-4 pb-2.5 text-[12.5px] text-text-secondary', DESKTOP_GRID)} role="presentation">
         <span>Produto</span>
         <span>Estoque</span>
         <span className="text-right">Custo</span>
@@ -167,7 +182,7 @@ const ProductList = ({
         <span />
       </div>
 
-      <ul>
+      <ul className="space-y-2">
         {products.map((product) => {
           const brand = brandOf(product);
           const cost = costOf(product);
@@ -179,12 +194,13 @@ const ProductList = ({
               key={product.id}
               onClick={() => onEdit(product)}
               className={clsx(
-                'group flex cursor-pointer items-center gap-3 border-b border-line py-3.5 transition-colors last:border-b-0 md:hover:bg-white/[0.025]',
+                'group flex cursor-pointer items-center gap-3 px-4 py-3.5',
+                GLASS_CARD_INTERACTIVE,
                 DESKTOP_GRID
               )}
             >
               <div className="flex min-w-0 flex-1 items-center gap-3">
-                <Thumb product={product} />
+                <Thumb product={product} onPreview={setPreview} />
                 <div className="min-w-0">
                   <button
                     type="button"
@@ -240,6 +256,7 @@ const ProductList = ({
         })}
       </ul>
       {onReachEnd ? <div ref={sentinelRef} className="h-px" aria-hidden="true" /> : null}
+      <ImagePreview src={preview?.imageUrl ?? null} title={preview?.name} onClose={() => setPreview(null)} />
     </div>
   );
 };

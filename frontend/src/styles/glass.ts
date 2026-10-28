@@ -18,3 +18,8 @@ export const GLASS_INPUT =
 export const GLASS_DIVIDER = 'border-white/[0.06]';
 /** Fundo dos modais: o mesmo escuro da página, sem o tom azulado do surface. */
 export const MODAL_BG = 'bg-background';
+/**
+ * Menus e listas suspensas: vidro opaco (95% + desfoque forte). Dá a sensação de vidro sem
+ * deixar o que está atrás atrapalhar a leitura.
+ */
+export const GLASS_POPOVER = 'bg-surface-raised/95 backdrop-blur-xl shadow-elevated ring-1 ring-white/[0.08]';

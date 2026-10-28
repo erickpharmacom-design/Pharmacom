@@ -11,7 +11,7 @@ import {
 } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import clsx from 'clsx';
-import { Check, ChevronDown, MoreHorizontal, Pencil, Plus, Search, UserMinus, Users, Wallet } from 'lucide-react';
+import { Check, ChevronDown, MoreHorizontal, Package, Pencil, Plus, Search, UserMinus, Users, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import FilterBar from '@/components/ui/FilterBar';
@@ -44,7 +44,8 @@ import {
   type PartnerPaymentProduct
 } from '@/services/partnerPayments.service';
 import { formatCurrency, isoToDateInputBR } from '@/utils/format';
-import { GLASS_CARD, GLASS_CARD_INTERACTIVE, GLASS_FIELD, GLASS_INPUT, MODAL_BG } from '@/styles/glass';
+import ImagePreview from '@/components/ui/ImagePreview';
+import { GLASS_CARD, GLASS_CARD_INTERACTIVE, GLASS_FIELD, GLASS_INPUT, GLASS_POPOVER, MODAL_BG } from '@/styles/glass';
 
 type SponsorshipStatus = 'expired' | 'expiring' | 'active' | 'none';
 
@@ -125,8 +126,7 @@ type AthleteFormState = {
 const labelClassName = 'block text-[13px] text-text-secondary';
 const inputClassName = `h-11 w-full min-w-0 px-3.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT}`;
 const triggerClassName = `group relative flex min-h-11 w-full items-center px-3.5 py-2 pr-10 text-left text-sm text-text-primary outline-none ${GLASS_INPUT} focus-visible:border-primary/40 disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:border-primary/40`;
-const menuContentClassName =
-  'z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl bg-surface-raised p-1 shadow-elevated outline-none ring-1 ring-white/[0.06]';
+const menuContentClassName = `z-[10050] w-[var(--radix-dropdown-menu-trigger-width)] overflow-hidden rounded-xl p-1 outline-none ${GLASS_POPOVER}`;
 const menuSearchClassName = `flex h-9 items-center gap-2 px-2.5 ${GLASS_FIELD}`;
 const checkboxItemClassName =
   'flex cursor-pointer select-none items-center justify-between gap-3 rounded-md px-2.5 py-2 text-sm text-text-primary outline-none transition-colors data-[highlighted]:bg-white/[0.07] data-[state=checked]:text-primary';
@@ -327,6 +327,7 @@ interface ProductMultiSelectProps {
 
 const ProductMultiSelect = ({ value, products, onChange, loading = false }: ProductMultiSelectProps) => {
   const [search, setSearch] = useState('');
+  const [preview, setPreview] = useState<{ src: string; title: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const filteredProducts = useMemo(() => {
@@ -347,6 +348,7 @@ const ProductMultiSelect = ({ value, products, onChange, loading = false }: Prod
   };
 
   return (
+    <>
     <DropdownMenu.Root
       onOpenChange={(isOpen) => {
         if (!isOpen) {
@@ -377,6 +379,10 @@ const ProductMultiSelect = ({ value, products, onChange, loading = false }: Prod
           sideOffset={4}
           collisionPadding={16}
           className={menuContentClassName}
+          // A foto ampliada fica fora do menu: clicar nela não deve fechá-lo.
+          onInteractOutside={(event) => {
+            if ((event.target as HTMLElement | null)?.closest('[data-image-preview]')) event.preventDefault();
+          }}
         >
           <div className="p-1 pb-1.5">
             <div className={menuSearchClassName}>
@@ -403,9 +409,39 @@ const ProductMultiSelect = ({ value, products, onChange, loading = false }: Prod
                 onSelect={(event) => event.preventDefault()}
                 className={checkboxItemClassName}
               >
-                <span className="min-w-0 whitespace-normal break-words leading-5">
-                  <span className="block font-medium">{product.productName || product.shortName}</span>
-                  <span className="block text-[12.5px] text-text-secondary">{product.brandName}</span>
+                <span className="flex min-w-0 flex-1 items-center gap-3">
+                  {product.imageUrl ? (
+                    // Clicar na foto amplia; não marca o produto (o resto da linha marca).
+                    <button
+                      type="button"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onPointerUp={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setPreview({ src: product.imageUrl, title: product.productName || product.shortName });
+                      }}
+                      onKeyDown={(event) => event.stopPropagation()}
+                      className="shrink-0 rounded-lg transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/60"
+                      title="Ver foto"
+                      aria-label={`Ver foto de ${product.productName || product.shortName}`}
+                    >
+                      <img
+                        src={product.imageUrl}
+                        alt=""
+                        loading="lazy"
+                        className="h-10 w-10 rounded-lg bg-white/[0.04] object-contain"
+                      />
+                    </button>
+                  ) : (
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/[0.04] text-text-muted" aria-hidden="true">
+                      <Package className="h-4 w-4" strokeWidth={1.6} />
+                    </span>
+                  )}
+                  <span className="min-w-0 whitespace-normal break-words leading-5">
+                    <span className="block font-medium">{product.productName || product.shortName}</span>
+                    <span className="block text-[12.5px] text-text-secondary">{product.brandName}</span>
+                  </span>
                 </span>
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full">
                   <DropdownMenu.ItemIndicator>
@@ -421,6 +457,8 @@ const ProductMultiSelect = ({ value, products, onChange, loading = false }: Prod
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+    <ImagePreview src={preview?.src ?? null} title={preview?.title} onClose={() => setPreview(null)} />
+    </>
   );
 };
 
@@ -517,7 +555,7 @@ const PartnerRowMenu = ({ partner, onEdit, onLeads, onFinancial, onDeactivate }:
         align="end"
         sideOffset={4}
         onClick={(event) => event.stopPropagation()}
-        className="z-50 min-w-[11rem] rounded-xl bg-surface-raised p-1 shadow-elevated ring-1 ring-white/[0.06]"
+        className={`z-50 min-w-[11rem] rounded-xl p-1 ${GLASS_POPOVER}`}
       >
         <DropdownMenu.Item className={menuItemClassName} onSelect={() => onEdit(partner)}>
           <Pencil className="h-4 w-4 text-text-secondary" /> Editar
@@ -1099,16 +1137,16 @@ const AthletesPage = () => {
   };
 
   const kpis = (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 sm:gap-x-0">
-      <div className="min-w-0 sm:pr-6">
+    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+      <div className={`min-w-0 px-5 py-4 ${GLASS_CARD}`}>
         <dt className="text-[13px] text-text-secondary">Parceiros ativos</dt>
         <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{athletes.length}</dd>
       </div>
-      <div className="min-w-0 sm:order-last sm:border-l sm:border-white/[0.06] sm:px-6">
+      <div className={`min-w-0 px-5 py-4 sm:order-last ${GLASS_CARD}`}>
         <dt className="text-[13px] text-text-secondary">Leads captados</dt>
         <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{athleteLeads.length}</dd>
       </div>
-      <div className="col-span-2 min-w-0 sm:col-span-1 sm:border-l sm:border-white/[0.06] sm:px-6">
+      <div className={`col-span-2 min-w-0 px-5 py-4 sm:col-span-1 ${GLASS_CARD}`}>
         <dt className="text-[13px] text-text-secondary">Custo total em permutas</dt>
         <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{formatCurrency(totalBarterCostSum)}</dd>
       </div>

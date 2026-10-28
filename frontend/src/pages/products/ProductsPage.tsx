@@ -1,7 +1,7 @@
 ﻿
 import { ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ChevronDown, ImagePlus, Pencil, Plus, RefreshCw, X } from 'lucide-react';
+import { ImagePlus, Pencil, Plus, RefreshCw, X } from 'lucide-react';
 import { uploadProductImage } from '@/services/storage.service';
 import {
   createStockMovement,
@@ -15,6 +15,8 @@ import Button from '@/components/ui/Button';
 import ProductList from './ProductList';
 import ModalShell from '@/components/ui/ModalShell';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
+import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
+import { GLASS_CARD, GLASS_DIVIDER, GLASS_INPUT, MODAL_BG } from '@/styles/glass';
 import { products, suppliers as mockSuppliers } from '@/mocks/products';
 import {
   createBrand,
@@ -36,18 +38,25 @@ import { Product, Supplier } from '@/types/domain';
 import { calculateSalesMarginPercent, calculateSalesMarginRatio } from '@/utils/profitability';
 
 const CADENCE_LABEL_OPTIONS = ['Semanal', 'Quinzenal', 'Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
+const OTHER_OPTION: SelectDropdownOption = { value: '__other__', label: 'Outro' };
+const PRODUCT_TYPE_OPTIONS: SelectDropdownOption[] = [
+  ...['normal', 'composto', 'kit'].map((value) => ({ value, label: value })),
+  OTHER_OPTION
+];
+const UNIT_TYPE_OPTIONS: SelectDropdownOption[] = [
+  ...['UN', 'ML', 'MG', 'CX', 'FR'].map((value) => ({ value, label: value })),
+  OTHER_OPTION
+];
 const labelCls = 'block text-[13px] text-text-secondary';
-const inputCls = 'h-10 w-full min-w-0 rounded-lg bg-white/[0.045] px-3 text-sm text-text-primary placeholder:text-text-muted transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-50';
-const selectCls = `${inputCls} appearance-none pr-9`;
-const selectChevronCls = 'pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary';
+const inputCls = `h-11 w-full min-w-0 px-3.5 text-sm text-text-primary placeholder:text-text-muted ${GLASS_INPUT} disabled:cursor-not-allowed disabled:opacity-50`;
 const textareaCls = `${inputCls} h-auto min-h-[88px] resize-y py-2.5`;
-const readOnlyCls = 'h-10 w-full min-w-0 cursor-default rounded-lg bg-white/[0.025] px-3 text-sm tabular-nums text-text-secondary focus:outline-none';
+const readOnlyCls = 'h-11 w-full min-w-0 cursor-default rounded-xl border border-white/[0.04] bg-white/[0.015] px-3.5 text-sm tabular-nums text-text-secondary focus:outline-none';
 const sectionTitleCls = 'text-[15px] font-semibold text-text-primary';
 const customValueCancelBtnCls =
   'absolute right-1 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-white/[0.06] hover:text-text-primary';
 // Rodapé fixo do formulário longo (fica visível enquanto rola) e ações de diálogos curtos.
 const modalFooterCls =
-  'sticky -bottom-5 z-10 -mx-5 !-mb-5 flex items-center justify-end gap-2 border-t border-line bg-surface px-5 py-3 sm:-bottom-6 sm:-mx-6 sm:!-mb-6 sm:px-6';
+  `sticky -bottom-5 z-10 -mx-5 !-mb-5 flex items-center justify-end gap-2 border-t ${GLASS_DIVIDER} bg-background px-5 py-3 sm:-bottom-6 sm:-mx-6 sm:!-mb-6 sm:px-6`;
 const dialogActionsCls = 'flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end';
 const PRODUCTS_PAGE_SIZE = 120;
 const PRODUCTS_SEARCH_LIMIT = 10;
@@ -1064,17 +1073,16 @@ const ProductsPage = () => {
           }}
           refreshLabel="Atualizar produtos"
         >
-          <div className="relative min-w-0 flex-1 sm:flex-none">
-            <select
-              className="h-10 w-full appearance-none rounded-lg bg-white/[0.045] pl-3 pr-9 text-sm text-text-primary transition-colors hover:bg-white/[0.07] focus:outline-none focus:ring-1 focus:ring-primary/60 sm:w-48"
+          <div className="min-w-0 flex-1 sm:w-48 sm:flex-none">
+            <SelectDropdown
               value={filterBrand}
-              onChange={(e) => setFilterBrand(e.target.value)}
-              aria-label="Filtrar por marca"
-            >
-              <option value="">Todas as marcas</option>
-              {brandOptions.map((b) => <option key={b} value={b}>{b}</option>)}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
+              options={[{ value: '', label: 'Todas as marcas' }, ...brandOptions.map((b) => ({ value: b, label: b }))]}
+              placeholder="Todas as marcas"
+              ariaLabel="Filtrar por marca"
+              searchable={brandOptions.length > 8}
+              searchPlaceholder="Buscar marca"
+              onChange={setFilterBrand}
+            />
           </div>
         </FilterBar>
 
@@ -1125,7 +1133,7 @@ const ProductsPage = () => {
         open={open}
         onClose={closeModal}
         title={editingProductId ? 'Editar produto' : 'Criar produto'}
-        size="desktop-form"
+        panelClassName={`w-[min(760px,96vw)] lg:w-[min(1000px,94vw)] ${MODAL_BG}`}
       >
         <form onSubmit={onCreate} className="space-y-6">
           {error ? (
@@ -1158,10 +1166,10 @@ const ProductsPage = () => {
             </div>
           </section>
 
-          <section className="space-y-4 border-t border-line pt-6">
+          <section className={`space-y-4 border-t ${GLASS_DIVIDER} pt-6`}>
             <h3 className={sectionTitleCls}>Classificação</h3>
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="block space-y-1.5">
+              <div className="block space-y-1.5">
                 <span className={labelCls}>Tipo de produto</span>
                 {customProductType ? (
                   <div className="relative">
@@ -1185,30 +1193,24 @@ const ProductsPage = () => {
                     </button>
                   </div>
                 ) : (
-                  <div className="relative">
-                    <select
-                      className={selectCls}
-                      value={form.productType}
-                      onChange={(e) => {
-                        if (e.target.value === '__other__') {
-                          setCustomProductType(true);
-                          setField('productType', '');
-                          return;
-                        }
-                        setField('productType', e.target.value);
-                      }}
-                    >
-                      <option value="">Selecione</option>
-                      <option value="normal">normal</option>
-                      <option value="composto">composto</option>
-                      <option value="kit">kit</option>
-                      <option value="__other__">Outro</option>
-                    </select>
-                    <ChevronDown className={selectChevronCls} />
-                  </div>
+                  <SelectDropdown
+                    value={form.productType}
+                    options={PRODUCT_TYPE_OPTIONS}
+                    placeholder="Selecione"
+                    ariaLabel="Tipo de produto"
+                    glass
+                    onChange={(value) => {
+                      if (value === '__other__') {
+                        setCustomProductType(true);
+                        setField('productType', '');
+                        return;
+                      }
+                      setField('productType', value);
+                    }}
+                  />
                 )}
-              </label>
-              <label className="block space-y-1.5">
+              </div>
+              <div className="block space-y-1.5">
                 <span className={labelCls}>Unidade de medida</span>
                 {customUnitType ? (
                   <div className="relative">
@@ -1232,32 +1234,24 @@ const ProductsPage = () => {
                     </button>
                   </div>
                 ) : (
-                  <div className="relative">
-                    <select
-                      className={selectCls}
-                      value={form.unitType}
-                      onChange={(e) => {
-                        if (e.target.value === '__other__') {
-                          setCustomUnitType(true);
-                          setField('unitType', '');
-                          return;
-                        }
-                        setField('unitType', e.target.value);
-                      }}
-                    >
-                      <option value="">Selecione</option>
-                      <option value="UN">UN</option>
-                      <option value="ML">ML</option>
-                      <option value="MG">MG</option>
-                      <option value="CX">CX</option>
-                      <option value="FR">FR</option>
-                      <option value="__other__">Outro</option>
-                    </select>
-                    <ChevronDown className={selectChevronCls} />
-                  </div>
+                  <SelectDropdown
+                    value={form.unitType}
+                    options={UNIT_TYPE_OPTIONS}
+                    placeholder="Selecione"
+                    ariaLabel="Unidade de medida"
+                    glass
+                    onChange={(value) => {
+                      if (value === '__other__') {
+                        setCustomUnitType(true);
+                        setField('unitType', '');
+                        return;
+                      }
+                      setField('unitType', value);
+                    }}
+                  />
                 )}
-              </label>
-              <label className="block space-y-1.5">
+              </div>
+              <div className="block space-y-1.5">
                 <span className={labelCls}>Marca *</span>
                 {customBrand ? (
                   <div className="relative">
@@ -1282,13 +1276,22 @@ const ProductsPage = () => {
                   </div>
                 ) : (
                   <div className="flex items-center gap-2">
-                    <div className="relative min-w-0 flex-1">
-                      <select className={selectCls} value={form.brand} onChange={(e) => { if (e.target.value === '__other__') { setCustomBrand(true); setField('brand', ''); return; } setField('brand', e.target.value); }}>
-                        <option value="" disabled={loadingBrands}>{loadingBrands ? 'Carregando marcas...' : 'Selecione'}</option>
-                        {brandOptions.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
-                        <option value="__other__">Outro</option>
-                      </select>
-                      <ChevronDown className={selectChevronCls} />
+                    <div className="min-w-0 flex-1">
+                      <SelectDropdown
+                        value={form.brand}
+                        options={[...brandOptions.map((brand) => ({ value: brand, label: brand })), OTHER_OPTION]}
+                        placeholder="Selecione"
+                        ariaLabel="Marca"
+                        loading={loadingBrands}
+                        loadingLabel="Carregando marcas..."
+                        searchable
+                        searchPlaceholder="Buscar marca"
+                        glass
+                        onChange={(value) => {
+                          if (value === '__other__') { setCustomBrand(true); setField('brand', ''); return; }
+                          setField('brand', value);
+                        }}
+                      />
                     </div>
                     <Button variant="secondary" onClick={openBrandManager}>Nova marca</Button>
                   </div>
@@ -1305,13 +1308,41 @@ const ProductsPage = () => {
                     {brandsError} Tentar novamente.
                   </button>
                 ) : null}
-              </label>
-              <label className="block space-y-1.5"><span className={labelCls}>Fornecedor *</span><div className="relative"><select className={selectCls} value={form.supplierId} onChange={(e) => setField('supplierId', e.target.value)}><option value="">Selecione</option>{activeSupplierOptions.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select><ChevronDown className={selectChevronCls} /></div></label>
-              <label className="block space-y-1.5"><span className={labelCls}>Grupo *</span><div className="flex items-center gap-2"><div className="relative min-w-0 flex-1"><select className={selectCls} value={form.groupId} onChange={(e) => setField('groupId', e.target.value)} disabled={groupOptions.length === 0}>{groupOptions.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select><ChevronDown className={selectChevronCls} /></div><Button variant="secondary" onClick={() => setOpenGroupModal(true)}>Novo grupo</Button></div></label>
+              </div>
+              <div className="block space-y-1.5">
+                <span className={labelCls}>Fornecedor *</span>
+                <SelectDropdown
+                  value={form.supplierId}
+                  options={activeSupplierOptions.map((s) => ({ value: s.id, label: s.name }))}
+                  placeholder="Selecione"
+                  ariaLabel="Fornecedor"
+                  searchable
+                  searchPlaceholder="Buscar fornecedor"
+                  glass
+                  onChange={(value) => setField('supplierId', value)}
+                />
+              </div>
+              <div className="block space-y-1.5">
+                <span className={labelCls}>Grupo *</span>
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <SelectDropdown
+                      value={form.groupId}
+                      options={groupOptions.map((g) => ({ value: g.id, label: g.name }))}
+                      placeholder="Selecione"
+                      ariaLabel="Grupo"
+                      disabled={groupOptions.length === 0}
+                      glass
+                      onChange={(value) => setField('groupId', value)}
+                    />
+                  </div>
+                  <Button variant="secondary" onClick={() => setOpenGroupModal(true)}>Novo grupo</Button>
+                </div>
+              </div>
             </div>
           </section>
 
-          <section className="space-y-4 border-t border-line pt-6">
+          <section className={`space-y-4 border-t ${GLASS_DIVIDER} pt-6`}>
             <h3 className={sectionTitleCls}>Preços e estoque</h3>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block space-y-1.5"><span className={labelCls}>Preço de custo *</span><input className={`${inputCls} tabular-nums`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.costPrice} onKeyDown={handleMoneyKeyDown('costPrice')} onPaste={handleMoneyPaste('costPrice')} onChange={(e) => setField('costPrice', formatMoney(e.target.value))} /></label>
@@ -1347,7 +1378,7 @@ const ProductsPage = () => {
             </div>
           </section>
 
-          <section className="space-y-4 border-t border-line pt-6">
+          <section className={`space-y-4 border-t ${GLASS_DIVIDER} pt-6`}>
             <div>
               <h3 className={sectionTitleCls}>Reposição</h3>
               <p className="mt-0.5 text-[13px] text-text-secondary">Intervalo padrão de recompra do produto. Base de referência para lembretes de reposição.</p>
@@ -1375,25 +1406,23 @@ const ProductsPage = () => {
                   onChange={(e) => setField('replenishmentReminderLeadDays', e.target.value.replace(/\D/g, ''))}
                 />
               </label>
-              <label className="block space-y-1.5 md:col-span-2">
+              <div className="block space-y-1.5 md:col-span-2">
                 <span className={labelCls}>Rótulo da cadência</span>
-                <div className="relative">
-                  <select
-                    className={selectCls}
-                    value={form.replenishmentCadenceLabel}
-                    onChange={(e) => setField('replenishmentCadenceLabel', e.target.value)}
-                  >
-                    <option value="">Selecione</option>
-                    {CADENCE_LABEL_OPTIONS.map((option) => (
-                      <option key={option} value={option}>{option}</option>
-                    ))}
-                    {form.replenishmentCadenceLabel && !CADENCE_LABEL_OPTIONS.includes(form.replenishmentCadenceLabel) && (
-                      <option value={form.replenishmentCadenceLabel}>{form.replenishmentCadenceLabel}</option>
-                    )}
-                  </select>
-                  <ChevronDown className={selectChevronCls} />
-                </div>
-              </label>
+                <SelectDropdown
+                  value={form.replenishmentCadenceLabel}
+                  options={[
+                    { value: '', label: 'Selecione' },
+                    ...CADENCE_LABEL_OPTIONS.map((option) => ({ value: option, label: option })),
+                    ...(form.replenishmentCadenceLabel && !CADENCE_LABEL_OPTIONS.includes(form.replenishmentCadenceLabel)
+                      ? [{ value: form.replenishmentCadenceLabel, label: form.replenishmentCadenceLabel }]
+                      : [])
+                  ]}
+                  placeholder="Selecione"
+                  ariaLabel="Rótulo da cadência"
+                  glass
+                  onChange={(value) => setField('replenishmentCadenceLabel', value)}
+                />
+              </div>
               <label className="flex min-h-10 cursor-pointer items-center gap-3 md:col-span-2">
                 <input
                   type="checkbox"
@@ -1415,7 +1444,7 @@ const ProductsPage = () => {
             </div>
           </section>
 
-          <section className="space-y-4 border-t border-line pt-6">
+          <section className={`space-y-4 border-t ${GLASS_DIVIDER} pt-6`}>
             <h3 className={sectionTitleCls}>Catálogo</h3>
             <div className="grid gap-4">
               <div className="space-y-1.5">
@@ -1487,7 +1516,7 @@ const ProductsPage = () => {
         </form>
       </ModalShell>
 
-      <ModalShell open={openGroupModal} onClose={() => { if (!groupSaving) { setOpenGroupModal(false); setGroupName(''); setGroupDescription(''); setGroupError(null); } }} title="Criar grupo" panelClassName="w-full sm:max-w-md">
+      <ModalShell open={openGroupModal} onClose={() => { if (!groupSaving) { setOpenGroupModal(false); setGroupName(''); setGroupDescription(''); setGroupError(null); } }} title="Criar grupo" panelClassName={`w-[min(520px,94vw)] ${MODAL_BG}`}>
         <form onSubmit={onCreateGroup} className="space-y-4">
           {groupError ? (
             <p
@@ -1511,7 +1540,7 @@ const ProductsPage = () => {
         open={openBrandModal}
         onClose={closeBrandModal}
         title="Adicionar marcas"
-        panelClassName="w-full sm:max-w-2xl"
+        panelClassName={`w-[min(720px,94vw)] ${MODAL_BG}`}
       >
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">
@@ -1577,7 +1606,7 @@ const ProductsPage = () => {
           ) : null}
 
           <div>
-            <div className="flex items-center justify-between border-b border-line pb-2 text-[12.5px] text-text-secondary">
+            <div className={`flex items-center justify-between border-b ${GLASS_DIVIDER} pb-2 text-[12.5px] text-text-secondary`}>
               <span>Marcas cadastradas</span>
               <span className="tabular-nums">{filteredBrandsCatalog.length} resultados</span>
             </div>
@@ -1586,7 +1615,7 @@ const ProductsPage = () => {
                 filteredBrandsCatalog.map((brand, index) => (
                   <li
                     key={brand.id || brand.name}
-                    className="flex items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0"
+                    className={`flex items-center justify-between gap-3 border-b ${GLASS_DIVIDER} py-1.5 last:border-b-0`}
                   >
                     <div className="flex min-w-0 flex-1 items-baseline gap-2">
                       <span className="w-6 shrink-0 text-right text-[12px] tabular-nums text-text-muted">{index + 1}</span>
@@ -1627,7 +1656,7 @@ const ProductsPage = () => {
           setProductToDelete(null);
         }}
         title="Confirmar exclusão"
-        panelClassName="w-full sm:max-w-md"
+        panelClassName={`w-[min(520px,94vw)] ${MODAL_BG}`}
       >
         <div className="space-y-5">
           <div className="space-y-2 text-sm">
@@ -1664,7 +1693,7 @@ const ProductsPage = () => {
         open={Boolean(stockAdjProduct)}
         onClose={closeStockAdj}
         title="Ajustar estoque"
-        panelClassName="w-full sm:max-w-md"
+        panelClassName={`w-[min(520px,94vw)] ${MODAL_BG}`}
       >
         {stockAdjProduct && (() => {
           const currentQty = stockAdjProduct.stock ?? 0;
@@ -1734,7 +1763,7 @@ const ProductsPage = () => {
           setBrandToDelete(null);
         }}
         title="Confirmar exclusão"
-        panelClassName="w-full sm:max-w-md"
+        panelClassName={`w-[min(520px,94vw)] ${MODAL_BG}`}
       >
         <div className="space-y-5">
           <div className="space-y-2 text-sm">
