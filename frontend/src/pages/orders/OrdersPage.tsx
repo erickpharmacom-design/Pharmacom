@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import clsx from 'clsx';
-import { Check, CheckCircle2, ChevronDown, Circle, Copy, Printer, Search, ShieldCheck, UserRoundCheck, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, Circle, Copy, FileSpreadsheet, Printer, Search, ShieldCheck, UserRoundCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import PageHeader from '@/components/ui/PageHeader';
@@ -15,6 +15,7 @@ import { updateCachedOrders } from '@/utils/orderCache';
 import { GLASS_CARD, GLASS_CARD_INTERACTIVE, GLASS_POPOVER } from '@/styles/glass';
 import { dashboardKeys, errorMessage, useRefreshDashboard, useSalesOrders } from '@/pages/dashboard/dashboardQueries';
 import OrderDetailModal from './OrderDetailModal';
+import ExportSalesDialog from './ExportSalesDialog';
 import { PAYMENT_LABEL, getTrackingStatusInfo, formatDateOnly } from '@/pages/dashboard/orderFormatting';
 
 // Pedidos do período (antes ficava no fim do Início): filtros de data e etiqueta, indicadores
@@ -356,6 +357,7 @@ const OrdersPage = () => {
   const [printingIds, setPrintingIds] = useState<Set<number>>(new Set());
   const [togglingIds, setTogglingIds] = useState<Set<number>>(new Set());
   const [selectedOrder, setSelectedOrder] = useState<SaleOrderRecord | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const queryClient = useQueryClient();
   const ordersKey = useMemo(() => dashboardKeys.orders(startDate, endDate), [startDate, endDate]);
@@ -535,6 +537,17 @@ const OrdersPage = () => {
               loading={refreshing}
               label="Atualizar"
             />
+            <button
+              type="button"
+              onClick={() => setExportOpen(true)}
+              disabled={filteredOrders.length === 0}
+              title={filteredOrders.length === 0 ? 'Nenhum pedido para exportar' : 'Baixar as vendas em planilha (.xlsx)'}
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-white/[0.045] px-3 text-[13.5px] font-medium text-text-secondary transition-colors hover:bg-white/[0.07] hover:text-text-primary disabled:opacity-40"
+            >
+              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Exportar</span>
+              <span className="sr-only sm:hidden">Exportar planilha</span>
+            </button>
           </div>
         </div>
 
@@ -694,6 +707,16 @@ const OrdersPage = () => {
       </section>
 
       <OrderDetailModal order={selectedOrder} onClose={() => setSelectedOrder(null)} />
+      {exportOpen && (
+        <ExportSalesDialog
+          open={exportOpen}
+          onClose={() => setExportOpen(false)}
+          orders={filteredOrders}
+          startDate={startDate}
+          endDate={endDate}
+          periodLabel={dateRangeLabel}
+        />
+      )}
     </div>
   );
 };
