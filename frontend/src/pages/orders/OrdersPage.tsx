@@ -12,6 +12,7 @@ import { getLabelUrl, toggleLabelPrinted, type SaleOrderRecord } from '@/service
 import RetryLabelButton from '@/components/orders/RetryLabelButton';
 import { requestFresh } from '@/lib/freshRequests';
 import { updateCachedOrders } from '@/utils/orderCache';
+import { matchesOrderSearch } from '@/utils/orderSearch';
 import { GLASS_CARD, GLASS_CARD_INTERACTIVE, GLASS_POPOVER } from '@/styles/glass';
 import { dashboardKeys, errorMessage, useRefreshDashboard, useSalesOrders } from '@/pages/dashboard/dashboardQueries';
 import OrderDetailModal from './OrderDetailModal';
@@ -431,20 +432,8 @@ const OrdersPage = () => {
     }
   }, [queryClient, ordersKey, setOrders]);
 
-  const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const filteredOrders = useMemo(() => {
-    let result = search.trim()
-      ? orders.filter((o) => {
-          const t = norm(search);
-          return (
-            norm(o.client_name ?? '').includes(t) ||
-            (o.client_phone ?? '').includes(search.replace(/\D/g, '')) ||
-            (o.order_tracking_code ?? '').toLowerCase().includes(t) ||
-            norm(o.seller_name ?? '').includes(t) ||
-            o.products.some((p) => norm(p.name).includes(t))
-          );
-        })
-      : orders;
+    let result = search.trim() ? orders.filter((order) => matchesOrderSearch(order, search)) : orders;
     if (printFilter === 'printed') result = result.filter((o) => o.label_printed_at !== null);
     if (printFilter === 'not_printed') result = result.filter((o) => o.label_printed_at === null);
     return result;
