@@ -32,6 +32,23 @@ test('busca o PDF da etiqueta com os headers que o Melhor Envio exige', async ()
   assert.equal(calls[0].init.redirect, 'error');
 });
 
+test('aceita a lista de links (um por volume), formato atual do Melhor Envio', async () => {
+  const { fetchFn } = fakeFetch(() =>
+    json(['https://me-0047-prod.s3.amazonaws.com/pdf/abc-1.pdf?X-Amz-Expires=1800', 'https://me-0047-prod.s3.amazonaws.com/pdf/abc-2.pdf']),
+  );
+  const client = createMelhorEnvioClient({ ...config, fetch: fetchFn });
+  assert.equal(await client.labelUrl('order-1'), 'https://me-0047-prod.s3.amazonaws.com/pdf/abc-1.pdf?X-Amz-Expires=1800');
+});
+
+test('aceita { url } e recusa lista vazia ou link que não é https', async () => {
+  const ok = createMelhorEnvioClient({ ...config, fetch: fakeFetch(() => json({ url: 'https://me-0047-prod.s3.amazonaws.com/pdf/x.pdf' })).fetchFn });
+  assert.equal(await ok.labelUrl('order-1'), 'https://me-0047-prod.s3.amazonaws.com/pdf/x.pdf');
+  const empty = createMelhorEnvioClient({ ...config, fetch: fakeFetch(() => json([])).fetchFn });
+  await assert.rejects(empty.labelUrl('order-1'), /sem URL/);
+  const http = createMelhorEnvioClient({ ...config, fetch: fakeFetch(() => json(['http://exemplo.com/a.pdf'])).fetchFn });
+  await assert.rejects(http.labelUrl('order-1'), /sem URL/);
+});
+
 test('busca a DACE no endpoint próprio', async () => {
   const { calls, fetchFn } = fakeFetch(() => json('https://me-0047-prod.s3.amazonaws.com/dace/abc.pdf'));
   const client = createMelhorEnvioClient({ ...config, fetch: fetchFn });
