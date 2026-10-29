@@ -115,7 +115,9 @@ export function createMelhorEnvioClient(config: MelhorEnvioConfig): MelhorEnvioC
     if (!response.ok) throw new Error(`Melhor Envio respondeu ${response.status} em /imprimir/${path}`);
 
     const body = (await response.json().catch(() => null)) as unknown;
-    const url = typeof body === 'string' ? body : (body as { url?: unknown } | null)?.url;
+    // Hoje vem uma lista com um link por volume (["https://…pdf"]); já veio texto puro ou { url }.
+    const first = Array.isArray(body) ? body[0] : body;
+    const url = typeof first === 'string' ? first : (first as { url?: unknown } | null)?.url;
     // O link vai para dentro do HTML da página de impressão: só https válido passa.
     if (typeof url !== 'string' || !isHttpsUrl(url)) {
       throw new Error(`Resposta do Melhor Envio sem URL em /imprimir/${path}`);
