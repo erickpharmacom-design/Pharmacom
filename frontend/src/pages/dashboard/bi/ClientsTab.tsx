@@ -5,6 +5,7 @@ import { periodLabel, type Period } from './period';
 import { BarChart, Legend, LineChart, TooltipRow, HBarList, splitPartial } from './charts';
 import { ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid } from './ui';
 import { useCrmData } from './useCrmData';
+import { INFO } from './glossary';
 
 const ClientsTab = ({ period }: { period: Period }) => {
   const { current, monthly } = useCrmData(period);
@@ -45,31 +46,31 @@ const ClientsTab = ({ period }: { period: Period }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard
           label="Clientes que compraram"
-          info="Clientes distintos com ao menos uma compra paga no período."
+          info={INFO.buyers}
           value={num(totals.unique_clients)}
           helper={`${num(inPeriod.newClients)} novos · ${num(inPeriod.returning)} recorrentes`}
         />
         <KpiCard
           label="Receita de recorrentes"
-          info="Parte do faturamento vinda de clientes que já tinham comprado antes do mês da compra."
+          info={INFO.recurringRevenue}
           value={pct(share(inPeriod.returningRevenue, revenueTotal))}
           helper={`${brlCompact(inPeriod.returningRevenue)} de ${brlCompact(revenueTotal)}`}
         />
         <KpiCard
           label="Taxa de recompra"
-          info="Clientes com 2 ou mais compras ÷ clientes que compraram."
+          info={INFO.repurchaseRate}
           value={pct(crm.repurchase_rate_pct)}
           helper={`${num(crm.repeat_clients)} de ${num(crm.clients_with_purchase)} clientes`}
         />
-        <KpiCard label="LTV médio" info="Gasto acumulado médio por cliente." value={crm.avg_ltv !== null ? brlCompact(crm.avg_ltv) : '—'} />
-        <KpiCard label="Frequência de compra" info="Pedidos por cliente." value={crm.purchase_frequency !== null ? `${num(crm.purchase_frequency, 2)}×` : '—'} />
+        <KpiCard label="LTV médio" info={INFO.ltv} value={crm.avg_ltv !== null ? brlCompact(crm.avg_ltv) : '—'} />
+        <KpiCard label="Frequência de compra" info={INFO.frequency} value={crm.purchase_frequency !== null ? `${num(crm.purchase_frequency, 2)}×` : '—'} />
         <KpiCard
           label="Intervalo entre compras"
-          info="Dias, em média, entre uma compra e a seguinte do mesmo cliente."
+          info={INFO.purchaseInterval}
           value={crm.avg_days_between_purchases !== null ? `${num(crm.avg_days_between_purchases)} dias` : '—'}
         />
-        <KpiCard label="Ticket médio" value={brl(totals.avg_ticket)} />
-        <KpiCard label="Faturamento por cliente" value={totals.unique_clients > 0 ? brl(totals.revenue / totals.unique_clients) : '—'} />
+        <KpiCard label="Ticket médio" info={INFO.avgTicket} value={brl(totals.avg_ticket)} />
+        <KpiCard label="Faturamento por cliente" info={INFO.revenuePerClient} value={totals.unique_clients > 0 ? brl(totals.revenue / totals.unique_clients) : '—'} />
       </div>
 
       {months.length > 0 && (
@@ -78,7 +79,7 @@ const ClientsTab = ({ period }: { period: Period }) => {
             <PanelHeader
               title="Novos vs recorrentes"
               subtitle="Clientes por mês · últimos 6 meses"
-              info="Novo: primeira compra paga no mês. Recorrente: já tinha comprado antes. O mês atual ainda está em andamento."
+              info={INFO.newVsRecurring}
             />
             <Legend items={[{ label: 'Novos', tone: 'primary', style: 'box' }, { label: 'Recorrentes', tone: 'ok', style: 'box' }]} />
             <div className="mt-3">
@@ -162,7 +163,7 @@ const ClientsTab = ({ period }: { period: Period }) => {
         <PanelHeader
           title="Clientes que mais compraram"
           subtitle="Mês atual"
-          info="O ranking por período ainda não é fornecido pela API; este vem do placar do mês. Análise por cohort depende de dados que ainda não existem."
+          info={INFO.topClients}
         />
         <HBarList
           items={topClients.map((client) => ({

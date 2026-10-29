@@ -7,6 +7,7 @@ import { brl, brlCompact, capitalize, changePct, monthName, num, pct, share } fr
 import { monthlyRanges, periodLabel, previousPeriod, type Period } from './period';
 import { BarChart, Legend, TooltipRow } from './charts';
 import { DeltaChip, ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid } from './ui';
+import { INFO } from './glossary';
 
 const MONTHS = 6;
 
@@ -97,9 +98,9 @@ const SellerDetail = ({
         value={brlCompact(seller.revenue)}
         delta={<DeltaChip value={previous === undefined ? null : changePct(seller.revenue, previous?.revenue ?? 0)} label="vs período anterior" />}
       />
-      <KpiCard label="Participação" value={pct(share(seller.revenue, total))} helper="do faturamento da equipe" />
-      <KpiCard label="Vendas" value={num(seller.sales)} helper={previous ? `${num(previous.sales)} no período anterior` : undefined} />
-      <KpiCard label="Ticket médio" value={brl(seller.avgTicket)} helper={previous ? `${brl(previous.avgTicket)} antes` : undefined} />
+      <KpiCard label="Participação" info={INFO.sellerShare} value={pct(share(seller.revenue, total))} helper="do faturamento da equipe" />
+      <KpiCard label="Vendas" info={INFO.sellerSales} value={num(seller.sales)} helper={previous ? `${num(previous.sales)} no período anterior` : undefined} />
+      <KpiCard label="Ticket médio" info={INFO.avgTicket} value={brl(seller.avgTicket)} helper={previous ? `${brl(previous.avgTicket)} antes` : undefined} />
     </div>
     <SellerEvolution seller={seller} />
   </Panel>
@@ -146,22 +147,23 @@ const CommercialTab = ({ period }: { period: Period }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard
           label="Líder do período"
+          info={INFO.leader}
           value={leader ? leader.sellerName : '—'}
           helper={leader ? `${brlCompact(leader.revenue)} · ${pct(share(leader.revenue, total))} da equipe` : 'Nenhuma venda no período'}
         />
         <KpiCard
           label="Equipe vs período anterior"
-          info={`Faturamento dos vendedores comparado com ${periodLabel(prevRange)} (mesmo número de dias).`}
+          info={INFO.teamVsPrevious(periodLabel(prevRange))}
           value={previousTotal === null ? '—' : `${(changePct(total, previousTotal) ?? 0) >= 0 ? '+' : '−'}${pct(Math.abs(changePct(total, previousTotal) ?? 0))}`}
           tone={previousTotal === null || previousTotal === 0 ? 'default' : total >= previousTotal ? 'good' : 'bad'}
           helper={previousTotal !== null ? `${brlCompact(previousTotal)} → ${brlCompact(total)}` : undefined}
         />
         <KpiCard
           label="Média por vendedor"
-          info="Faturamento ÷ vendedores com ao menos uma venda no período."
+          info={INFO.avgPerSeller}
           value={active.length ? brlCompact(total / active.length) : '—'}
         />
-        <KpiCard label="Vendedores ativos" value={num(active.length)} helper={`de ${num(sellers.length)} no relatório`} />
+        <KpiCard label="Vendedores ativos" info={INFO.activeSellers} value={num(active.length)} helper={`de ${num(sellers.length)} no relatório`} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -169,7 +171,7 @@ const CommercialTab = ({ period }: { period: Period }) => {
           <PanelHeader
             title="Vendedores"
             subtitle={`${periodLabel(period)} · clique para detalhar`}
-            info="Desconto médio por vendedor ainda não é fornecido pelo relatório de vendedores."
+            info={INFO.sellersList}
           />
           {sellers.length === 0 ? (
             <p className="py-8 text-center text-[13px] text-text-secondary">Nenhuma venda no período.</p>

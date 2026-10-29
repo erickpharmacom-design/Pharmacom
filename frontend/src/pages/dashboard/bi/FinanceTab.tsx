@@ -7,8 +7,7 @@ import { periodLabel, type Period } from './period';
 import { BarChart, Legend, LineChart, TooltipRow, splitPartial } from './charts';
 import { ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid } from './ui';
 import { useCrmData } from './useCrmData';
-
-const CMV_NOTE = 'CMV = quantidade vendida × custo atual do produto (não o custo da época da venda).';
+import { INFO } from './glossary';
 
 const FinanceTab = ({ period }: { period: Period }) => {
   const { current, monthly } = useCrmData(period);
@@ -36,33 +35,34 @@ const FinanceTab = ({ period }: { period: Period }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard
           label="Faturamento bruto"
-          info="Valor final dos pedidos pagos, incluindo frete, seguro e taxas."
+          info={INFO.revenue}
           value={brlCompact(totals.revenue)}
           helper={`${num(totals.orders)} pedidos pagos`}
         />
         <KpiCard
           label="Receita líquida"
-          info="Receita dos produtos menos descontos. Não inclui frete, seguro nem impostos."
+          info={INFO.netRevenue}
           value={brlCompact(totals.net_revenue)}
           helper={`Produtos ${brlCompact(totals.product_revenue)}`}
         />
         <KpiCard
           label="Descontos concedidos"
+          info={INFO.discounts}
           value={brlCompact(totals.discounts_total)}
           helper={totals.product_revenue > 0 ? `${pct((totals.discounts_total / totals.product_revenue) * 100)} da receita de produtos` : undefined}
         />
-        <KpiCard label="CMV" info={CMV_NOTE} value={brlCompact(totals.cmv_total)} />
+        <KpiCard label="CMV" info={INFO.cmv} value={brlCompact(totals.cmv_total)} />
         <KpiCard
           label="Lucro bruto"
-          info="Receita líquida − CMV."
+          info={INFO.grossProfit}
           value={brlCompact(totals.gross_margin_value)}
           tone={totals.gross_margin_value < 0 ? 'bad' : 'default'}
         />
-        <KpiCard label="Margem bruta" info={`Lucro bruto ÷ receita líquida, sobre o mesmo conjunto de vendas. ${CMV_NOTE}`} value={pct(totals.gross_margin_pct)} />
-        <KpiCard label="Ticket médio" value={brl(totals.avg_ticket)} />
+        <KpiCard label="Margem bruta" info={INFO.grossMargin} value={pct(totals.gross_margin_pct)} />
+        <KpiCard label="Ticket médio" info={INFO.avgTicket} value={brl(totals.avg_ticket)} />
         <KpiCard
           label="Frete e seguro"
-          info="Valores cobrados dos clientes, já dentro do faturamento bruto."
+          info={INFO.shippingInsurance}
           value={brlCompact(totals.shipping_total + totals.insurance_total)}
           helper={`Frete ${brlCompact(totals.shipping_total)} · seguro ${brlCompact(totals.insurance_total)}`}
         />
@@ -109,7 +109,7 @@ const FinanceTab = ({ period }: { period: Period }) => {
               <PanelHeader
                 title="Margem bruta"
                 subtitle="Percentual por mês"
-                info={`Cada mês usa receita e custo das mesmas vendas; uma margem menor não vem do mês estar incompleto. ${CMV_NOTE}`}
+                info={INFO.marginChart}
               />
               <Legend items={[{ label: 'Margem bruta', tone: 'ok' }, { label: 'Mês atual (parcial)', tone: 'muted', style: 'dashed' }]} />
               <div className="mt-3">
@@ -134,7 +134,7 @@ const FinanceTab = ({ period }: { period: Period }) => {
             <PanelHeader
               title="Receita líquida: custo e lucro"
               subtitle="Cada barra é a receita líquida do mês, dividida em CMV e lucro bruto"
-              info={`Receita líquida = CMV + lucro bruto. Descontos já estão abatidos e aparecem no detalhe. ${CMV_NOTE}`}
+              info={INFO.profitChart}
             />
             <Legend items={[{ label: 'CMV', tone: 'muted', style: 'box' }, { label: 'Lucro bruto', tone: 'ok', style: 'box' }]} />
             <div className="mt-3">

@@ -11,6 +11,7 @@ import { periodLabel, type Period } from './period';
 import { HBarList } from './charts';
 import { EmptyState, ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid, segmentCls } from './ui';
 import { summarizePartners, usePartnerStats, type PartnerPeriodStats } from './usePartnerStats';
+import { INFO } from './glossary';
 
 type TypeFilter = 'all' | PartnerProfileType;
 
@@ -193,20 +194,20 @@ const PartnersTab = ({ period }: { period: Period }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <KpiCard
           label="Receita atribuída"
-          info="Vendas pagas atribuídas a parceiros, pela data da venda."
+          info={INFO.partnerRevenue}
           value={brlCompact(totals.revenue)}
           helper={`${num(totals.active)} parceiros com resultado`}
           className="col-span-2 lg:col-span-1"
         />
-        <KpiCard label="Leads recebidos" info="Leads ativos cadastrados no período (telefones distintos por parceiro)." value={num(totals.leads)} />
-        <KpiCard label="Aquisições" value={num(totals.acquisitions)} />
+        <KpiCard label="Leads recebidos" info={INFO.partnerLeads} value={num(totals.leads)} />
+        <KpiCard label="Aquisições" info={INFO.acquisitions} value={num(totals.acquisitions)} />
         <KpiCard
           label="Conversão"
-          info="Aquisições ÷ leads do período. Passa de 100% quando há vendas sem lead registrado no período (lead antigo ou vínculo manual)."
+          info={INFO.conversion}
           value={pct(totals.conversion)}
           helper={totals.acquisitions > totals.leads && totals.leads > 0 ? 'Aquisições acima dos leads' : undefined}
         />
-        <KpiCard label="Receita por lead" value={totals.leads > 0 ? brlCompact(totals.revenue / totals.leads) : '—'} />
+        <KpiCard label="Receita por lead" info={INFO.revenuePerLead} value={totals.leads > 0 ? brlCompact(totals.revenue / totals.leads) : '—'} />
       </div>
 
       <div ref={areaRef} className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
