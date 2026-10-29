@@ -26,6 +26,7 @@ function makeContactsRepo(overrides: Partial<ContactsRepository> = {}) {
     deactivateSupplier: track('deactivateSupplier', { success: true, message: 'Fornecedor inativado' }) as ContactsRepository['deactivateSupplier'],
     getSellers: track('getSellers', [{ id: 3, name: 'Erick' }]),
     searchClientsWithAddress: track('searchClientsWithAddress', [{ client_id: 1, full_name: 'Ana', phone: '5511999990000' }]),
+    birthdaysInMonth: track('birthdaysInMonth', [{ client_id: '1', full_name: 'Ana', phone: '5511999990000', day: 3, age: 30 }]) as ContactsRepository['birthdaysInMonth'],
     ...overrides,
   };
   return { repo, calls };
@@ -323,5 +324,17 @@ test('get-all-clients busca clientes com endereço (search opcional)', async () 
   await app.inject(post('/clients/get-all-clients', {}));
   assert.deepEqual(calls, [['searchClientsWithAddress', ['ana']], ['searchClientsWithAddress', [null]]]);
   assert.equal((await app.inject(post('/clients/get-all-clients', {}, HEADERS))).statusCode, 401);
+  await app.close();
+});
+
+test('get_birthdays lista os aniversariantes do mês pedido', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('/clients/get_birthdays', { month: 11 }));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), { month: 11, clients: [{ client_id: '1', full_name: 'Ana', phone: '5511999990000', day: 3, age: 30 }] });
+  assert.deepEqual(calls, [['birthdaysInMonth', [11]]]);
+  assert.equal((await app.inject(post('/clients/get_birthdays', { month: 13 }))).statusCode, 400);
+  const current = await app.inject(post('/clients/get_birthdays', {}));
+  assert.ok(current.json().month >= 1 && current.json().month <= 12);
   await app.close();
 });

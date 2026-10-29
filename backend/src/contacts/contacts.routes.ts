@@ -262,4 +262,19 @@ export const contactsRoutes: FastifyPluginAsync<ContactsRoutesOptions> = async (
     },
     async (request) => repo.searchClientsWithAddress(request.body?.search?.trim() || null),
   );
+
+  // Aniversariantes do mês (padrão: o mês atual em Brasília).
+  app.post<{ Body: { month?: number } | undefined }>(
+    '/clients/get_birthdays',
+    {
+      config: READ_RATE_LIMIT,
+      schema: { body: { type: 'object', properties: { month: { type: 'integer', minimum: 1, maximum: 12 } } } },
+    },
+    async (request) => {
+      const month =
+        request.body?.month ??
+        Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', month: 'numeric' }).format(new Date()));
+      return { month, clients: await repo.birthdaysInMonth(month) };
+    },
+  );
 };

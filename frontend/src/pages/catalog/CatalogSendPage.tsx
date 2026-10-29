@@ -11,6 +11,7 @@ import {
   Send,
   Shield,
   Tag,
+  Truck,
   User,
   X,
   type LucideIcon
@@ -40,6 +41,8 @@ import {
 import CarrierPicker from '@/components/orders/CarrierPicker';
 import { useStateCarriers } from '@/hooks/useStateCarriers';
 import { suggestCarrier, type Carrier } from '@/utils/carrier';
+import { computeCartQuote, INSURANCE_PERCENT } from '@/utils/cartQuote';
+import { getShippingRate } from '@/services/shipping.service';
 import { GLASS_CARD, GLASS_DIVIDER, GLASS_FIELD } from '@/styles/glass';
 
 const parsePriceBRL = (price: string): string => {
@@ -50,6 +53,11 @@ const parsePriceBRL = (price: string): string => {
 
 const formatBRL = (value: number): string =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+
+const UFS = [
+  'AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA',
+  'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'
+];
 
 const formatFixedDisplay = (digits: string): string => {
   if (!digits) return '';
@@ -155,6 +163,28 @@ const ToggleRow = ({
   </button>
 );
 
+const QuoteLine = ({
+  label,
+  value,
+  hint,
+  accent = false
+}: {
+  label: string;
+  value: number | null;
+  hint?: string;
+  accent?: boolean;
+}) => (
+  <div className="flex items-baseline justify-between gap-3">
+    <span className="min-w-0 truncate text-text-secondary">
+      {label}
+      {hint && <span className="ml-1.5 text-[12px] text-text-muted">· {hint}</span>}
+    </span>
+    <span className={`shrink-0 tabular-nums ${accent ? 'text-primary' : 'text-text-primary'}`}>
+      {value === null ? '—' : value < 0 ? `−${formatBRL(-value)}` : formatBRL(value)}
+    </span>
+  </div>
+);
+
 const RowsSkeleton = ({ label }: { label: string }) => (
   <div className="space-y-2" aria-busy="true" aria-label={label}>
     {Array.from({ length: 6 }, (_, index) => (
@@ -191,13 +221,45 @@ const CatalogSendPage = () => {
   const [selectedClient, setSelectedClient] = useState<CatalogClient | null>(null);
   // Só a escolha feita pelo usuário é guardada; sem ela, a etiqueta segue a transportadora do estado de entrega.
   const [carrierOverride, setCarrierOverride] = useState<Carrier | null>(null);
-  const clientState = clientMode === 'search' ? (selectedClient?.state ?? '').trim().toUpperCase() : '';
+  // Telefone digitado: o destino do frete é informado à mão.
+  const [manualUf, setManualUf] = useState('');
+  const [manualCity, setManualCity] = useState('');
+  const clientState =
+    clientMode === 'search' ? (selectedClient?.state ?? '').trim().toUpperCase() : manualUf;
+  const clientCity = (clientMode === 'search' ? selectedClient?.city ?? '' : manualCity).trim();
   const { map: configuredCarriers } = useStateCarriers();
   const suggestedCarrier = suggestCarrier(clientState, configuredCarriers);
 
   useEffect(() => {
     setCarrierOverride(null);
   }, [selectedClient, clientMode]);
+
+  // Frete da tabela (tela Envios) para a cidade do cliente; sem a cidade nela, o do estado.
+  useEffect(() => {
+    if (!modalOpen || !/^[A-Z]{2}$/.test(clientState)) {
+      setShippingRate(null);
+      setLoadingShipping(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingShipping(true);
+    const timer = window.setTimeout(() => {
+      getShippingRate(clientState, clientCity)
+        .then((rate) => {
+          if (!cancelled) setShippingRate(rate ? { value: rate.shippingValue, source: rate.source } : null);
+        })
+        .catch(() => {
+          if (!cancelled) setShippingRate(null);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingShipping(false);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [modalOpen, clientState, clientCity]);
   const [manualPhone, setManualPhone] = useState<PhoneFieldValue>({
     country: DEFAULT_PHONE_COUNTRY,
     nationalNumber: ''
@@ -206,6 +268,10 @@ const CatalogSendPage = () => {
   const [discountEnabled, setDiscountEnabled] = useState(false);
   const [discountType, setDiscountType] = useState<'percentage' | 'fixed'>('fixed');
   const [discountValue, setDiscountValue] = useState('');
+  const [freeShipping, setFreeShipping] = useState(false);
+  const [freeInsurance, setFreeInsurance] = useState(false);
+  const [shippingRate, setShippingRate] = useState<{ value: number; source: 'city' | 'state' } | null>(null);
+  const [loadingShipping, setLoadingShipping] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -311,6 +377,10 @@ const CatalogSendPage = () => {
     setDiscountEnabled(false);
     setDiscountType('fixed');
     setDiscountValue('');
+    setFreeShipping(false);
+    setFreeInsurance(false);
+    setManualUf('');
+    setManualCity('');
     setClientMode('search');
     setLoadingClients(true);
     try {
@@ -338,6 +408,28 @@ const CatalogSendPage = () => {
       return { ...prev, [id]: next };
     });
   }, []);
+
+  const parsedDiscount = (() => {
+    if (!discountEnabled) return null;
+    const num =
+      discountType === 'fixed'
+        ? parseInt(discountValue || '0', 10) / 100
+        : parseFloat(discountValue.replace(',', '.'));
+    return Number.isFinite(num) && num > 0 ? { type: discountType, value: num } : null;
+  })();
+  const cartSubtotal = selectedProducts.reduce((total, p) => {
+    const price = parseFloat(p.price);
+    const quantity = sendMode === 'manual' ? quantities[p.product_id] ?? 1 : 1;
+    return total + (Number.isFinite(price) ? price * quantity : 0);
+  }, 0);
+  const quote = computeCartQuote({
+    subtotal: cartSubtotal,
+    shipping: shippingRate?.value ?? null,
+    includeInsurance,
+    freeShipping,
+    freeInsurance,
+    discount: parsedDiscount
+  });
 
   const handleSend = async () => {
     if (sending) return;
@@ -375,6 +467,17 @@ const CatalogSendPage = () => {
       }
       discount = { type: discountType, value: num };
     }
+    if (quote.missingShipping) {
+      setSendError(
+        clientMode === 'phone'
+          ? 'Para dar frete grátis, informe o estado e a cidade do cliente.'
+          : 'Sem o frete da cidade do cliente não dá para calcular o frete grátis.'
+      );
+      return;
+    }
+    // Frete/seguro grátis: o WhatsApp não tem esses campos, então vão embutidos num desconto fixo.
+    if (freeShipping || freeInsurance) discount = quote.sentDiscount ?? undefined;
+    const sendInsurance = includeInsurance || freeInsurance;
 
     setSending(true);
     setSendError(null);
@@ -384,14 +487,14 @@ const CatalogSendPage = () => {
           productIds.map((id) => ({ id, quantity: quantities[id] ?? 1 })),
           phone,
           {
-            includeInsurance,
+            includeInsurance: sendInsurance,
             discount,
             sendProductsToClient: true,
           },
           carrierOverride
         );
       } else {
-        await sendCatalogToClient(productIds, phone, includeInsurance, discount, carrierOverride);
+        await sendCatalogToClient(productIds, phone, sendInsurance, discount, carrierOverride);
       }
       toast.success('Catálogo enviado com sucesso!', {
         description: `${productIds.length} produto${productIds.length !== 1 ? 's' : ''} enviado${productIds.length !== 1 ? 's' : ''} ao cliente.`
@@ -781,6 +884,30 @@ const CatalogSendPage = () => {
                   value={manualPhone}
                   onChange={(value) => { setManualPhone(value); setSendError(null); }}
                 />
+                <div className="flex gap-2">
+                  <label className={`flex h-11 w-24 shrink-0 items-center px-2 ${GLASS_FIELD}`}>
+                    <select
+                      className="w-full bg-transparent text-sm text-text-primary outline-none"
+                      aria-label="Estado do cliente"
+                      value={manualUf}
+                      onChange={(e) => { setManualUf(e.target.value); setSendError(null); }}
+                    >
+                      <option value="" className="bg-background">UF</option>
+                      {UFS.map((uf) => (
+                        <option key={uf} value={uf} className="bg-background">{uf}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className={`flex h-11 min-w-0 flex-1 items-center px-3.5 ${GLASS_FIELD}`}>
+                    <input
+                      className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
+                      placeholder="Cidade (para calcular o frete)"
+                      aria-label="Cidade do cliente"
+                      value={manualCity}
+                      onChange={(e) => { setManualCity(e.target.value); setSendError(null); }}
+                    />
+                  </label>
+                </div>
               </div>
             )}
           </section>
@@ -803,8 +930,30 @@ const CatalogSendPage = () => {
                 icon={Shield}
                 title="Incluir seguro"
                 description="Cliente deseja adicionar seguro ao pedido"
-                checked={includeInsurance}
-                onToggle={() => setIncludeInsurance((v) => !v)}
+                checked={includeInsurance || freeInsurance}
+                onToggle={() => {
+                  const next = !(includeInsurance || freeInsurance);
+                  setIncludeInsurance(next);
+                  if (!next) setFreeInsurance(false);
+                }}
+              />
+              <ToggleRow
+                icon={Shield}
+                title="Seguro grátis"
+                description="O seguro vai no pedido e o valor dele entra no desconto"
+                checked={freeInsurance}
+                onToggle={() => {
+                  setFreeInsurance((v) => !v);
+                  setIncludeInsurance(true);
+                  setSendError(null);
+                }}
+              />
+              <ToggleRow
+                icon={Truck}
+                title="Frete grátis"
+                description="O valor do frete da cidade do cliente entra no desconto"
+                checked={freeShipping}
+                onToggle={() => { setFreeShipping((v) => !v); setSendError(null); }}
               />
               <ToggleRow
                 icon={Tag}
@@ -881,6 +1030,43 @@ const CatalogSendPage = () => {
                 </div>
               )}
             </div>
+            </div>
+          </section>
+
+          {/* Calculadora: o que o checkout do WhatsApp vai cobrar */}
+          <section className="space-y-3">
+            <h4 className="text-[15px] font-semibold text-text-primary">Resumo do pedido</h4>
+            <div className={`space-y-1.5 px-4 py-3.5 text-sm ${GLASS_CARD}`}>
+              <QuoteLine label="Produtos" value={quote.subtotal} />
+              <QuoteLine
+                label={`Frete${clientState ? ` (${clientCity ? `${clientCity}/` : ''}${clientState})` : ''}`}
+                value={quote.shipping}
+                hint={
+                  loadingShipping
+                    ? 'Calculando…'
+                    : quote.shipping === null
+                      ? clientMode === 'phone' ? 'Informe UF e cidade' : 'Selecione o cliente'
+                      : shippingRate?.source === 'state' ? 'valor do estado' : undefined
+                }
+              />
+              {quote.insurance > 0 && <QuoteLine label={`Seguro (${INSURANCE_PERCENT}%)`} value={quote.insurance} />}
+              {quote.sellerDiscount > 0 && <QuoteLine label="Desconto do vendedor" value={-quote.sellerDiscount} />}
+              {quote.freeShippingDiscount > 0 && <QuoteLine label="Frete grátis" value={-quote.freeShippingDiscount} accent />}
+              {quote.freeInsuranceDiscount > 0 && <QuoteLine label="Seguro grátis" value={-quote.freeInsuranceDiscount} accent />}
+              <div className={`!mt-2.5 flex items-baseline justify-between border-t ${GLASS_DIVIDER} pt-2.5`}>
+                <span className="font-medium text-text-primary">Cliente paga no PIX</span>
+                <span className="text-base font-semibold tabular-nums text-text-primary">{formatBRL(quote.totalPix)}</span>
+              </div>
+              {(freeShipping || freeInsurance) && quote.sentDiscount && (
+                <p className="text-[12.5px] text-text-secondary">
+                  Vai para o WhatsApp como desconto de{' '}
+                  <span className="font-medium tabular-nums text-text-primary">{formatBRL(quote.sentDiscount.value)}</span>.
+                </p>
+              )}
+              <p className="text-[12.5px] text-text-secondary">
+                No cartão o checkout não aplica desconto nem seguro: {formatBRL(quote.totalCard)}.
+                {' '}Valores estimados pelo preço do catálogo e pelo endereço {clientMode === 'phone' ? 'informado' : 'cadastrado'}.
+              </p>
             </div>
           </section>
 
