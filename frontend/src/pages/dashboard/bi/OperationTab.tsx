@@ -10,6 +10,7 @@ import { periodLabel, type Period } from './period';
 import { HBarList } from './charts';
 import { Chip, EmptyState, ErrorState, InfoTip, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid } from './ui';
 import { useCrmData } from './useCrmData';
+import { INFO } from './glossary';
 
 // Saldo em destaque, com o mesmo tamanho dos outros indicadores. Abaixo de R$ 100 fica vermelho.
 const BalanceKpi = () => {
@@ -91,19 +92,19 @@ const OperationTab = ({ period }: { period: Period }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard
           label="Prazo médio de entrega"
-          info="Dias entre o envio e a entrega, nos pedidos entregues no período."
+          info={INFO.deliveryTime}
           value={logistics.avg_delivery_days !== null ? `${num(logistics.avg_delivery_days, 1)} dias` : '—'}
           helper={`${num(logistics.delivered_orders)} entregues de ${num(logistics.shipped_orders)} enviados`}
         />
         <KpiCard
           label="Frete por pedido"
-          info="Frete cobrado ÷ pedidos pagos do período."
+          info={INFO.shippingPerOrder}
           value={totals.orders > 0 ? brl(totals.shipping_total / totals.orders) : '—'}
           helper={`${brlCompact(totals.shipping_total)} em fretes`}
         />
         <KpiCard
           label="Chargebacks"
-          info="Disputas ÷ transações do período."
+          info={INFO.chargebacks}
           value={pct(payments.chargeback_rate_pct, 2)}
           tone={payments.disputed > 0 ? 'bad' : 'default'}
           helper={`${num(payments.disputed)} disputas · ${num(payments.refunded)} reembolsos em ${num(payments.total_transactions)} transações`}
@@ -160,7 +161,7 @@ const OperationTab = ({ period }: { period: Period }) => {
           <PanelHeader
             title="Estoque em risco"
             subtitle={`${num(stock.out_of_stock_selling)} esgotados com demanda · ${num(stock.below_minimum)} abaixo do mínimo`}
-            info="Demanda = unidades vendidas nos últimos 30 dias. Cobertura = estoque ÷ média diária de vendas."
+            info={INFO.stockRisk}
             action={
               <Link to="/inventory" className="inline-flex items-center gap-0.5 text-[13px] font-medium text-primary hover:underline">
                 Estoque <ChevronRight className="h-3.5 w-3.5" />

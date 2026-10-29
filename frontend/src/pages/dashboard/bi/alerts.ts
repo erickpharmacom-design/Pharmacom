@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, PackageX, TrendingDown, Wallet, type LucideIcon } from 'lucide-react';
 import { getCurrentUserId } from '@/lib/api';
-import { getAlertReads, markAlertsRead, SEED_SIGNATURE, type AlertReadsState } from '@/services/alerts.service';
+import { getAlertReads, markAlertsRead, SEED_SIGNATURE, type AlertReadItem, type AlertReadsState } from '@/services/alerts.service';
 import { LOW_BALANCE } from '../MelhorEnvioBalanceCard';
 import { useCrmIndicators, useMelhorEnvioBalance, useSalesScoreboard } from '../dashboardQueries';
 import { brl, brlCompact, num, pct, share } from './format';
@@ -124,9 +124,16 @@ export const useAttentionAlerts = () => {
 
 const readsKey = (userId: string) => ['alert-reads', userId] as const;
 
+const toItem = (alert: AttentionAlert): AlertReadItem => ({
+  signature: alert.signature,
+  label: alert.label,
+  detail: alert.detail,
+  value: alert.value
+});
+
 /**
- * Quais alertas o usuário marcou como lidos; o sino e a Visão executiva dividem o mesmo cache.
- * Na primeira vez do usuário, tudo o que já está na tela começa como lido.
+ * Pontos que o usuário limpou (somem da tela) e o histórico deles; o sino e a Visão executiva
+ * dividem o mesmo cache. Na primeira vez do usuário, tudo o que já está na tela começa limpo.
  */
 export const useAlertReads = (alerts: AttentionAlert[], settled: boolean) => {
   const userId = getCurrentUserId() || 'anon';
@@ -134,41 +141,49 @@ export const useAlertReads = (alerts: AttentionAlert[], settled: boolean) => {
   const key = readsKey(userId);
   const reads = useQuery({ queryKey: key, queryFn: getAlertReads, staleTime: 60_000 });
 
-  const mutation = useMutation({
+  const { mutate } = useMutation({
     mutationFn: markAlertsRead,
-    onMutate: async (signatures: string[]) => {
+    onMutate: async (items: AlertReadItem[]) => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<AlertReadsState>(key);
+      const now = new Date().toISOString();
+      const marked = items.filter((item) => item.signature !== SEED_SIGNATURE);
       queryClient.setQueryData<AlertReadsState>(key, (current) => ({
-        signatures: [...new Set([...(current?.signatures ?? []), ...signatures.filter((item) => item !== SEED_SIGNATURE)])],
-        seeded: (current?.seeded ?? false) || signatures.includes(SEED_SIGNATURE)
+        signatures: [...new Set([...(current?.signatures ?? []), ...marked.map((item) => item.signature)])],
+        seeded: (current?.seeded ?? false) || items.some((item) => item.signature === SEED_SIGNATURE),
+        history: [
+          ...marked
+            .filter((item) => item.label)
+            .map((item) => ({ signature: item.signature, label: item.label!, detail: item.detail ?? null, value: item.value ?? null, readAt: now })),
+          ...(current?.history ?? []).filter((entry) => !marked.some((item) => item.signature === entry.signature))
+        ]
       }));
       return { previous };
     },
-    onError: (_error, _signatures, context) => {
+    onError: (_error, _items, context) => {
       if (context?.previous) queryClient.setQueryData(key, context.previous);
     }
   });
-  const { mutate } = mutation;
 
-  const markRead = useCallback((signatures: string[]) => {
-    if (signatures.length) mutate(signatures);
+  /** Limpa os pontos: somem da tela e vão para o histórico com o texto de agora. */
+  const clear = useCallback((items: AttentionAlert[]) => {
+    if (items.length) mutate(items.map(toItem));
   }, [mutate]);
 
-  // Primeira vez: marca como lido o que está na tela, depois que todas as fontes responderam.
+  // Primeira vez: o que está na tela começa limpo (sem ir para o histórico), depois que todas as fontes responderam.
   const seeding = useRef(false);
   useEffect(() => {
     if (!reads.data || reads.data.seeded || !settled || seeding.current) return;
     seeding.current = true;
-    markRead([SEED_SIGNATURE, ...alerts.map((alert) => alert.signature)]);
-  }, [reads.data, settled, alerts, markRead]);
+    mutate([{ signature: SEED_SIGNATURE }, ...alerts.map((alert) => ({ signature: alert.signature }))]);
+  }, [reads.data, settled, alerts, mutate]);
 
   const read = useMemo(() => new Set(reads.data?.signatures ?? []), [reads.data]);
-  // Sem a resposta do banco (ou antes da primeira marcação), nada aparece como não lido.
+  // Sem a resposta do banco (ou antes da primeira marcação), nada aparece como pendente.
   const isRead = useCallback(
     (alert: AttentionAlert) => !reads.data || !reads.data.seeded || read.has(alert.signature),
     [reads.data, read]
   );
 
-  return { isRead, markRead };
+  return { isRead, clear, history: reads.data?.history ?? [] };
 };

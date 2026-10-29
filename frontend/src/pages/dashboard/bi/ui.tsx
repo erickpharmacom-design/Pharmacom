@@ -60,7 +60,7 @@ export const InfoTip = ({ text }: { text: string }) => (
         side="top"
         sideOffset={6}
         collisionPadding={12}
-        className={clsx('z-[1200] max-w-72 rounded-lg px-3 py-2 text-[12.5px] leading-snug text-text-primary', GLASS_POPOVER)}
+        className={clsx('z-[1200] max-w-80 whitespace-pre-line rounded-lg px-3 py-2.5 text-[12.5px] leading-relaxed text-text-primary', GLASS_POPOVER)}
       >
         {text}
       </Tooltip.Content>

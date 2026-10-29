@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
-import { Check, CheckCheck, ChevronRight } from 'lucide-react';
+import { ArrowLeft, CheckCheck, ChevronRight, History, X } from 'lucide-react';
+import AlertHistoryList from '@/components/ui/AlertHistoryList';
 import type { CrmMonthlyPoint, SalesScoreboardData } from '@/services/orders.service';
 import { errorMessage, useCrmIndicators, useSalesScoreboard, useSellersReport } from '../dashboardQueries';
 import { brl, brlCompact, capitalize, changePct, monthName, num, pct, share } from './format';
@@ -11,6 +12,7 @@ import { Chip, DeltaChip, ErrorState, KpiCard, Panel, PanelHeader, ProgressBar, 
 import type { DashboardTab } from './tabs';
 import { summarizePartners, usePartnerStats } from './usePartnerStats';
 import { useAlertReads, useAttentionAlerts } from './alerts';
+import { INFO } from './glossary';
 
 // ─── Indicadores do mês ───────────────────────────────────────────────────────
 
@@ -39,13 +41,13 @@ const ExecutiveKpis = ({
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <KpiCard
         label="Faturamento"
-        info={`Soma do valor final dos pedidos pagos de 1 a ${board.reference.day_of_month} de ${monthName(board.reference.current_month, true)}. A comparação usa o mesmo trecho do mês anterior.`}
+        info={INFO.revenueMonth(board.reference.day_of_month, monthName(board.reference.current_month, true))}
         value={brlCompact(board.current_month.revenue)}
         delta={<DeltaChip value={board.comparison.same_day_revenue_change_pct} label={vsLabel} />}
       />
       <KpiCard
         label="Meta do mês"
-        info="Quanto do faturamento já cobre a meta mensal cadastrada."
+        info={INFO.goal}
         value={goalPct === null ? 'Sem meta' : pct(goalPct)}
         tone={beaten ? 'good' : 'default'}
         helper={
@@ -60,31 +62,31 @@ const ExecutiveKpis = ({
       </KpiCard>
       <KpiCard
         label="Margem bruta"
-        info="Lucro bruto ÷ receita líquida das vendas pagas do mês. CMV calculado com o custo atual de cada produto."
+        info={INFO.grossMargin}
         value={pct(monthPoint?.gross_margin_pct ?? null)}
         delta={<DeltaChip value={marginDelta} unit="pp" label={vsLabel} />}
       />
       <KpiCard
         label="Pedidos pagos"
-        info="Pedidos com pagamento confirmado no mês."
+        info={INFO.paidOrders}
         value={num(board.current_month.orders)}
         delta={<DeltaChip value={board.comparison.same_day_orders_change_pct} label={vsLabel} />}
       />
       <KpiCard
         label="Ticket médio"
-        info="Faturamento ÷ pedidos pagos do mês."
+        info={INFO.avgTicket}
         value={brl(board.current_month.avg_ticket)}
         delta={<DeltaChip value={changePct(board.current_month.avg_ticket, previousToDate?.avg_ticket)} label={vsLabel} />}
       />
       <KpiCard
         label="Receita líquida"
-        info="Receita dos produtos menos descontos, sem frete, seguro e impostos (definição do sistema)."
+        info={INFO.netRevenue}
         value={monthPoint ? brlCompact(monthPoint.net_revenue) : '—'}
         delta={<DeltaChip value={monthPoint ? changePct(monthPoint.net_revenue, previousToDate?.net_revenue) : null} label={vsLabel} />}
       />
       <KpiCard
         label="Projeção do mês"
-        info="Estimativa pelo ritmo diário atual. Não é faturamento realizado."
+        info={INFO.projection}
         value={brlCompact(board.projection.run_rate_revenue)}
         tone="projected"
         helper={
@@ -97,7 +99,7 @@ const ExecutiveKpis = ({
       />
       <KpiCard
         label="Clientes novos"
-        info="Clientes cuja primeira compra paga aconteceu neste mês."
+        info={INFO.newClients}
         value={num(board.current_month.new_clients)}
         helper={`${num(board.current_month.unique_clients)} clientes compraram no mês`}
       />
@@ -320,7 +322,7 @@ const PartnersSummary = ({ startDate, endDate, onOpen }: { startDate: string; en
       <PanelHeader
         title="Performance dos parceiros"
         subtitle="Mês atual · receita atribuída"
-        info="Vendas pagas atribuídas a parceiros no mês. Conversão = aquisições ÷ leads do mês; passa de 100% quando há vendas sem lead registrado no mês."
+        info={INFO.partnersMonth}
         action={
           <button type="button" onClick={onOpen} className="inline-flex items-center gap-0.5 text-[13px] font-medium text-primary hover:underline">
             Detalhar <ChevronRight className="h-3.5 w-3.5" />
@@ -367,58 +369,77 @@ const PartnersSummary = ({ startDate, endDate, onOpen }: { startDate: string; en
 
 const Alerts = () => {
   const { alerts, settled } = useAttentionAlerts();
-  const { isRead, markRead } = useAlertReads(alerts, settled);
-  const unread = alerts.filter((alert) => !isRead(alert));
+  const { isRead, clear, history } = useAlertReads(alerts, settled);
+  const [showHistory, setShowHistory] = useState(false);
+  const pending = alerts.filter((alert) => !isRead(alert));
 
   return (
-    <Panel className={unread.some((alert) => alert.tone === 'danger') ? 'border-danger/25 bg-danger/[0.03]' : undefined}>
+    <Panel className={!showHistory && pending.some((alert) => alert.tone === 'danger') ? 'border-danger/25 bg-danger/[0.03]' : undefined}>
       <PanelHeader
-        title="Pontos de atenção"
-        subtitle={alerts.length ? `${unread.length} não ${unread.length === 1 ? 'lido' : 'lidos'} · também no sino do menu` : undefined}
+        title={showHistory ? 'Histórico de pontos de atenção' : 'Pontos de atenção'}
+        subtitle={
+          showHistory
+            ? 'Pontos limpos, com o que mostravam na hora'
+            : pending.length
+              ? `${pending.length} ${pending.length === 1 ? 'pendente' : 'pendentes'} · também no sino do menu`
+              : undefined
+        }
         action={
-          unread.length > 0 ? (
+          <div className="flex items-center gap-4">
+            {!showHistory && pending.length > 0 && (
+              <button
+                type="button"
+                onClick={() => clear(pending)}
+                className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline"
+              >
+                <CheckCheck className="h-3.5 w-3.5" /> Limpar tudo
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => markRead(unread.map((alert) => alert.signature))}
-              className="inline-flex items-center gap-1 text-[13px] font-medium text-primary hover:underline"
+              onClick={() => setShowHistory((current) => !current)}
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-text-secondary hover:text-text-primary"
             >
-              <CheckCheck className="h-3.5 w-3.5" /> Marcar todos como lidos
+              {showHistory ? (
+                <>
+                  <ArrowLeft className="h-3.5 w-3.5" /> Voltar
+                </>
+              ) : (
+                <>
+                  <History className="h-3.5 w-3.5" /> Histórico{history.length ? ` (${history.length})` : ''}
+                </>
+              )}
             </button>
-          ) : undefined
+          </div>
         }
       />
-      {alerts.length === 0 ? (
-        <p className="text-[13px] text-text-secondary">Nenhum ponto de atenção no momento.</p>
+      {showHistory ? (
+        <div className="-mx-3 max-h-[420px] overflow-y-auto [scrollbar-width:thin]">
+          <AlertHistoryList items={history} />
+        </div>
+      ) : pending.length === 0 ? (
+        <p className="text-[13px] text-text-secondary">Nenhum ponto de atenção pendente.</p>
       ) : (
         <ul className="divide-y divide-white/[0.06]">
-          {alerts.map((alert) => {
-            const read = isRead(alert);
-            return (
-              <li key={alert.key} className={clsx('flex items-center gap-3 py-2.5', read && 'opacity-60')}>
-                <Link to={alert.to ?? '/dashboard'} onClick={() => markRead([alert.signature])} className="flex min-w-0 flex-1 items-center gap-3 rounded-md transition-colors hover:bg-white/[0.03]">
-                  <alert.icon className={clsx('h-4 w-4 shrink-0', alert.tone === 'danger' ? 'text-danger' : 'text-warn')} aria-hidden="true" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13.5px] text-text-primary">{alert.label}</span>
-                    <span className="block text-[12px] text-text-muted">{alert.detail}</span>
-                  </span>
-                  <Chip className={alert.tone === 'danger' ? 'bg-danger/10 text-danger' : 'bg-warn/10 text-warn'}>{alert.value}</Chip>
-                </Link>
-                {read ? (
-                  <span className="inline-flex w-[7.5rem] shrink-0 items-center justify-end gap-1 text-[12px] text-text-muted">
-                    <Check className="h-3.5 w-3.5" /> Lido
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => markRead([alert.signature])}
-                    className="inline-flex w-[7.5rem] shrink-0 items-center justify-end gap-1 text-[12px] font-medium text-text-secondary hover:text-text-primary"
-                  >
-                    <Check className="h-3.5 w-3.5" /> Marcar como lido
-                  </button>
-                )}
-              </li>
-            );
-          })}
+          {pending.map((alert) => (
+            <li key={alert.key} className="flex items-center gap-3 py-2.5">
+              <Link to={alert.to ?? '/dashboard'} className="flex min-w-0 flex-1 items-center gap-3 rounded-md transition-colors hover:bg-white/[0.03]">
+                <alert.icon className={clsx('h-4 w-4 shrink-0', alert.tone === 'danger' ? 'text-danger' : 'text-warn')} aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13.5px] text-text-primary">{alert.label}</span>
+                  <span className="block text-[12px] text-text-muted">{alert.detail}</span>
+                </span>
+                <Chip className={alert.tone === 'danger' ? 'bg-danger/10 text-danger' : 'bg-warn/10 text-warn'}>{alert.value}</Chip>
+              </Link>
+              <button
+                type="button"
+                onClick={() => clear([alert])}
+                className="inline-flex shrink-0 items-center justify-end gap-1 text-[12px] font-medium text-text-secondary hover:text-text-primary"
+              >
+                <X className="h-3.5 w-3.5" /> Limpar
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </Panel>
