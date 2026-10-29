@@ -13,6 +13,7 @@ export interface Quote {
 export type CarrierRule =
   | 'jadlog'
   | 'loggi_express'
+  | 'jt_standard'
   | 'correios_sedex_fallback'
   | 'correios_outro_servico_fallback'
   | 'correios_pac_fallback';
@@ -52,6 +53,8 @@ const searchText = (quote: Quote) => [quote.name, quote.service, quote.company?.
 const isJadlog = (quote: Quote) => company(quote).includes('jadlog');
 const isCorreios = (quote: Quote) => company(quote).includes('correios');
 const isLoggiExpress = (quote: Quote) => company(quote).includes('loggi') && searchText(quote).includes('express');
+// No Melhor Envio a J&T Express aparece como "JeT" (serviço Standard).
+const isJt = (quote: Quote) => /^(jet|j&t|j ?t)\b/.test(company(quote));
 const isSedex = (quote: Quote) => searchText(quote).includes('sedex');
 const isPac = (quote: Quote) => searchText(quote).includes('pac');
 const cheapest = (quotes: Quote[]) => [...quotes].sort((a, b) => quotePrice(a) - quotePrice(b))[0];
@@ -59,7 +62,7 @@ const cheapest = (quotes: Quote[]) => [...quotes].sort((a, b) => quotePrice(a) -
 export class NoCarrierError extends Error {}
 
 /** Transportadora que o usuário pode escolher na venda. */
-export const CARRIERS = ['jadlog', 'loggi', 'correios'] as const;
+export const CARRIERS = ['jadlog', 'loggi', 'correios', 'jt'] as const;
 export type Carrier = (typeof CARRIERS)[number];
 
 export const isCarrier = (value: unknown): value is Carrier => (CARRIERS as readonly unknown[]).includes(value);
@@ -80,12 +83,14 @@ const STEPS: Record<Carrier, Step[]> = {
   jadlog: [['jadlog', isJadlog]],
   loggi: [['loggi_express', isLoggiExpress], ...CORREIOS_STEPS],
   correios: CORREIOS_STEPS,
+  jt: [['jt_standard', isJt], ...CORREIOS_STEPS],
 };
 
 const NO_QUOTE: Record<Carrier, string> = {
   jadlog: 'da Jadlog',
   loggi: 'da Loggi Express nem dos Correios',
   correios: 'dos Correios',
+  jt: 'da J&T Express nem dos Correios',
 };
 
 /**
@@ -93,6 +98,7 @@ const NO_QUOTE: Record<Carrier, string> = {
  * Jadlog: menor cotação da Jadlog, senão erro.
  * Loggi: Loggi Express → Correios SEDEX → outro serviço dos Correios (não PAC) → PAC → erro.
  * Correios: SEDEX → outro serviço (não PAC) → PAC → erro.
+ * J&T Express: J&T Standard → Correios (SEDEX → outro serviço → PAC) → erro.
  */
 export function selectQuote(
   quotes: Quote[],

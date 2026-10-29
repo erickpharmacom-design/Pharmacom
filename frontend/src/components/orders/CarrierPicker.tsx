@@ -13,11 +13,11 @@ interface CarrierPickerProps {
   emptyHint: string;
 }
 
-/** Jadlog / Loggi / Correios, com a regra do estado já marcada. */
+/** Jadlog / Loggi / Correios / J&T Express, com a regra do estado já marcada. */
 const CarrierPicker = ({ selected, suggested, state, onSelect, emptyHint }: CarrierPickerProps) => (
   <div role="radiogroup" aria-label="Transportadora">
     <span className="mb-1.5 block text-[13px] text-text-secondary">Transportadora</span>
-    <div className="grid grid-cols-3 gap-1.5">
+    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
       {CARRIERS.map((carrier) => {
         const active = selected === carrier;
         return (
@@ -46,6 +46,7 @@ const CarrierPicker = ({ selected, suggested, state, onSelect, emptyHint }: Carr
       {suggested ? `Pré-selecionada pela regra do estado (${state}).` : emptyHint}
       {selected === 'loggi' ? ' Sem cotação da Loggi, vai pelos Correios.' : ''}
       {selected === 'jadlog' ? ' Sem cotação da Jadlog, a etiqueta não é gerada.' : ''}
+      {selected === 'jt' ? ' Sem cotação da J&T, vai pelos Correios.' : ''}
     </p>
   </div>
 );

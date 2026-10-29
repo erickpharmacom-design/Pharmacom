@@ -73,6 +73,7 @@ import {
 import CarrierPicker from '@/components/orders/CarrierPicker';
 import { useStateCarriers } from '@/hooks/useStateCarriers';
 import { suggestCarrier, type Carrier } from '@/utils/carrier';
+import { getShippingRate } from '@/services/shipping.service';
 import { GLASS_CARD, GLASS_INPUT } from '@/styles/glass';
 
 interface ManualSaleDialogProps {
@@ -233,6 +234,9 @@ const ManualSaleDialog = ({
   const [discountValue, setDiscountValue] = useState('');
   const [sendProductsToClient, setSendProductsToClient] = useState(false);
   const [shippingValueInput, setShippingValueInput] = useState('');
+  // Frete preenchido pela tabela (tela Envios) até a pessoa digitar outro valor.
+  const [shippingTouched, setShippingTouched] = useState(false);
+  const [shippingSuggestion, setShippingSuggestion] = useState<{ value: number; source: 'city' | 'state'; city: string } | null>(null);
   const [carrierOverride, setCarrierOverride] = useState<Carrier | null>(null);
   const [error, setErrorState] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -375,6 +379,41 @@ const ManualSaleDialog = ({
   useEffect(() => {
     setCarrierOverride(null);
   }, [selectedClient, destinationState]);
+
+  const destinationCity = (
+    (deliverySameAsMain ? clientForm.city : clientForm.deliveryCity) || selectedClient?.city || ''
+  ).trim();
+
+  useEffect(() => {
+    setShippingTouched(false);
+  }, [selectedClient, destinationState, destinationCity]);
+
+  // Frete da tabela para a cidade de entrega (ou do estado, se a cidade não estiver nela).
+  useEffect(() => {
+    if (!sendProductsToClient || !/^[A-Z]{2}$/.test(destinationState)) {
+      setShippingSuggestion(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      getShippingRate(destinationState, destinationCity)
+        .then((rate) => {
+          if (cancelled) return;
+          setShippingSuggestion(rate ? { value: rate.shippingValue, source: rate.source, city: destinationCity } : null);
+        })
+        .catch(() => {
+          if (!cancelled) setShippingSuggestion(null);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [sendProductsToClient, destinationState, destinationCity]);
+
+  useEffect(() => {
+    if (shippingSuggestion && !shippingTouched) setShippingValueInput(String(Math.round(shippingSuggestion.value * 100)));
+  }, [shippingSuggestion, shippingTouched]);
 
   const municipalityOptions = useMemo<SelectDropdownOption[]>(
     () => municipalities.map((municipality) => ({
@@ -1488,6 +1527,7 @@ const ManualSaleDialog = ({
                               value={shippingValueInput ? (Number(shippingValueInput) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}
                               onChange={(event) => {
                                 setShippingValueInput(event.target.value.replace(/\D/g, ''));
+                                setShippingTouched(true);
                                 setError(null);
                               }}
                               inputMode="decimal"
@@ -1497,6 +1537,20 @@ const ManualSaleDialog = ({
                             />
                           </div>
                         </label>
+                        {shippingSuggestion && !shippingValidationError && (
+                          <p className="mt-1.5 text-[12.5px] text-text-secondary">
+                            {shippingTouched
+                              ? `Tabela de frete: ${shippingSuggestion.value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}. `
+                              : shippingSuggestion.source === 'city'
+                                ? `Preenchido pela tabela de frete de ${shippingSuggestion.city}. `
+                                : `Preenchido pelo valor do estado ${destinationState}. `}
+                            {shippingTouched && (
+                              <button type="button" onClick={() => setShippingTouched(false)} className="font-medium text-primary hover:underline">
+                                Usar este valor
+                              </button>
+                            )}
+                          </p>
+                        )}
                         {shippingValidationError ? (
                           <p id="manual-sale-shipping-error" className={errorHintClassName}>{shippingValidationError}</p>
                         ) : (

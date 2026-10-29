@@ -1,12 +1,13 @@
 // Regra padrão, igual à do backend (backend/src/shipping/carrier.ts): vale enquanto a tela Envios
 // não carregou ou para estado sem configuração.
-export const CARRIERS = ['jadlog', 'loggi', 'correios'] as const;
+export const CARRIERS = ['jadlog', 'loggi', 'correios', 'jt'] as const;
 export type Carrier = (typeof CARRIERS)[number];
 
 export const CARRIER_LABELS: Record<Carrier, string> = {
   jadlog: 'Jadlog',
   loggi: 'Loggi',
   correios: 'Correios',
+  jt: 'J&T Express',
 };
 
 /** Estados em que a regra padrão manda pela Jadlog. */

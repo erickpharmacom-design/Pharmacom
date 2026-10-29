@@ -19,6 +19,7 @@ import { createMelhorEnvioTokenStore } from './melhor-envio/token-store.js';
 import { createPgPaymentsRepository } from './payments/payments.repository.js';
 import { createPgCarrierChoices } from './shipping/carrier-choices.js';
 import { createLabelRetry, createPgPaidCheck } from './shipping/retry-label.js';
+import { createPgShippingRates } from './shipping/shipping-rates.js';
 import { createPgStateCarriers } from './shipping/state-carriers.js';
 
 const config = loadConfig();
@@ -59,6 +60,7 @@ const app = await buildApp({
     retryLabel: createLabelRetry({ isPaid: createPgPaidCheck(pool), queue }),
     carrierChoices: createPgCarrierChoices(pool),
     stateCarriers: createPgStateCarriers(pool),
+    shippingRates: createPgShippingRates(pool),
     broadcast: config.hyperflow
       ? createBroadcastSender({
           baseUrl: config.hyperflow.broadcastUrl,
