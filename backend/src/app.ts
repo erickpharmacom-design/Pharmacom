@@ -28,6 +28,7 @@ import { operationsRoutes } from './operations/operations.routes.js';
 import type { PaymentsRepository } from './payments/payments.repository.js';
 import type { CarrierChoices } from './shipping/carrier-choices.js';
 import type { RetryLabel } from './shipping/retry-label.js';
+import type { ShippingRates } from './shipping/shipping-rates.js';
 import type { StateCarriers } from './shipping/state-carriers.js';
 import { webhooksRoutes } from './payments/webhooks.routes.js';
 import type { PartnersRepository } from './partners/partners.repository.js';
@@ -63,6 +64,7 @@ export interface BuildAppOptions {
     retryLabel?: RetryLabel;
     carrierChoices?: Pick<CarrierChoices, 'save'>;
     stateCarriers?: Pick<StateCarriers, 'list' | 'save'>;
+    shippingRates?: ShippingRates;
   };
   /** Leitura dos pontos de atenção do sino (registrada quando informado). */
   alertReads?: AlertReads;

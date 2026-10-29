@@ -9,6 +9,7 @@ import { ManualSaleError, type ManualSaleInput, registerManualSale } from '../sa
 import { type Carrier, CARRIERS } from '../shipping/carrier.js';
 import type { CarrierChoices } from '../shipping/carrier-choices.js';
 import type { RetryLabel } from '../shipping/retry-label.js';
+import type { ShippingRates } from '../shipping/shipping-rates.js';
 import { BRAZIL_STATES, type StateCarrier, type StateCarriers } from '../shipping/state-carriers.js';
 
 export interface OperationsRoutesOptions {
@@ -26,6 +27,7 @@ export interface OperationsRoutesOptions {
   carrierChoices?: Pick<CarrierChoices, 'save'>;
   /** Transportadora por estado (tela Envios). */
   stateCarriers?: Pick<StateCarriers, 'list' | 'save'>;
+  shippingRates?: ShippingRates;
 }
 
 const READ_RATE_LIMIT = { rateLimit: { max: 120, timeWindow: '1 minute' } };
@@ -38,7 +40,7 @@ const nullableText = { type: ['string', 'null'], maxLength: 500 };
 // clientes e venda sem frete ficam nos módulos inventory, catalog e contacts.
 export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = async (
   app,
-  { rpc, queue, clientId, sessions, metaCatalogId, broadcast, retryLabel, carrierChoices, stateCarriers },
+  { rpc, queue, clientId, sessions, metaCatalogId, broadcast, retryLabel, carrierChoices, stateCarriers, shippingRates },
 ) => {
   // Envio do carrinho (lista de produtos do catálogo da Meta) direto ao cliente no WhatsApp.
   const sendCart = async (reply: FastifyReply, cart: Record<string, unknown> & { phone: string }) => {
@@ -275,6 +277,98 @@ export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = asy
       try {
         await stateCarriers.save(request.body.items, request.sessionUserId ?? null);
         return { success: true, items: await stateCarriers.list() };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
+
+  // ── Envios: valor do frete por estado e cidade ────────────────────────────
+  // O valor de cada cidade fica em orders.shipping_rates, lido também pelo checkout do WhatsApp.
+
+  const ratesUnavailable = (reply: FastifyReply) =>
+    reply.code(503).send({ success: false, message: 'Tabela de frete indisponível.' });
+  const uf = { type: 'string', enum: [...BRAZIL_STATES] };
+  const shippingValue = { type: 'number', minimum: 0, maximum: 10000, multipleOf: 0.01 };
+  const city = { type: 'string', minLength: 1, maxLength: 120 };
+
+  app.post('/shipping/get_shipping_rates', { config: READ_RATE_LIMIT }, async (_request, reply) => {
+    if (!shippingRates) return ratesUnavailable(reply);
+    try {
+      return { success: true, states: await shippingRates.listStates() };
+    } catch (error) {
+      return sendDbError(reply, error);
+    }
+  });
+
+  app.post<{ Body: { uf: string } }>(
+    '/shipping/get_city_rates',
+    { config: READ_RATE_LIMIT, schema: { body: { type: 'object', required: ['uf'], properties: { uf } } } },
+    async (request, reply) => {
+      if (!shippingRates) return ratesUnavailable(reply);
+      try {
+        return { success: true, cities: await shippingRates.listCities(request.body.uf) };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Body: { uf: string; shipping_value: number } }>(
+    '/shipping/save_state_rate',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: { body: { type: 'object', required: ['uf', 'shipping_value'], properties: { uf, shipping_value: shippingValue } } },
+    },
+    async (request, reply) => {
+      if (!shippingRates) return ratesUnavailable(reply);
+      try {
+        const { updatedCities } = await shippingRates.saveState(request.body.uf, request.body.shipping_value, request.sessionUserId ?? null);
+        return { success: true, updated_cities: updatedCities };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
+
+  // shipping_value null: a cidade volta a seguir o valor do estado.
+  app.post<{ Body: { uf: string; city: string; shipping_value: number | null } }>(
+    '/shipping/save_city_rate',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['uf', 'city', 'shipping_value'],
+          // type com 'null' (e não anyOf): com anyOf, a coerção de tipos transformava null em 0.
+          properties: { uf, city, shipping_value: { ...shippingValue, type: ['number', 'null'] } },
+        },
+      },
+    },
+    async (request, reply) => {
+      if (!shippingRates) return ratesUnavailable(reply);
+      try {
+        const found = await shippingRates.saveCity(request.body.uf, request.body.city, request.body.shipping_value);
+        if (!found) return reply.code(404).send({ success: false, message: 'Cidade não encontrada na tabela de frete.' });
+        return { success: true };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
+
+  // Frete sugerido na venda manual: o da cidade de entrega ou o do estado.
+  app.post<{ Body: { uf: string; city?: string } }>(
+    '/shipping/get_rate',
+    {
+      config: READ_RATE_LIMIT,
+      schema: { body: { type: 'object', required: ['uf'], properties: { uf, city: { type: 'string', maxLength: 120 } } } },
+    },
+    async (request, reply) => {
+      if (!shippingRates) return ratesUnavailable(reply);
+      try {
+        const rate = await shippingRates.rateFor(request.body.uf, request.body.city ?? '');
+        return { success: true, shipping_value: rate?.shippingValue ?? null, source: rate?.source ?? null };
       } catch (error) {
         return sendDbError(reply, error);
       }

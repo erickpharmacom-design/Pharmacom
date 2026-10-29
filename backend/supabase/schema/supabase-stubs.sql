@@ -2,6 +2,8 @@
 create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
 create extension if not exists vector with schema extensions;
+-- Em produção a unaccent fica no schema public (o dump não recria a extensão).
+create extension if not exists unaccent with schema public;
 create extension if not exists pg_trgm with schema public;
 
 do $$

@@ -122,3 +122,20 @@ test('escolha Loggi sem cotação da Loggi cai para os Correios', () => {
 test('escolha Jadlog sem cotação da Jadlog é erro (sem trocar de transportadora)', () => {
   assert.throws(() => selectQuote(QUOTES.filter((quote) => quote.id !== 3 && quote.id !== 4), 'SP', 'jadlog'), NoCarrierError);
 });
+
+test('J&T Express escolhida: usa a J&T ("JeT" no Melhor Envio) e, sem ela, cai nos Correios', () => {
+  const withJt = [...QUOTES, q(7, 'JeT', 'Standard', 9.4)];
+  assert.deepEqual(
+    (({ quote, rule }) => ({ id: quote.id, rule }))(selectQuote(withJt, 'SP', 'jt')),
+    { id: 7, rule: 'jt_standard' },
+  );
+  const { quote, rule } = selectQuote(QUOTES, 'SP', 'jt');
+  assert.equal(rule, 'correios_sedex_fallback');
+  assert.equal(quote.id, 2);
+  assert.throws(() => selectQuote([q(3, 'Jadlog', '.Package', 30)], 'SP', 'jt'), /J&T Express nem dos Correios/);
+});
+
+test('J&T não é confundida com outras transportadoras', () => {
+  const { quote } = selectQuote([q(1, 'Jadlog', '.Package', 5), q(2, 'JeT', 'Standard', 9)], 'SP', 'jt');
+  assert.equal(quote.id, 2);
+});

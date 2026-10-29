@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { RotateCcw, Save, Truck } from 'lucide-react';
@@ -11,6 +12,7 @@ import { BRAZIL_STATES } from '@/services/locations.service';
 import { saveStateCarriers } from '@/services/shipping.service';
 import { CARRIERS, CARRIER_LABELS, type Carrier } from '@/utils/carrier';
 import { GLASS_DIVIDER } from '@/styles/glass';
+import ShippingRatesPanel from './ShippingRatesPanel';
 
 const REGIONS = ['Norte', 'Nordeste', 'Centro-Oeste', 'Sudeste', 'Sul'] as const;
 /** Primeira região da última linha no PC (2 colunas): ela não tem linha embaixo. */
@@ -20,6 +22,7 @@ const CARRIER_RULES: Record<Carrier, string> = {
   jadlog: 'Menor cotação da Jadlog. Sem cotação, a etiqueta não é gerada.',
   loggi: 'Loggi Express. Sem cotação, vai pelos Correios (SEDEX → outro serviço → PAC).',
   correios: 'SEDEX → outro serviço dos Correios → PAC.',
+  jt: 'J&T Express Standard. Sem cotação, vai pelos Correios (SEDEX → outro serviço → PAC).',
 };
 
 // Tons do tema (servem no claro e no escuro): cada transportadora com uma cor fixa.
@@ -27,6 +30,7 @@ const CARRIER_TONE: Record<Carrier, string> = {
   jadlog: 'border-danger/40 bg-danger/10 text-danger',
   loggi: 'border-primary/40 bg-primary/10 text-primary',
   correios: 'border-warn/40 bg-warn/10 text-warn',
+  jt: 'border-ok/40 bg-ok/10 text-ok',
 };
 
 interface CarrierToggleProps {
@@ -61,6 +65,8 @@ const CarrierToggle = ({ value, onChange, size = 'md', ariaLabel }: CarrierToggl
 /** Transportadora padrão de cada estado de entrega: usada na etiqueta e pré-selecionada nas vendas. */
 const ShippingPage = () => {
   const queryClient = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const tab: 'carriers' | 'rates' = params.get('aba') === 'frete' ? 'rates' : 'carriers';
   const { map: saved, isLoading, error } = useStateCarriers();
   const [draft, setDraft] = useState<Map<string, Carrier>>(new Map());
   const [saving, setSaving] = useState(false);
@@ -129,13 +135,41 @@ const ShippingPage = () => {
     <div className="space-y-5 lg:space-y-6">
       <PageHeader
         title="Envios"
-        description="Transportadora padrão por estado de entrega"
-        action={saveBar}
+        description={tab === 'rates' ? 'Valor do frete por estado e cidade' : 'Transportadora padrão por estado de entrega'}
+        action={tab === 'carriers' ? saveBar : undefined}
         compact
       />
 
+      <nav className="flex gap-1 border-b border-white/[0.06]" aria-label="Áreas de envios">
+        {(
+          [
+            { id: 'carriers', label: 'Transportadora' },
+            { id: 'rates', label: 'Valor do frete' }
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setParams(item.id === 'rates' ? { aba: 'frete' } : {})}
+            aria-current={tab === item.id ? 'page' : undefined}
+            className={clsx(
+              '-mb-px border-b-2 px-3 pb-2.5 pt-1 text-[14px] transition-colors',
+              tab === item.id ? 'border-primary font-medium text-text-primary' : 'border-transparent text-text-secondary hover:text-text-primary'
+            )}
+          >
+            {item.label}
+            {item.id === 'carriers' && changed.length > 0 && <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle" />}
+          </button>
+        ))}
+      </nav>
+
+      {tab === 'rates' ? (
+        <ShippingRatesPanel />
+      ) : (
+        <>
+
       <SectionCard>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {counts.map(({ carrier, total }) => (
             <div key={carrier} className="rounded-xl border border-line p-3">
               <div className="flex items-center justify-between gap-2">
@@ -224,6 +258,8 @@ const ShippingPage = () => {
             );
           })}
         </div>
+      )}
+        </>
       )}
     </div>
   );
