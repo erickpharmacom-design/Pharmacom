@@ -4,11 +4,11 @@ import { ChevronDown, Megaphone, Trophy } from 'lucide-react';
 import type { PartnerProfileType } from '@/services/athletes.service';
 import { formatPhoneBR } from '@/utils/format';
 import { errorMessage } from '../dashboardQueries';
-import { brl, brlCompact, dayMonth, num, pct } from './format';
+import { brl, brlCompact, changePct, dayMonth, localIso, num, pct } from './format';
 
 const plural = (count: number, one: string, many: string) => `${num(count)} ${count === 1 ? one : many}`;
 import { periodLabel, type Period } from './period';
-import { HBarList } from './charts';
+import { BarChart, HBarList, TooltipRow } from './charts';
 import { EmptyState, ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid, segmentCls } from './ui';
 import { summarizePartners, usePartnerStats, type PartnerPeriodStats } from './usePartnerStats';
 import { INFO } from './glossary';
@@ -139,7 +139,11 @@ const PeriodBreakdown = ({ partners, partner, period }: { partners: PartnerPerio
       granularity
     );
   }, [partners, partner, period.startDate, period.endDate, granularity]);
-  const best = Math.max(0, ...rows.map((row) => row.revenue));
+  const chronological = useMemo(() => [...rows].reverse(), [rows]);
+  // Faixa que termina hoje ainda está em andamento (semana/mês corrente).
+  const today = localIso(new Date());
+  const lastRow = chronological[chronological.length - 1];
+  const partialIndex = granularity !== 'day' && lastRow && period.endDate === today && lastRow.endDate === today ? chronological.length - 1 : null;
 
   return (
     <Panel>
@@ -163,40 +167,47 @@ const PeriodBreakdown = ({ partners, partner, period }: { partners: PartnerPerio
           </div>
         }
       />
-      {rows.length === 0 ? (
-        <EmptyState>Sem dias no período.</EmptyState>
+      {rows.every((row) => row.revenue === 0 && row.leads === 0) ? (
+        <EmptyState>Nenhuma venda ou lead no período.</EmptyState>
       ) : (
-        <div className="max-h-[420px] overflow-y-auto [scrollbar-width:thin]">
-          <table className="w-full text-[13px]">
-            <thead className="sticky top-0 bg-background/90 text-left backdrop-blur text-[12px] text-text-secondary">
-              <tr>
-                <th className="py-2 pr-3 font-normal">{GRANULARITIES.find((item) => item.id === granularity)?.label}</th>
-                <th className="py-2 pr-3 text-right font-normal">Receita</th>
-                <th className="py-2 pr-3 text-right font-normal">Aquisições</th>
-                <th className="py-2 text-right font-normal">Leads</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.key} className="border-t border-white/[0.06]">
-                  <td className="py-2 pr-3 tabular-nums text-text-primary">{row.label}</td>
-                  <td className="py-2 pr-3 text-right">
-                    <span className="inline-flex items-center justify-end gap-2">
-                      <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-white/[0.06] sm:block" aria-hidden="true">
-                        <span className="block h-full rounded-full bg-primary" style={{ width: `${best > 0 ? (row.revenue / best) * 100 : 0}%` }} />
-                      </span>
-                      <span className={clsx('tabular-nums', row.revenue > 0 ? 'font-medium text-text-primary' : 'text-text-muted')}>
-                        {brl(row.revenue)}
-                      </span>
-                    </span>
-                  </td>
-                  <td className="py-2 pr-3 text-right tabular-nums text-text-secondary">{num(row.acquisitions)}</td>
-                  <td className="py-2 text-right tabular-nums text-text-secondary">{num(row.leads)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <BarChart
+          ariaLabel="Receita atribuída aos parceiros por período"
+          height={240}
+          categories={chronological.map((row) => row.label)}
+          series={[
+            {
+              key: 'revenue',
+              label: 'Receita',
+              tone: 'primary',
+              values: chronological.map((row) => row.revenue),
+              partialIndex: partialIndex ?? undefined
+            }
+          ]}
+          yFormat={brlCompact}
+          renderTooltip={(index) => {
+            const row = chronological[index];
+            const previous = chronological[index - 1];
+            const delta = previous && previous.revenue > 0 ? changePct(row.revenue, previous.revenue) : null;
+            return (
+              <>
+                <p className="mb-1 text-[12px] text-text-muted">
+                  {row.startDate === row.endDate ? dayMonth(row.startDate) : `${dayMonth(row.startDate)} – ${dayMonth(row.endDate)}`}
+                  {index === partialIndex ? ' · em andamento' : ''}
+                </p>
+                <TooltipRow tone="primary" label="Receita" value={brl(row.revenue)} />
+                <TooltipRow label="Aquisições" value={num(row.acquisitions)} />
+                <TooltipRow label="Leads" value={num(row.leads)} />
+                <TooltipRow label="Conversão" value={row.leads > 0 ? pct((row.acquisitions / row.leads) * 100) : '—'} />
+                {delta !== null && (
+                  <p className={clsx('mt-1 text-[12px] tabular-nums', delta >= 0 ? 'text-ok' : 'text-danger')}>
+                    {delta >= 0 ? '+' : '−'}
+                    {pct(Math.abs(delta))} vs {granularity === 'day' ? 'dia' : granularity === 'week' ? 'semana' : 'mês'} anterior
+                  </p>
+                )}
+              </>
+            );
+          }}
+        />
       )}
     </Panel>
   );

@@ -2,7 +2,7 @@ import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstac
 import { useCallback } from 'react';
 import { requestFresh } from '@/lib/freshRequests';
 import { getAthleteAcquisitionSales, getAthletesPerformance, listAthleteLeads } from '@/services/athletes.service';
-import { getCrmIndicators, getMelhorEnvioBalance, getSalesOrders, getSalesScoreboard } from '@/services/orders.service';
+import { getCrmIndicators, getMelhorEnvioBalance, getSalesOrders, getSalesScoreboard, getTopProductsStock } from '@/services/orders.service';
 import { getSellersReport } from '@/services/sellers-report.service';
 
 // Todas as queries da tela Início ficam sob ['dashboard'] para "Atualizar" pegar a tela toda.
@@ -16,6 +16,7 @@ export const dashboardKeys = {
   partnerSales: () => [...dashboardKeys.all, 'partnerSales'] as const,
   partnerLeads: () => [...dashboardKeys.all, 'partnerLeads'] as const,
   melhorEnvioBalance: () => [...dashboardKeys.all, 'melhorEnvioBalance'] as const,
+  topProductsStock: (startDate: string, endDate: string) => [...dashboardKeys.all, 'topProductsStock', startDate, endDate] as const,
 };
 
 const SECOND = 1_000;
@@ -31,6 +32,14 @@ export const useCrmIndicators = (startDate: string, endDate: string) =>
   useQuery({
     queryKey: dashboardKeys.crm(startDate, endDate),
     queryFn: () => getCrmIndicators({ startDate, endDate }),
+    refetchInterval: 300 * SECOND,
+    placeholderData: keepPreviousData,
+  });
+
+export const useTopProductsStock = (startDate: string, endDate: string) =>
+  useQuery({
+    queryKey: dashboardKeys.topProductsStock(startDate, endDate),
+    queryFn: () => getTopProductsStock({ startDate, endDate }),
     refetchInterval: 300 * SECOND,
     placeholderData: keepPreviousData,
   });
