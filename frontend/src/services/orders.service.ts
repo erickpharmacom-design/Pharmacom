@@ -966,3 +966,47 @@ export const getCrmIndicators = async ({
     },
   };
 };
+
+export interface TopProductStock {
+  productId: number;
+  name: string;
+  brand: string | null;
+  /** Unidades vendidas no período. */
+  units: number;
+  revenue: number;
+  stock: number;
+  minimumStock: number;
+  units30d: number;
+  /** Dias que o estoque dura no ritmo dos últimos 30 dias; null sem venda em 30 dias. */
+  coverageDays: number | null;
+}
+
+/** Mais vendidos do período com o estoque de agora (para ver o que precisa de reposição). */
+export const getTopProductsStock = async ({
+  startDate,
+  endDate,
+  limit = 15,
+}: { startDate: string; endDate: string; limit?: number }): Promise<TopProductStock[]> => {
+  const accessToken = getAccessToken();
+  if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
+  if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
+
+  const response = await fetchWithAuth(`${websiteBackendHost}/dashboard/get_top_products_stock`, {
+    method: 'POST',
+    headers: dashboardHeaders(accessToken),
+    body: JSON.stringify({ start_date: startDate, end_date: endDate, limit }),
+  });
+  const data = (await response.json().catch(() => null)) as unknown;
+  if (!response.ok) throw new Error(getErrorMessage(data) || 'Falha ao carregar os produtos mais vendidos.');
+  return (Array.isArray(data) ? (data as Record<string, unknown>[]) : []).map((row) => ({
+    productId: parseNumberSafe(row.product_id),
+    name: String(row.name ?? ''),
+    brand: typeof row.brand === 'string' ? row.brand : null,
+    units: parseNumberSafe(row.units),
+    revenue: parseNumberSafe(row.revenue),
+    stock: parseNumberSafe(row.stock),
+    minimumStock: parseNumberSafe(row.minimum_stock),
+    units30d: parseNumberSafe(row.units_30d),
+    coverageDays: row.coverage_days === null || row.coverage_days === undefined ? null : parseNumberSafe(row.coverage_days),
+  }));
+};

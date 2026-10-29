@@ -80,6 +80,18 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
     },
   );
 
+  app.post<{ Body: Period & { limit?: number } }>(
+    '/dashboard/get_top_products_stock',
+    { config: READ_RATE_LIMIT, schema: periodBody({ limit: { type: 'integer', minimum: 1, maximum: 50 } }) },
+    async (request) => {
+      const { start_date: startDate, end_date: endDate } = request.body;
+      const limit = request.body.limit ?? 15;
+      return cached(request, `top-products:${startDate}:${endDate}:${limit}`, TTL.crmIndicators, () =>
+        repo.topProductsStock({ startDate, endDate, limit }),
+      );
+    },
+  );
+
   app.post<{ Body: Period & { search?: string } }>(
     '/orders/get_sales',
     { config: READ_RATE_LIMIT, schema: periodBody({ search: { type: 'string', maxLength: 200 } }) },

@@ -354,6 +354,9 @@ export const BarChart = ({
   const groupW = Math.min(band * 0.7, mode === 'stacked' ? 44 : 22 * series.length + 6);
   const barW = mode === 'stacked' ? groupW : Math.max((groupW - (series.length - 1) * 3) / series.length, 3);
   const y = (value: number) => PAD.top + innerH - (value / maxValue) * innerH;
+  // Muitas colunas (ex.: 30 dias): mostra um rótulo a cada N para não sobrepor (o hover mostra todos).
+  const labelWidth = Math.max(...categories.map((category) => category.length), 1) * 6.2 + 10;
+  const labelStep = Math.max(1, Math.ceil(labelWidth / Math.max(band, 1)));
 
   return (
     <div ref={ref} className="relative w-full" style={{ height }}>
@@ -416,9 +419,11 @@ export const BarChart = ({
                     />
                   );
                 })}
-                <text x={center} y={height - 6} textAnchor="middle" fontSize="11" className="fill-text-muted">
-                  {category}
-                </text>
+                {(index % labelStep === 0 || hover === index) && (
+                  <text x={center} y={height - 6} textAnchor="middle" fontSize="11" className={hover === index ? 'fill-text-primary' : 'fill-text-muted'}>
+                    {category}
+                  </text>
+                )}
               </g>
             );
           })}

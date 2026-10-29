@@ -36,6 +36,12 @@ const routes: Array<{ url: string; payload: Record<string, unknown>; call: [stri
     body: { sellers: [] },
   },
   {
+    url: '/website/dashboard/get_top_products_stock',
+    payload: PERIOD,
+    call: ['topProductsStock', [{ startDate: '2026-10-01', endDate: '2026-10-08', limit: 15 }]],
+    body: [{ product_id: 1, name: 'Produto A', units: 10 }],
+  },
+  {
     url: '/website/contacts/get_athletes_performance',
     payload: {},
     call: ['athletesPerformance', []],

@@ -24,6 +24,22 @@ export interface DashboardRepository {
   linkSaleToPartnerManual(input: LinkSaleInput): Promise<unknown>;
   toggleLabelPrinted(saleOrderId: number): Promise<{ found: boolean; labelPrintedAt: string | null }>;
   melhorEnvioOrderId(saleOrderId: number): Promise<string | null>;
+  topProductsStock(range: DateRange & { limit: number }): Promise<TopProductStock[]>;
+}
+
+export interface TopProductStock {
+  product_id: number;
+  name: string;
+  brand: string | null;
+  /** Unidades vendidas (vendas pagas) no período. */
+  units: number;
+  revenue: number;
+  stock: number;
+  minimum_stock: number;
+  /** Unidades vendidas nos últimos 30 dias (base da cobertura). */
+  units_30d: number;
+  /** Dias que o estoque atual dura no ritmo dos últimos 30 dias; null sem venda em 30 dias. */
+  coverage_days: number | null;
 }
 
 export interface LinkSaleInput {
@@ -46,6 +62,49 @@ export function createPgDashboardRepository(db: Pick<Pool, 'query'>): DashboardR
   return {
     scoreboard: (referenceDate) =>
       single('select orders."1get_sales_scoreboard"($1::date) as result', [referenceDate]),
+
+    // Mais vendidos do período (vendas pagas) com o estoque de agora e a cobertura no ritmo de 30 dias.
+    // Mesma base do "Estoque em risco" (orders.get_crm_indicators): v_paid_sales e stock_balances.
+    async topProductsStock({ startDate, endDate, limit }) {
+      const { rows } = await db.query(
+        `with sold as (
+           select soi.product_id,
+                  sum(soi.quantity) as units,
+                  sum(coalesce(nullif(soi.total_amount, 0), soi.total_price)) as revenue
+             from orders.sale_order_items soi
+             join orders.v_paid_sales ps on ps.sale_order_id = soi.sale_order_id
+            where ps.sale_date between $1::date and $2::date
+            group by soi.product_id
+         ), last30 as (
+           select soi.product_id, sum(soi.quantity) as units_30d
+             from orders.sale_order_items soi
+             join orders.v_paid_sales ps on ps.sale_order_id = soi.sale_order_id
+            where ps.sale_date >= current_date - 30
+            group by soi.product_id
+         )
+         select p.id::int as product_id,
+                coalesce(p.public_name, p.short_name, p.name) as name,
+                b.name as brand,
+                sold.units::float8 as units,
+                round(sold.revenue, 2)::float8 as revenue,
+                coalesce(sb.quantity, 0)::float8 as stock,
+                coalesce(p.minimum_stock, 0)::float8 as minimum_stock,
+                coalesce(l.units_30d, 0)::float8 as units_30d,
+                case when coalesce(l.units_30d, 0) > 0
+                     then round(coalesce(sb.quantity, 0) / (l.units_30d / 30.0), 0)::float8
+                end as coverage_days
+           from sold
+           join catalog.products p on p.id = sold.product_id
+           left join last30 l on l.product_id = p.id
+           left join inventory.stock_balances sb on sb.product_id = p.id
+           left join catalog.brands b on b.id = p.brand_id
+          where not p.is_service
+          order by sold.units desc, sold.revenue desc
+          limit $3`,
+        [startDate, endDate, limit],
+      );
+      return rows as TopProductStock[];
+    },
 
     crmIndicators: ({ startDate, endDate }) =>
       single('select orders."1get_crm_indicators"($1, $2) as result', [startDate, endDate]),

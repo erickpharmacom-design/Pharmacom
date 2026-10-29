@@ -11,6 +11,7 @@ import { HBarList } from './charts';
 import { Chip, EmptyState, ErrorState, InfoTip, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid } from './ui';
 import { useCrmData } from './useCrmData';
 import { INFO } from './glossary';
+import TopProductsStockPanel from './TopProductsStockPanel';
 
 // Saldo em destaque, com o mesmo tamanho dos outros indicadores. Abaixo de R$ 100 fica vermelho.
 const BalanceKpi = () => {
@@ -111,6 +112,8 @@ const OperationTab = ({ period }: { period: Period }) => {
         />
         <BalanceKpi />
       </div>
+
+      <TopProductsStockPanel period={period} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel>
