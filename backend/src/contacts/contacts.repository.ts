@@ -28,6 +28,17 @@ export interface ContactsRepository {
   deactivateSupplier(supplierId: string): Promise<DeactivateResult | null>;
   getSellers(filter: SellersFilter): Promise<unknown>;
   searchClientsWithAddress(search: string | null): Promise<unknown>;
+  birthdaysInMonth(month: number): Promise<Birthday[]>;
+}
+
+export interface Birthday {
+  client_id: string;
+  full_name: string;
+  phone: string | null;
+  /** Dia do aniversário no mês. */
+  day: number;
+  /** Idade que completa neste ano (null se o ano de nascimento for inválido). */
+  age: number | null;
 }
 
 // Campos na ordem dos parâmetros das funções existentes; o tipo define o cast SQL.
@@ -148,5 +159,21 @@ export function createPgContactsRepository(db: Pick<Pool, 'query'>): ContactsRep
     // Busca de clientes da tela de envio de catálogo / venda manual (endereço de entrega ou principal).
     searchClientsWithAddress: (search) =>
       list(LIST('contacts.search_clients_with_address(p_search => $1)'), [search]),
+
+    // Aniversariantes de um mês (clientes ativos com data de nascimento), pelo dia.
+    birthdaysInMonth: async (month) => {
+      const { rows } = await db.query<{ client_id: string; full_name: string; phone: string | null; day: number; age: number | null }>(
+        `select id::text as client_id, full_name, phone,
+                extract(day from birth_date)::int as day,
+                case when birth_date > date '1900-01-01'
+                     then (extract(year from now() at time zone 'America/Sao_Paulo') - extract(year from birth_date))::int
+                end as age
+           from contacts.clients
+          where is_active and birth_date is not null and extract(month from birth_date) = $1
+          order by extract(day from birth_date), full_name`,
+        [month],
+      );
+      return rows;
+    },
   };
 }

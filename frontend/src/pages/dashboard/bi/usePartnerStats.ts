@@ -12,6 +12,8 @@ export interface PartnerPeriodStats {
   /** Aquisições ÷ leads (%), null sem leads no período. */
   conversion: number | null;
   sales: AthleteAcquisitionSale[];
+  /** Leads do período (data de cadastro + telefone), para quebrar por dia/semana/mês. */
+  leadEntries: { date: string; phone: string }[];
 }
 
 const inRange = (iso: string | null | undefined, startDate: string, endDate: string) => {
@@ -38,8 +40,12 @@ export const usePartnerStats = (startDate: string, endDate: string) => {
       salesByPartner.set(sale.athleteId, list);
     });
     const leadPhones = new Map<string, Set<string>>();
+    const leadEntries = new Map<string, { date: string; phone: string }[]>();
     (leads.data ?? []).forEach((lead) => {
       if (!inRange(lead.createdAt, startDate, endDate)) return;
+      const entries = leadEntries.get(lead.athleteId) ?? [];
+      entries.push({ date: lead.createdAt ?? '', phone: lead.phone });
+      leadEntries.set(lead.athleteId, entries);
       const phones = leadPhones.get(lead.athleteId) ?? new Set<string>();
       phones.add(lead.phone.replace(/\D/g, ''));
       leadPhones.set(lead.athleteId, phones);
@@ -59,7 +65,8 @@ export const usePartnerStats = (startDate: string, endDate: string) => {
           acquisitions: partnerSales.length,
           leads: leadsCount,
           conversion: leadsCount > 0 ? (partnerSales.length / leadsCount) * 100 : null,
-          sales: partnerSales
+          sales: partnerSales,
+          leadEntries: leadEntries.get(partner.athleteId) ?? []
         };
       })
       .sort((left, right) => right.revenue - left.revenue || right.leads - left.leads);

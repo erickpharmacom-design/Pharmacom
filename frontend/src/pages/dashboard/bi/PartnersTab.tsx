@@ -12,6 +12,7 @@ import { HBarList } from './charts';
 import { EmptyState, ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid, segmentCls } from './ui';
 import { summarizePartners, usePartnerStats, type PartnerPeriodStats } from './usePartnerStats';
 import { INFO } from './glossary';
+import { bucketPartnerResults, defaultGranularity, type Granularity } from './partnerBuckets';
 
 type TypeFilter = 'all' | PartnerProfileType;
 
@@ -109,6 +110,93 @@ const Buyers = ({ partner, period }: { partner: PartnerPeriodStats; period: Peri
             );
           })}
         </ul>
+      )}
+    </Panel>
+  );
+};
+
+// ─── Resultado por dia / semana / mês ────────────────────────────────────────
+
+const GRANULARITIES: { id: Granularity; label: string }[] = [
+  { id: 'day', label: 'Dia' },
+  { id: 'week', label: 'Semana' },
+  { id: 'month', label: 'Mês' }
+];
+
+const PeriodBreakdown = ({ partners, partner, period }: { partners: PartnerPeriodStats[]; partner: PartnerPeriodStats | null; period: Period }) => {
+  const [granularity, setGranularity] = useState<Granularity>(() => defaultGranularity(period.startDate, period.endDate));
+  useEffect(() => {
+    setGranularity(defaultGranularity(period.startDate, period.endDate));
+  }, [period.startDate, period.endDate]);
+
+  const rows = useMemo(() => {
+    const source = partner ? [partner] : partners;
+    return bucketPartnerResults(
+      source.flatMap((item) => item.sales.map((sale) => ({ date: sale.saleDate ?? sale.soldAt ?? '', amount: sale.saleAmount }))),
+      source.flatMap((item) => item.leadEntries),
+      period.startDate,
+      period.endDate,
+      granularity
+    );
+  }, [partners, partner, period.startDate, period.endDate, granularity]);
+  const best = Math.max(0, ...rows.map((row) => row.revenue));
+
+  return (
+    <Panel>
+      <PanelHeader
+        title="Resultado por período"
+        subtitle={`${partner ? partner.name : 'Todos os parceiros do filtro'} · ${periodLabel(period)}`}
+        action={
+          <div className="flex items-center gap-1" role="radiogroup" aria-label="Agrupar por">
+            {GRANULARITIES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={granularity === item.id}
+                onClick={() => setGranularity(item.id)}
+                className={segmentCls(granularity === item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        }
+      />
+      {rows.length === 0 ? (
+        <EmptyState>Sem dias no período.</EmptyState>
+      ) : (
+        <div className="max-h-[420px] overflow-y-auto [scrollbar-width:thin]">
+          <table className="w-full text-[13px]">
+            <thead className="sticky top-0 bg-background/90 text-left backdrop-blur text-[12px] text-text-secondary">
+              <tr>
+                <th className="py-2 pr-3 font-normal">{GRANULARITIES.find((item) => item.id === granularity)?.label}</th>
+                <th className="py-2 pr-3 text-right font-normal">Receita</th>
+                <th className="py-2 pr-3 text-right font-normal">Aquisições</th>
+                <th className="py-2 text-right font-normal">Leads</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.key} className="border-t border-white/[0.06]">
+                  <td className="py-2 pr-3 tabular-nums text-text-primary">{row.label}</td>
+                  <td className="py-2 pr-3 text-right">
+                    <span className="inline-flex items-center justify-end gap-2">
+                      <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-white/[0.06] sm:block" aria-hidden="true">
+                        <span className="block h-full rounded-full bg-primary" style={{ width: `${best > 0 ? (row.revenue / best) * 100 : 0}%` }} />
+                      </span>
+                      <span className={clsx('tabular-nums', row.revenue > 0 ? 'font-medium text-text-primary' : 'text-text-muted')}>
+                        {brl(row.revenue)}
+                      </span>
+                    </span>
+                  </td>
+                  <td className="py-2 pr-3 text-right tabular-nums text-text-secondary">{num(row.acquisitions)}</td>
+                  <td className="py-2 text-right tabular-nums text-text-secondary">{num(row.leads)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Panel>
   );
@@ -236,6 +324,9 @@ const PartnersTab = ({ period }: { period: Period }) => {
             </EmptyState>
           </Panel>
         )}
+        <div className="lg:col-span-2">
+          <PeriodBreakdown partners={filtered} partner={selectedPartner} period={period} />
+        </div>
       </div>
     </div>
   );

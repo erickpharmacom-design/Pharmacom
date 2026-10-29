@@ -6,6 +6,7 @@ import { BarChart, Legend, LineChart, TooltipRow, HBarList, splitPartial } from 
 import { ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid } from './ui';
 import { useCrmData } from './useCrmData';
 import { INFO } from './glossary';
+import BirthdaysPanel from './BirthdaysPanel';
 
 const ClientsTab = ({ period }: { period: Period }) => {
   const { current, monthly } = useCrmData(period);
@@ -176,6 +177,8 @@ const ClientsTab = ({ period }: { period: Period }) => {
           emptyLabel="Nenhuma compra no mês ainda."
         />
       </Panel>
+
+      <BirthdaysPanel />
 
       <p className="text-[12px] text-text-muted">Indicadores de clientes referentes a {periodLabel(period)}.</p>
     </div>

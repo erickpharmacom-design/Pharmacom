@@ -1,6 +1,6 @@
 import { localIso, dayMonth, MONTH_SHORT } from './format';
 
-export type PeriodPreset = 'today' | '7d' | '30d' | 'month' | 'last_month' | 'custom';
+export type PeriodPreset = 'today' | 'week' | '7d' | '30d' | 'month' | 'last_month' | 'custom';
 
 export interface Period {
   preset: PeriodPreset;
@@ -10,6 +10,7 @@ export interface Period {
 
 export const PERIOD_PRESETS: { id: PeriodPreset; label: string }[] = [
   { id: 'today', label: 'Hoje' },
+  { id: 'week', label: 'Esta semana' },
   { id: '7d', label: '7 dias' },
   { id: '30d', label: '30 dias' },
   { id: 'month', label: 'Este mês' },
@@ -23,6 +24,9 @@ export const rangeForPreset = (preset: Exclude<PeriodPreset, 'custom'>, now = ne
   switch (preset) {
     case 'today':
       return { startDate: localIso(today), endDate: localIso(today) };
+    case 'week':
+      // Segunda a hoje.
+      return { startDate: localIso(daysAgo((today.getDay() + 6) % 7)), endDate: localIso(today) };
     case '7d':
       return { startDate: localIso(daysAgo(6)), endDate: localIso(today) };
     case '30d':
