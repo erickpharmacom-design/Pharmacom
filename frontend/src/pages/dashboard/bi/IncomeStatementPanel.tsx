@@ -53,7 +53,7 @@ const Statement = ({ title, lines, totals }: { title: string; lines: Line[]; tot
             className={clsx(
               'flex items-baseline justify-between gap-3 py-2',
               line.kind === 'total' && clsx('border-t', GLASS_DIVIDER),
-              line.kind === 'detail' && 'py-1 pl-8'
+              line.kind === 'detail' && 'py-1 pl-7 sm:pl-8'
             )}
           >
             <dt
@@ -64,7 +64,7 @@ const Statement = ({ title, lines, totals }: { title: string; lines: Line[]; tot
               )}
             >
               <span className="w-6 shrink-0 text-text-muted">{SIGN[line.kind]}</span>
-              <span className="truncate">{line.label}</span>
+              <span className="min-w-0 leading-snug">{line.label}</span>
               {line.info && <InfoTip text={line.info} />}
             </dt>
             <dd className="flex shrink-0 items-baseline gap-3 tabular-nums">
@@ -74,9 +74,9 @@ const Statement = ({ title, lines, totals }: { title: string; lines: Line[]; tot
                   line.kind === 'detail' ? 'text-[12.5px] text-text-muted' : negative ? 'text-danger' : 'text-text-primary'
                 )}
               >
-                {brl(line.kind === 'minus' || line.kind === 'detail' ? -value : value)}
+                {brl((line.kind === 'minus' || line.kind === 'detail') && value !== 0 ? -value : value)}
               </span>
-              <span className="w-12 text-right text-[12px] text-text-muted">{pct(share(value, totals.grossRevenue))}</span>
+              <span className="hidden w-12 text-right text-[12px] text-text-muted sm:inline">{pct(share(value, totals.grossRevenue))}</span>
             </dd>
           </div>
         );
