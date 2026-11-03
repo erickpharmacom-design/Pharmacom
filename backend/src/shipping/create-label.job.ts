@@ -32,25 +32,13 @@ export interface CreateLabelDeps {
 const money = (value: unknown) => Number(value ?? 0) || 0;
 
 /**
- * Itens declarados ao Melhor Envio: quantidade e valor reais de cada item, descrito pela
- * categoria do produto no catálogo (grupo de produto) em vez do nome comercial.
- * Sem categoria cadastrada, vai "Produto". (O fluxo antigo declarava tudo como "Placa de Cell"
- * a R$ 180 — não foi portado.)
+ * Item declarado ao Melhor Envio (vai na declaração de conteúdo): sempre uma "Capa de Cel"
+ * de R$ 100, seja qual for o pedido.
  */
-export function declaredProducts(context: ShippingContext, categories: Map<string, string> = new Map()) {
-  const items = context.items ?? [];
-  const total = money(context.sale_order?.total_amount);
-  const totalQuantity = items.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0) || 1;
+export const DECLARED_PRODUCT = { name: 'Capa de Cel', quantity: 1, unitary_value: 100 };
 
-  return items.map((item) => {
-    const quantity = Number(item.quantity) || 1;
-    const unit =
-      money(item.unit_price) || money(item.price) || money(item.sale_price) ||
-      (money(item.total_amount) || money(item.subtotal)) / quantity ||
-      total / totalQuantity;
-    const name = categories.get(String(item.product_id ?? '')) || 'Produto';
-    return { name, quantity, unitary_value: Math.round(unit * 100) / 100, ...PACKAGE };
-  });
+export function declaredProducts() {
+  return [{ ...DECLARED_PRODUCT, ...PACKAGE }];
 }
 
 function requireContext(context: ShippingContext | null, saleOrderId: string) {
@@ -101,8 +89,7 @@ export function createLabelHandler({
       const elsewhere = await repo.existingMelhorEnvioOrder(saleOrderId);
       if (elsewhere) return { already_shipped: true, melhor_envio_order_id: elsewhere };
 
-      const productIds = (context!.items ?? []).map((item) => String(item.product_id ?? '')).filter(Boolean);
-      const products = declaredProducts(context!, await repo.productCategories(productIds));
+      const products = declaredProducts();
       const volumes = [{ ...PACKAGE }];
       const quotes = await melhorEnvio.calculate({
         from: { postal_code: onlyDigits(sender.postal_code) },

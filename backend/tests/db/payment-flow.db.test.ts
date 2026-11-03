@@ -109,7 +109,7 @@ test('pagamento confirmado: pedido pago, estoque baixado, etiqueta gravada e men
   const me = melhorEnvio();
   const label = (await labelHandler(me.client)(jobs[0].payload, ctx)) as Record<string, unknown>;
   assert.equal(label.tracking_code, 'LG123BR');
-  assert.deepEqual(me.declared[0], [{ name: 'Suplementos', quantity: 2, unitary_value: 150, height: 8, width: 11, length: 16, weight: 0.1 }]);
+  assert.deepEqual(me.declared[0], [{ name: 'Capa de Cel', quantity: 1, unitary_value: 100, height: 8, width: 11, length: 16, weight: 0.1 }]);
 
   const { rows: [tracking] } = await pool.query(
     'select tracking_code, carrier_name, melhor_envio_order_id, label_pdf_url from orders.sale_order_tracking where sale_order_id = $1',

@@ -27,8 +27,6 @@ export interface ShippingRepository {
   saveShippingResponse(saleOrderId: string, selectedQuote: unknown, response: unknown): Promise<unknown>;
   /** Envio já registrado no pedido por outro caminho (Hyperflow, venda manual): id no Melhor Envio. */
   existingMelhorEnvioOrder(saleOrderId: string): Promise<string | null>;
-  /** Categoria (grupo de produto) de cada produto: id do produto → nome do grupo. */
-  productCategories(productIds: string[]): Promise<Map<string, string>>;
   getShipment(saleOrderId: string): Promise<Shipment | null>;
   saveShipment(shipment: Shipment): Promise<void>;
 }
@@ -76,17 +74,6 @@ export function createPgShippingRepository(db: Pick<Pool, 'query'>): ShippingRep
       return rows[0]?.melhor_envio_order_id ?? null;
     },
 
-    async productCategories(productIds) {
-      if (productIds.length === 0) return new Map();
-      const { rows } = await db.query(
-        `select p.id::text as product_id, nullif(trim(g.name), '') as category
-           from catalog.products p
-           join catalog.product_groups g on g.id = p.group_id
-          where p.id = any($1::bigint[])`,
-        [productIds],
-      );
-      return new Map(rows.filter((row) => row.category).map((row) => [row.product_id, row.category]));
-    },
 
     async getShipment(saleOrderId) {
       const { rows } = await db.query<ShipmentRow>(
