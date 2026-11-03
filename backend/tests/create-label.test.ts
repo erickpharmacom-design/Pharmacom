@@ -25,7 +25,6 @@ function fakeRepo(initial: Shipment | null = null, context: ShippingContext | nu
     context: async () => context,
     saveShippingResponse: async (...args) => (state.saved.push(args), { success: true }),
     existingMelhorEnvioOrder: async () => null,
-    productCategories: async () => new Map([['10', 'Suplementos']]),
     getShipment: async () => state.shipment,
     saveShipment: async (shipment) => {
       state.shipment = shipment;
@@ -70,20 +69,8 @@ function fakeQueue() {
 const handler = (repo: ShippingRepository, client: MelhorEnvioShippingClient) =>
   createLabelHandler({ repo, melhorEnvio: client, fallbackEmail: 'tecnico@loja.com', sleep: async () => {}, pollAttempts: 3 });
 
-test('declara a categoria do produto com quantidade e valor reais', () => {
-  const [product] = declaredProducts(CONTEXT, new Map([['10', 'Suplementos']]));
-  assert.equal(product.name, 'Suplementos');
-  assert.equal(product.quantity, 2);
-  assert.equal(product.unitary_value, 150);
-});
-
-test('produto sem categoria é declarado como "Produto"', () => {
-  assert.equal(declaredProducts(CONTEXT)[0].name, 'Produto');
-});
-
-test('sem preço no item, divide o total do pedido', () => {
-  const [product] = declaredProducts({ ...CONTEXT, items: [{ name: 'Y', quantity: 4 }], sale_order: { total_amount: 100 } });
-  assert.equal(product.unitary_value, 25);
+test('declara sempre uma "Capa de Cel" de R$ 100', () => {
+  assert.deepEqual(declaredProducts(), [{ name: 'Capa de Cel', quantity: 1, unitary_value: 100, height: 8, width: 11, length: 16, weight: 0.1 }]);
 });
 
 test('caminho completo: cota, compra, gera, grava e manda a mensagem com rastreio', async () => {
