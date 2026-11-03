@@ -4,6 +4,7 @@ import { requestFresh } from '@/lib/freshRequests';
 import { getAthleteAcquisitionSales, getAthletesPerformance, listAthleteLeads } from '@/services/athletes.service';
 import { getCrmIndicators, getMelhorEnvioBalance, getSalesOrders, getSalesScoreboard, getTopProductsStock } from '@/services/orders.service';
 import { getSellersReport } from '@/services/sellers-report.service';
+import { getIncomeStatement, getTaxRates } from '@/services/income-statement.service';
 
 // Todas as queries da tela Início ficam sob ['dashboard'] para "Atualizar" pegar a tela toda.
 export const dashboardKeys = {
@@ -17,6 +18,9 @@ export const dashboardKeys = {
   partnerLeads: () => [...dashboardKeys.all, 'partnerLeads'] as const,
   melhorEnvioBalance: () => [...dashboardKeys.all, 'melhorEnvioBalance'] as const,
   topProductsStock: (startDate: string, endDate: string) => [...dashboardKeys.all, 'topProductsStock', startDate, endDate] as const,
+  incomeStatementAll: () => [...dashboardKeys.all, 'incomeStatement'] as const,
+  incomeStatement: (startDate: string, endDate: string) => [...dashboardKeys.incomeStatementAll(), startDate, endDate] as const,
+  taxRates: () => [...dashboardKeys.all, 'taxRates'] as const,
 };
 
 const SECOND = 1_000;
@@ -42,6 +46,20 @@ export const useTopProductsStock = (startDate: string, endDate: string) =>
     queryFn: () => getTopProductsStock({ startDate, endDate }),
     refetchInterval: 300 * SECOND,
     placeholderData: keepPreviousData,
+  });
+
+export const useIncomeStatement = (startDate: string, endDate: string) =>
+  useQuery({
+    queryKey: dashboardKeys.incomeStatement(startDate, endDate),
+    queryFn: () => getIncomeStatement({ startDate, endDate }),
+    refetchInterval: 300 * SECOND,
+    placeholderData: keepPreviousData,
+  });
+
+export const useTaxRates = () =>
+  useQuery({
+    queryKey: dashboardKeys.taxRates(),
+    queryFn: getTaxRates,
   });
 
 export const useSalesOrders = (startDate: string, endDate: string) =>

@@ -18,6 +18,21 @@ export const INFO = {
   avgTicket: 'Valor médio de um pedido pago: faturamento ÷ pedidos pagos.\n\nSobe quando cada cliente leva mais (ou produtos mais caros) por pedido.',
   shippingInsurance:
     'Frete e seguro cobrados dos clientes nos pedidos pagos. Já estão somados no faturamento.\n\nNão é o que a empresa pagou nas etiquetas do Melhor Envio.',
+  // ─── Demonstrativo de resultado (DRE) ───────────────────────────────────────
+  dre: 'Demonstrativo de resultado do período: da receita bruta até o resultado operacional.\n\nEstornos, etiquetas e parceiros vêm do sistema. Despesas fixas (aluguel, salários, anúncios) ainda não entram, então o resultado de verdade é menor.',
+  dreGrossRevenue:
+    'Tudo o que foi vendido no período antes dos descontos: produtos + frete + seguro, dos pedidos pagos e dos que depois foram estornados.\n\nPor isso é maior que o "Faturamento bruto" do topo, que já vem com desconto e sem estornos.',
+  dreTaxes:
+    'Receita bruta − devoluções − descontos, × a alíquota informada para o mês.\n\nNo Simples Nacional a alíquota muda conforme o faturamento: informe a alíquota efetiva do DAS de cada mês (o contador tem).',
+  dreRefunds: 'Pedidos pagos e depois estornados no AbacatePay, no mês em que foram vendidos.\n\nDevoluções acertadas fora do AbacatePay não aparecem aqui.',
+  dreNetRevenue:
+    'Receita bruta − impostos − devoluções − descontos.\n\nInclui frete e seguro cobrados. Por isso é diferente da "Receita líquida" do topo, que conta só os produtos e não tira impostos.',
+  dreGrossProfit: 'Receita líquida − CMV.',
+  dreOperatingExpenses:
+    'Custos que o sistema já registra: etiquetas compradas no Melhor Envio pelo hub e pagamentos concluídos a parceiros (dinheiro e produto).\n\nAinda não entram despesas fixas nem taxas de cartão. Etiquetas geradas pela Hyperflow, antes do hub, não têm custo registrado.',
+  dreOperatingResult: 'Lucro bruto − despesas operacionais.\n\nNegativo (em vermelho) quando as despesas passam do lucro bruto.',
+  dreTaxRate:
+    'Alíquota efetiva de impostos de cada mês, a mesma do DAS. O painel aplica no mês escolhido.\n\nMês sem alíquota usa a do último mês informado (aparece como estimada, em amarelo).',
   paidOrders: 'Pedidos com pagamento confirmado.\n\nPedidos aguardando pagamento, cancelados ou estornados não entram.',
 
   // ─── Visão executiva ────────────────────────────────────────────────────────

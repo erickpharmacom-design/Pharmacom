@@ -8,6 +8,7 @@ import { BarChart, Legend, LineChart, TooltipRow, splitPartial } from './charts'
 import { ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid } from './ui';
 import { useCrmData } from './useCrmData';
 import { INFO } from './glossary';
+import IncomeStatementPanel from './IncomeStatementPanel';
 
 const FinanceTab = ({ period }: { period: Period }) => {
   const { current, monthly } = useCrmData(period);
@@ -67,6 +68,8 @@ const FinanceTab = ({ period }: { period: Period }) => {
           helper={`Frete ${brlCompact(totals.shipping_total)} · seguro ${brlCompact(totals.insurance_total)}`}
         />
       </div>
+
+      <IncomeStatementPanel period={period} />
 
       {monthly.error && !monthly.data ? (
         <ErrorState message={errorMessage(monthly.error, 'Falha ao carregar a evolução mensal.')} onRetry={() => void monthly.refetch()} />
