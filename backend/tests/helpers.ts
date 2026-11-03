@@ -59,6 +59,9 @@ export function makeDashboardRepo(overrides: Partial<DashboardRepository> = {}) 
     melhorEnvioOrderId: track('melhorEnvioOrderId', 'me-uuid') as DashboardRepository['melhorEnvioOrderId'],
     topProductsStock: track('topProductsStock', [{ product_id: 1, name: 'Produto A', units: 10 }]) as DashboardRepository['topProductsStock'],
     toggleLabelPrinted: track('toggleLabelPrinted', { found: true, labelPrintedAt: '2026-10-08T15:00:00.000Z' }) as DashboardRepository['toggleLabelPrinted'],
+    incomeStatement: track('incomeStatement', { months: [], totals: {} }) as DashboardRepository['incomeStatement'],
+    taxRates: track('taxRates', [{ month: '2026-10', rate_pct: 6 }]) as DashboardRepository['taxRates'],
+    saveTaxRate: track('saveTaxRate', undefined) as DashboardRepository['saveTaxRate'],
     ...overrides,
   };
   return { repo, calls };

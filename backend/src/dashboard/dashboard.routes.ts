@@ -92,6 +92,45 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
     },
   );
 
+  // ── DRE: receita líquida e resultado operacional ──────────────────────────
+
+  app.post<{ Body: Period }>(
+    '/dashboard/get_income_statement',
+    { config: READ_RATE_LIMIT, schema: periodBody() },
+    async (request) => {
+      const { start_date: startDate, end_date: endDate } = request.body;
+      return cached(request, `income-statement:${startDate}:${endDate}`, TTL.crmIndicators, () =>
+        repo.incomeStatement({ startDate, endDate }),
+      );
+    },
+  );
+
+  app.post('/dashboard/get_tax_rates', { config: READ_RATE_LIMIT }, async () => ({ items: await repo.taxRates() }));
+
+  app.post<{ Body: { month: string; rate_pct: number } }>(
+    '/dashboard/save_tax_rate',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['month', 'rate_pct'],
+          properties: {
+            month: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' },
+            rate_pct: { type: 'number', minimum: 0, maximum: 100 },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const { month, rate_pct } = request.body;
+      await repo.saveTaxRate({ month, rate_pct: Math.round(rate_pct * 100) / 100 }, request.sessionUserId ?? null);
+      // A DRE de qualquer período pode usar esta alíquota (direto ou como estimativa dos meses seguintes).
+      cache.invalidate('income-statement:');
+      return { success: true, items: await repo.taxRates() };
+    },
+  );
+
   app.post<{ Body: Period & { search?: string } }>(
     '/orders/get_sales',
     { config: READ_RATE_LIMIT, schema: periodBody({ search: { type: 'string', maxLength: 200 } }) },

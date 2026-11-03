@@ -42,6 +42,18 @@ const routes: Array<{ url: string; payload: Record<string, unknown>; call: [stri
     body: [{ product_id: 1, name: 'Produto A', units: 10 }],
   },
   {
+    url: '/website/dashboard/get_income_statement',
+    payload: PERIOD,
+    call: ['incomeStatement', [{ startDate: '2026-10-01', endDate: '2026-10-08' }]],
+    body: { months: [], totals: {} },
+  },
+  {
+    url: '/website/dashboard/get_tax_rates',
+    payload: {},
+    call: ['taxRates', []],
+    body: { items: [{ month: '2026-10', rate_pct: 6 }] },
+  },
+  {
     url: '/website/contacts/get_athletes_performance',
     payload: {},
     call: ['athletesPerformance', []],
