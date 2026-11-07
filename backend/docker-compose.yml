@@ -30,6 +30,7 @@ services:
       - ./supabase/migrations/20261108000000_user_permissions.sql:/docker-entrypoint-initdb.d/130_user_permissions.sql:ro
       - ./supabase/migrations/20261108000100_user_lifecycle.sql:/docker-entrypoint-initdb.d/140_user_lifecycle.sql:ro
       - ./supabase/migrations/20261108000200_finance_accounts.sql:/docker-entrypoint-initdb.d/150_finance_accounts.sql:ro
+      - ./supabase/migrations/20261109000000_finance_expenses.sql:/docker-entrypoint-initdb.d/160_finance_expenses.sql:ro
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

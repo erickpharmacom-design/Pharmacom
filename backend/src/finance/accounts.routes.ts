@@ -229,7 +229,7 @@ export const accountsRoutes: FastifyPluginAsync<AccountsRoutesOptions> = async (
         const result = await repo.deleteTransaction(request.body.id, request.sessionUserId!);
         if (result === 'not_found') return reply.code(404).send({ success: false, message: 'Movimentação não encontrada.' });
         if (result === 'linked') {
-          return bad(reply, 'Esta movimentação veio de um pagamento a parceiro. Desfaça pelo cadastro do parceiro.');
+          return bad(reply, 'Esta movimentação veio de outra tela (pagamento a parceiro ou de despesa). Desfaça por lá.');
         }
         return { success: true };
       } catch (error) {

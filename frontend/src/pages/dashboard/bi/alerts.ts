@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, PackageX, TrendingDown, Wallet, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, PackageX, PiggyBank, Receipt, TrendingDown, Wallet, type LucideIcon } from 'lucide-react';
 import { getCurrentUserId } from '@/lib/api';
+import { useAccess } from '@/hooks/useAccess';
+import { getBudget, getExpenseAlerts } from '@/services/expenses.service';
+import { categoryLabel, monthShort } from '@/pages/finance/expenses';
 import { getAlertReads, markAlertsRead, SEED_SIGNATURE, type AlertReadItem, type AlertReadsState } from '@/services/alerts.service';
 import { LOW_BALANCE } from '../MelhorEnvioBalanceCard';
 import { useCrmIndicators, useMelhorEnvioBalance, useSalesScoreboard } from '../dashboardQueries';
@@ -26,6 +29,12 @@ export const useAttentionAlerts = () => {
   const scoreboard = useSalesScoreboard();
   const crm = useCrmIndicators(history.startDate, history.endDate);
   const balance = useMelhorEnvioBalance();
+  // Financeiro: só para quem vê Despesas / Orçamento (RN-112).
+  const { can, ready } = useAccess();
+  const seesExpenses = ready && can('expenses');
+  const seesBudget = ready && can('budget');
+  const expenses = useQuery({ queryKey: ['finance', 'expense-alerts'], queryFn: getExpenseAlerts, enabled: seesExpenses, staleTime: 5 * 60_000 });
+  const budget = useQuery({ queryKey: ['finance', 'budget', 'current'], queryFn: () => getBudget(), enabled: seesBudget, staleTime: 5 * 60_000 });
 
   const alerts = useMemo<AttentionAlert[]>(() => {
     const list: AttentionAlert[] = [];
@@ -109,14 +118,47 @@ export const useAttentionAlerts = () => {
         to: '/dashboard?aba=operation'
       });
     }
+    const overdue = seesExpenses ? expenses.data?.overdue : undefined;
+    if (overdue && overdue.count > 0) {
+      list.push({
+        key: 'expenses-overdue',
+        signature: `expenses-overdue:${overdue.count}:${Math.round(overdue.total)}`,
+        icon: Receipt,
+        label: 'Despesas vencidas',
+        detail: `${overdue.count} despesa${overdue.count !== 1 ? 's' : ''} em aberto depois do vencimento`,
+        value: brl(overdue.total),
+        tone: 'danger',
+        to: '/finance/expenses'
+      });
+    }
+    const overBudget = seesBudget ? (budget.data?.lines ?? []).filter((line) => line.overBudget) : [];
+    if (budget.data && overBudget.length > 0) {
+      const names = overBudget.map((line) => categoryLabel(line.category));
+      list.push({
+        key: 'budget-over',
+        signature: `budget-over:${budget.data.month}:${overBudget.map((line) => line.category).join(',')}`,
+        icon: PiggyBank,
+        label: 'Orçamento estourado',
+        detail: `${names.join(', ')} acima de 100% em ${monthShort(budget.data.month)}`,
+        value: pct(Math.max(...overBudget.map((line) => line.executionPct ?? 0)), 0),
+        tone: 'warn',
+        to: '/finance/budget'
+      });
+    }
     return list;
-  }, [scoreboard.data, crm.data, balance.data, balance.error]);
+  }, [scoreboard.data, crm.data, balance.data, balance.error, seesExpenses, expenses.data, seesBudget, budget.data]);
 
   return {
     alerts,
     loading: scoreboard.isPending || crm.isPending,
     /** Todas as fontes responderam (com dado ou erro): a lista de alertas está completa. */
-    settled: !scoreboard.isPending && !crm.isPending && !balance.isPending
+    settled:
+      !scoreboard.isPending &&
+      !crm.isPending &&
+      !balance.isPending &&
+      ready &&
+      !(seesExpenses && expenses.isPending) &&
+      !(seesBudget && budget.isPending)
   };
 };
 

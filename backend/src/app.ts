@@ -2,6 +2,8 @@ import { accessRoutes, createAccessResolver, registerPermissionGuard } from './a
 import type { AccessRepository } from './access/access.repository.js';
 import { accountsRoutes } from './finance/accounts.routes.js';
 import type { AccountsRepository } from './finance/accounts.repository.js';
+import { expensesRoutes } from './finance/expenses.routes.js';
+import type { ExpensesRepository } from './finance/expenses.repository.js';
 import type { Writable } from 'node:stream';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -54,6 +56,7 @@ export interface BuildAppOptions {
   accessRepo?: AccessRepository;
   /** Contas e livro-caixa do financeiro (registradas quando informado). */
   accountsRepo?: AccountsRepository;
+  expensesRepo?: ExpensesRepository;
   /** Rotas de clientes/fornecedores/vendedores (registradas quando informado). */
   contactsRepo?: ContactsRepository;
   cepClient?: CepClient;
@@ -111,6 +114,7 @@ export async function buildApp({
   alertReads,
   accessRepo,
   accountsRepo,
+  expensesRepo,
   log,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -223,6 +227,10 @@ export async function buildApp({
 
   if (accountsRepo) {
     await app.register(accountsRoutes, { prefix: '/website', repo: accountsRepo, clientId: config.clientId, sessions });
+  }
+
+  if (expensesRepo) {
+    await app.register(expensesRoutes, { prefix: '/website', repo: expensesRepo, clientId: config.clientId, sessions });
   }
 
   if (webhooks) {

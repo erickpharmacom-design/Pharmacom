@@ -307,7 +307,7 @@ const AccountsPage = () => {
                   })}
                 </ul>
                 <p className={clsx('mt-3 border-t pt-3 text-[12px] text-text-muted', GLASS_DIVIDER)}>
-                  Remover uma transferência remove as duas pontas. Pagamentos a parceiros se desfazem no cadastro do parceiro.
+                  Remover uma transferência remove as duas pontas. Pagamentos a parceiros se desfazem no cadastro do parceiro; pagamentos de despesa, na tela de Despesas.
                 </p>
               </>
             )}

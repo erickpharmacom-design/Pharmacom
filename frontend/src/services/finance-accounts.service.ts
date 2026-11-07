@@ -63,7 +63,7 @@ export interface AccountInput {
   openingDate: string;
 }
 
-const post = async (path: string, body: unknown, fallbackError: string) => {
+export const financePost = async (path: string, body: unknown, fallbackError: string) => {
   const accessToken = getAccessToken();
   if (!websiteBackendHost || !backendClientId) throw new Error('Configuração indisponível.');
   if (!accessToken) throw new Error('Sessão expirada. Faça login novamente.');
@@ -81,6 +81,8 @@ const post = async (path: string, body: unknown, fallbackError: string) => {
   if (!response.ok) throw new Error(getErrorMessage(data) || fallbackError);
   return data;
 };
+
+const post = financePost;
 
 const n = (value: unknown) => Number(value ?? 0) || 0;
 const rows = (value: unknown) => (Array.isArray(value) ? (value as Record<string, unknown>[]) : []);

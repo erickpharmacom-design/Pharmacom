@@ -119,6 +119,7 @@ async function setup(sessionUser: string, users: Record<string, FakeUser>) {
     alertReads: stub,
     accessRepo: access.repo,
     accountsRepo: stub,
+    expensesRepo: stub,
   });
   return { app, saves: access.saves, activations: access.activations };
 }
