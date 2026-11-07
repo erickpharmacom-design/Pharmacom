@@ -1,5 +1,7 @@
 import { accessRoutes, createAccessResolver, registerPermissionGuard } from './access/access.routes.js';
 import type { AccessRepository } from './access/access.repository.js';
+import { accountsRoutes } from './finance/accounts.routes.js';
+import type { AccountsRepository } from './finance/accounts.repository.js';
 import type { Writable } from 'node:stream';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -50,6 +52,8 @@ export interface BuildAppOptions {
   melhorEnvio?: MelhorEnvioClient | null;
   /** Permissões por usuário e área: com ele, toda rota de /website passa pelo guard de permissão. */
   accessRepo?: AccessRepository;
+  /** Contas e livro-caixa do financeiro (registradas quando informado). */
+  accountsRepo?: AccountsRepository;
   /** Rotas de clientes/fornecedores/vendedores (registradas quando informado). */
   contactsRepo?: ContactsRepository;
   cepClient?: CepClient;
@@ -106,6 +110,7 @@ export async function buildApp({
   webhooks,
   alertReads,
   accessRepo,
+  accountsRepo,
   log,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -214,6 +219,10 @@ export async function buildApp({
 
   if (alertReads) {
     await app.register(alertsRoutes, { prefix: '/website', clientId: config.clientId, sessions, reads: alertReads });
+  }
+
+  if (accountsRepo) {
+    await app.register(accountsRoutes, { prefix: '/website', repo: accountsRepo, clientId: config.clientId, sessions });
   }
 
   if (webhooks) {

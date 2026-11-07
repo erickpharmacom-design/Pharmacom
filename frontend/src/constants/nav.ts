@@ -1,4 +1,4 @@
-import { LucideIcon, Box, Boxes, Users, Building2, Tags, ShoppingBasket, LayoutDashboard, ReceiptText, Trophy, Truck } from 'lucide-react';
+import { LucideIcon, Landmark, Box, Boxes, Users, Building2, Tags, ShoppingBasket, LayoutDashboard, ReceiptText, Trophy, Truck } from 'lucide-react';
 
 export type NavItem = {
   label: string;
@@ -21,5 +21,6 @@ export const navItems: NavItem[] = [
   { label: 'Envios', path: '/shipping', icon: Truck, group: 'Operação', area: 'shipping' },
   { label: 'Clientes', path: '/contacts/clients', icon: Users, group: 'Pessoas', mobilePrimary: true, area: 'clients' },
   { label: 'Parceiros', path: '/athletes', icon: Trophy, group: 'Pessoas', area: 'partners' },
-  { label: 'Enviar catálogo', path: '/catalog/send', icon: ShoppingBasket, group: 'Vendas', area: 'catalog_send' }
+  { label: 'Enviar catálogo', path: '/catalog/send', icon: ShoppingBasket, group: 'Vendas', area: 'catalog_send' },
+  { label: 'Contas', path: '/finance/accounts', icon: Landmark, group: 'Financeiro', area: 'accounts' }
 ];
