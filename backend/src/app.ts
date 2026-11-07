@@ -4,6 +4,9 @@ import { accountsRoutes } from './finance/accounts.routes.js';
 import type { AccountsRepository } from './finance/accounts.repository.js';
 import { expensesRoutes } from './finance/expenses.routes.js';
 import type { ExpensesRepository } from './finance/expenses.repository.js';
+import type { SaleTermsService } from './finance/sales.js';
+import { receivablesRoutes } from './finance/receivables.routes.js';
+import type { ReceivablesRepository } from './finance/receivables.repository.js';
 import type { Writable } from 'node:stream';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -57,6 +60,9 @@ export interface BuildAppOptions {
   /** Contas e livro-caixa do financeiro (registradas quando informado). */
   accountsRepo?: AccountsRepository;
   expensesRepo?: ExpensesRepository;
+  /** Forma de pagamento da venda manual (Pix, cartão, fiado) e contas a receber. */
+  saleTerms?: SaleTermsService;
+  receivablesRepo?: ReceivablesRepository;
   /** Rotas de clientes/fornecedores/vendedores (registradas quando informado). */
   contactsRepo?: ContactsRepository;
   cepClient?: CepClient;
@@ -115,6 +121,8 @@ export async function buildApp({
   accessRepo,
   accountsRepo,
   expensesRepo,
+  saleTerms,
+  receivablesRepo,
   log,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -206,7 +214,7 @@ export async function buildApp({
   }
 
   if (catalogRepo) {
-    await app.register(catalogRoutes, { prefix: '/website', repo: catalogRepo, clientId: config.clientId, sessions, cache });
+    await app.register(catalogRoutes, { prefix: '/website', repo: catalogRepo, clientId: config.clientId, sessions, cache, saleTerms });
   }
 
   if (inventoryRepo) {
@@ -218,7 +226,7 @@ export async function buildApp({
   }
 
   if (operations) {
-    await app.register(operationsRoutes, { prefix: '/website', clientId: config.clientId, sessions, ...operations });
+    await app.register(operationsRoutes, { prefix: '/website', clientId: config.clientId, sessions, saleTerms, ...operations });
   }
 
   if (alertReads) {
@@ -227,6 +235,10 @@ export async function buildApp({
 
   if (accountsRepo) {
     await app.register(accountsRoutes, { prefix: '/website', repo: accountsRepo, clientId: config.clientId, sessions });
+  }
+
+  if (receivablesRepo) {
+    await app.register(receivablesRoutes, { prefix: '/website', repo: receivablesRepo, clientId: config.clientId, sessions, cache });
   }
 
   if (expensesRepo) {

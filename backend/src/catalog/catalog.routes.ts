@@ -5,12 +5,15 @@ import { safeDbMessage, sendDbError } from '../http/db-errors.js';
 import { requireClientId, requireSession } from '../http/guards.js';
 import { id, optionalId, READ_RATE_LIMIT, toId, WRITE_RATE_LIMIT } from '../http/route-schemas.js';
 import type { CatalogRepository } from './catalog.repository.js';
+import { saleTermsSchema, toSaleTerms, type SaleTermsBody, type SaleTermsService } from '../finance/sales.js';
 
 export interface CatalogRoutesOptions {
   repo: CatalogRepository;
   clientId: string;
   sessions: SessionValidator;
   cache: TtlCache;
+  /** Forma de pagamento da venda manual (Pix, cartão, fiado). */
+  saleTerms?: SaleTermsService;
 }
 
 const PRODUCTS_TTL_MS = 60_000;
@@ -66,7 +69,7 @@ const PRODUCT_FIELDS = {
 
 export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
   app,
-  { repo, clientId, sessions, cache },
+  { repo, clientId, sessions, cache, saleTerms },
 ) => {
   app.addHook('onRequest', requireClientId(clientId));
   // preValidation (e não onRequest): o rate-limit roda antes, então token inválido também é contado.
@@ -352,7 +355,9 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
     },
   );
 
-  app.post<{ Body: { payload: Record<string, unknown> & { products: Array<{ id: unknown; quantity: unknown }> } } }>(
+  app.post<{
+    Body: { payload: Record<string, unknown> & { products: Array<{ id: unknown; quantity: unknown }>; payment_terms?: SaleTermsBody } };
+  }>(
     '/orders/register_manual_sale',
     {
       config: WRITE_RATE_LIMIT,
@@ -375,6 +380,7 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
                     properties: { id: scalar, quantity: scalar },
                   },
                 },
+                payment_terms: saleTermsSchema,
               },
             },
           },
@@ -390,9 +396,27 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
       );
       payload.products = input.products.map((product) => ({ id: product.id, quantity: product.quantity }));
 
-      let result: { sale_order_id?: unknown; message?: unknown; code?: unknown } | null;
+      const terms = toSaleTerms(input.payment_terms);
+      let result: { sale_order_id?: unknown; payment_id?: unknown; message?: unknown; code?: unknown } | null;
       try {
-        result = (await repo.registerManualSale(payload)) as typeof result;
+        if (terms) {
+          if (!saleTerms) return reply.code(503).send({ success: false, message: 'Forma de pagamento indisponível.' });
+          const problem = await saleTerms.problem(terms, false);
+          if (problem) return reply.code(400).send({ success: false, message: problem });
+          // Venda e forma de pagamento na mesma transação.
+          result = (await repo.registerManualSale(payload, async (db, created) => {
+            const sale = created as typeof result;
+            if (sale?.sale_order_id == null || sale.payment_id == null) return; // recusa da função: segue para a mensagem
+            await saleTerms.apply(db, {
+              saleOrderId: String(sale.sale_order_id),
+              paymentId: String(sale.payment_id),
+              terms,
+              userId: request.sessionUserId!,
+            });
+          })) as typeof result;
+        } else {
+          result = (await repo.registerManualSale(payload)) as typeof result;
+        }
       } catch (error) {
         return sendDbError(reply, error);
       }

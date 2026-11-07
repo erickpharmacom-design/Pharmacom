@@ -30,6 +30,11 @@ export interface PaymentsRepository {
    */
   processPayment(payload: Record<string, unknown>): Promise<ProcessedPayment | null>;
   setPaymentMethod(paymentId: string, method: string): Promise<void>;
+  /**
+   * Entrada no caixa da InfinitePay pelo valor do pedido (RN-24). Idempotente: o índice único
+   * de (reference_type, reference_id) impede a segunda entrada do mesmo pagamento.
+   */
+  recordLinkInflow?(paymentId: string): Promise<boolean>;
 }
 
 export function createPgPaymentsRepository(db: Pick<Pool, 'query'>): PaymentsRepository {
@@ -71,6 +76,20 @@ export function createPgPaymentsRepository(db: Pick<Pool, 'query'>): PaymentsRep
         paymentId,
         method,
       ]);
+    },
+
+    async recordLinkInflow(paymentId) {
+      const { rowCount } = await db.query(
+        `insert into finance.transactions (account_id, transaction_type, amount, category, description, reference_type, reference_id, occurred_at)
+         select a.id, 'in', so.total_amount, 'sale', 'Venda #' || so.id || ' · link de pagamento', 'sale_payment', p.id, coalesce(p.paid_at, now())
+           from orders.abacatepay_payments p
+           join orders.sale_orders so on so.id = p.sale_order_id
+           join finance.accounts a on lower(a.name) = 'infinitepay' and a.is_active
+          where p.id = $1 and p.payment_status = 'paid' and so.total_amount > 0
+         on conflict do nothing`,
+        [paymentId],
+      );
+      return (rowCount ?? 0) > 0;
     },
   };
 }

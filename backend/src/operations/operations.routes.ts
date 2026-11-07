@@ -1,7 +1,8 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { SessionValidator } from '../auth/session-validator.js';
 import { type BroadcastSender, InvalidBroadcastError } from '../broadcasts/broadcasts.js';
-import type { Rpc } from '../db/rpc.js';
+import { createRpc, type Rpc } from '../db/rpc.js';
+import { saleTermsSchema, toSaleTerms, type SaleTermsBody, type SaleTermsService } from '../finance/sales.js';
 import { sendDbError } from '../http/db-errors.js';
 import { requireClientId, requireSession } from '../http/guards.js';
 import type { JobQueue } from '../jobs/job-queue.js';
@@ -28,6 +29,8 @@ export interface OperationsRoutesOptions {
   /** Transportadora por estado (tela Envios). */
   stateCarriers?: Pick<StateCarriers, 'list' | 'save'>;
   shippingRates?: ShippingRates;
+  /** Forma de pagamento da venda manual (Pix, cartão, fiado). Sem ele, payment_terms é recusado. */
+  saleTerms?: SaleTermsService;
 }
 
 const READ_RATE_LIMIT = { rateLimit: { max: 120, timeWindow: '1 minute' } };
@@ -40,7 +43,7 @@ const nullableText = { type: ['string', 'null'], maxLength: 500 };
 // clientes e venda sem frete ficam nos módulos inventory, catalog e contacts.
 export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = async (
   app,
-  { rpc, queue, clientId, sessions, metaCatalogId, broadcast, retryLabel, carrierChoices, stateCarriers, shippingRates },
+  { rpc, queue, clientId, sessions, metaCatalogId, broadcast, retryLabel, carrierChoices, stateCarriers, shippingRates, saleTerms },
 ) => {
   // Envio do carrinho (lista de produtos do catálogo da Meta) direto ao cliente no WhatsApp.
   const sendCart = async (reply: FastifyReply, cart: Record<string, unknown> & { phone: string }) => {
@@ -137,7 +140,7 @@ export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = asy
 
   // Venda manual paga na hora, com ou sem entrega. Com entrega, a etiqueta e a mensagem
   // ao cliente saem pela fila (pagamento_aprovado / pagamento_aprovado_sem_rastreio).
-  app.post<{ Body: ManualSaleInput }>(
+  app.post<{ Body: ManualSaleInput & { payment_terms?: SaleTermsBody } }>(
     '/orders/vendamanual_frete',
     {
       config: WRITE_RATE_LIMIT,
@@ -176,15 +179,30 @@ export const operationsRoutes: FastifyPluginAsync<OperationsRoutesOptions> = asy
             discount_type: { type: ['string', 'null'], enum: ['percentage', 'fixed', null] },
             discount_value: { type: ['number', 'null'], minimum: 0 },
             idempotency_key: { type: 'string', minLength: 8, maxLength: 200 },
+            payment_terms: saleTermsSchema,
           },
         },
       },
     },
     async (request, reply) => {
+      const terms = toSaleTerms(request.body.payment_terms);
       let sale;
       try {
-        // user_id é o do vendedor responsável escolhido na tela; o banco confere se ele está ativo.
-        sale = await registerManualSale({ rpc, enqueue: queue.enqueue }, request.body);
+        if (terms) {
+          if (!saleTerms) return reply.code(503).send({ success: false, message: 'Forma de pagamento indisponível.' });
+          const problem = await saleTerms.problem(terms, Boolean(request.body.include_delivery));
+          if (problem) return reply.code(400).send({ success: false, message: problem });
+          // Venda e forma de pagamento na mesma transação: se uma falhar, nada fica gravado.
+          sale = await saleTerms.transaction((db) =>
+            registerManualSale({ rpc: createRpc(db), enqueue: queue.enqueue }, request.body, async ({ saleOrderId, paymentId }) => {
+              if (!paymentId) throw new Error(`Venda ${saleOrderId} sem pagamento`);
+              await saleTerms.apply(db, { saleOrderId, paymentId, terms, userId: request.sessionUserId! });
+            }),
+          );
+        } else {
+          // user_id é o do vendedor responsável escolhido na tela; o banco confere se ele está ativo.
+          sale = await registerManualSale({ rpc, enqueue: queue.enqueue }, request.body);
+        }
       } catch (error) {
         if (error instanceof ManualSaleError) return reply.code(400).send({ success: false, message: error.message });
         return sendDbError(reply, error);

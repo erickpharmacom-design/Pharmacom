@@ -66,7 +66,14 @@ export interface CatalogRepository {
     input: { name: string; description: string | null; logoUrl: string | null; isActive: boolean },
   ): Promise<unknown>;
   createProduct(input: NewProduct): Promise<unknown>;
-  registerManualSale(payload: Record<string, unknown>): Promise<unknown>;
+  /**
+   * after roda na mesma transação, com o resultado da função (ex.: gravar a forma de pagamento).
+   * Se after falhar, a venda inteira é desfeita.
+   */
+  registerManualSale(
+    payload: Record<string, unknown>,
+    after?: (db: Pick<Pool, 'query'>, result: unknown) => Promise<void>,
+  ): Promise<unknown>;
 }
 
 const cast = (type: FieldType) => (type === 'text' ? '' : `::${type}`);
@@ -172,7 +179,22 @@ export function createPgCatalogRepository(db: Pick<Pool, 'query' | 'connect'>): 
     },
 
     // Valida cliente, vendedor, estoque, seguro e desconto; em erro devolve { message, code } sem lançar.
-    registerManualSale: (payload) =>
-      result('select orders.register_manual_sale($1::jsonb) as result', [JSON.stringify(payload)]),
+    async registerManualSale(payload, after) {
+      if (!after) return result('select orders.register_manual_sale($1::jsonb) as result', [JSON.stringify(payload)]);
+      const client = await db.connect();
+      try {
+        await client.query('begin');
+        const { rows } = await client.query('select orders.register_manual_sale($1::jsonb) as result', [JSON.stringify(payload)]);
+        const created = rows[0]?.result ?? null;
+        await after(client, created);
+        await client.query('commit');
+        return created;
+      } catch (error) {
+        await client.query('rollback').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
   };
 }

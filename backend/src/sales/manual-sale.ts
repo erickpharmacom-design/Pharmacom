@@ -106,6 +106,8 @@ export async function resolveClient(rpc: Rpc, input: ManualSaleInput): Promise<s
 export async function registerManualSale(
   { rpc, enqueue }: { rpc: Rpc; enqueue: JobQueue['enqueue'] },
   input: ManualSaleInput,
+  /** Roda depois de criar a venda e antes de agendar a etiqueta (ex.: gravar a forma de pagamento). */
+  afterSale?: (sale: { saleOrderId: string; paymentId: string | null }) => Promise<void>,
 ): Promise<{ saleOrderId: string; paymentId: string | null; labelScheduled: boolean; clientId: string }> {
   if (input.include_delivery && !isCompleteAddress(input.address) && !input.client_id) {
     throw new ManualSaleError('Informe o endereço completo para a entrega.');
@@ -163,6 +165,8 @@ export async function registerManualSale(
     throw new Error(`Venda não devolveu sale_order_id: ${JSON.stringify(result)}`);
   }
   const saleOrderId = String(created.sale_order_id);
+  const paymentId = created.payment_id == null ? null : String(created.payment_id);
+  if (afterSale) await afterSale({ saleOrderId, paymentId });
 
   let labelScheduled = false;
   if (input.include_delivery) {
@@ -175,5 +179,5 @@ export async function registerManualSale(
     labelScheduled = true;
   }
 
-  return { saleOrderId, paymentId: created.payment_id == null ? null : String(created.payment_id), labelScheduled, clientId };
+  return { saleOrderId, paymentId, labelScheduled, clientId };
 }

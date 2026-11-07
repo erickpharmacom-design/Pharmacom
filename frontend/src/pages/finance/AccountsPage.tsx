@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowLeftRight, Pencil, Plus, Star, Trash2, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Percent, Pencil, Plus, Star, Trash2, Wallet } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
@@ -10,7 +10,7 @@ import { DateField } from '@/components/ui/DateRangePicker';
 import { GLASS_CARD, GLASS_CARD_SELECTED, GLASS_DIVIDER, GLASS_INPUT } from '@/styles/glass';
 import { useAccess } from '@/hooks/useAccess';
 import { deleteTransaction, getAccounts, getStatement, type FinanceAccount } from '@/services/finance-accounts.service';
-import { AccountDialog, MovementDialog, TransferDialog } from './AccountDialogs';
+import { AccountDialog, FeesDialog, MovementDialog, TransferDialog } from './AccountDialogs';
 import { isManual, lineTitle, periodTotals, runningBalances } from './statement';
 
 const financeKeys = {
@@ -94,6 +94,7 @@ const AccountsPage = () => {
 
   const [dialog, setDialog] = useState<null | { kind: 'account'; account: FinanceAccount | null } | { kind: 'movement' } | { kind: 'transfer' }>(null);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const [feesOpen, setFeesOpen] = useState(false);
 
   const active = useMemo(() => (overview?.accounts ?? []).filter((item) => item.isActive), [overview]);
   const inactive = useMemo(() => (overview?.accounts ?? []).filter((item) => !item.isActive), [overview]);
@@ -127,6 +128,11 @@ const AccountsPage = () => {
         description="Saldos, movimentações e transferências entre contas"
         action={
           <div className="flex flex-wrap gap-2">
+            {can('goals', 'edit') && (
+              <Button variant="ghost" onClick={() => setFeesOpen(true)}>
+                <Percent className="h-4 w-4" /> Taxas
+              </Button>
+            )}
             {can('accounts', 'create') && (
               <>
                 <Button variant="secondary" onClick={() => setDialog({ kind: 'transfer' })} disabled={active.length < 2}>
@@ -307,7 +313,7 @@ const AccountsPage = () => {
                   })}
                 </ul>
                 <p className={clsx('mt-3 border-t pt-3 text-[12px] text-text-muted', GLASS_DIVIDER)}>
-                  Remover uma transferência remove as duas pontas. Pagamentos a parceiros se desfazem no cadastro do parceiro; pagamentos de despesa, na tela de Despesas.
+                  Remover uma transferência remove as duas pontas. Pagamentos a parceiros se desfazem no cadastro do parceiro; despesas, na tela de Despesas; recebimentos de fiado, em Contas a receber. Vendas entram sozinhas.
                 </p>
               </>
             )}
@@ -330,6 +336,7 @@ const AccountsPage = () => {
         onClose={() => setDialog(null)}
         onSaved={closeAndRefresh}
       />
+      <FeesDialog open={feesOpen} accounts={overview?.accounts ?? []} onClose={() => setFeesOpen(false)} />
       <TransferDialog open={dialog?.kind === 'transfer'} accounts={active} today={today} onClose={() => setDialog(null)} onSaved={closeAndRefresh} />
     </div>
   );

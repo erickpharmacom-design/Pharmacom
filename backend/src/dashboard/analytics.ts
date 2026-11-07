@@ -249,6 +249,8 @@ export function createPgAnalyticsRepository(db: Pick<Pool, 'query'>): AnalyticsR
            select distinct on (asa.sale_order_id)
                   asa.athlete_id, asa.sale_order_id, asa.client_id, asa.sale_amount
              from contacts.athlete_sale_attributions asa
+             -- Só venda paga: fiado entra no resultado do parceiro quando recebido (RN-31).
+             join orders.v_paid_sales vps on vps.sale_order_id = asa.sale_order_id
             where asa.sold_at::date between $1::date and $2::date
             order by asa.sale_order_id, asa.created_at desc
          ), first_sale as (

@@ -163,6 +163,16 @@ interface InPersonManualSaleOptions extends Omit<ManualSaleOptions, 'sendProduct
   carrier?: Carrier | null;
   saleOrderId?: number;
   paymentId?: number;
+  /** Como o cliente pagou (Pix, cartão, fiado). Sem ele, a venda segue como "Dinheiro". */
+  paymentTerms?: SalePaymentTermsBody | null;
+}
+
+/** Corpo payment_terms das rotas de venda manual. */
+export interface SalePaymentTermsBody {
+  method: 'pix' | 'credit_card' | 'fiado';
+  account_id: number | null;
+  installments: number;
+  due_date: string | null;
 }
 
 type ManualSaleFreightOptions = Omit<InPersonManualSaleOptions, 'clientId'> & {
@@ -345,6 +355,9 @@ export const registerManualSaleWithFreight = async (
   if (!options.includeDelivery) {
     body.situacao = 'semfrete';
   }
+  if (options.paymentTerms) {
+    body.payment_terms = options.paymentTerms;
+  }
 
   
 const response = await request(buildUrl('/orders/vendamanual_frete'), body);
@@ -370,6 +383,9 @@ export const registerManualSale = async (
   });
   if (options.idempotencyKey) {
     payload.idempotency_key = options.idempotencyKey;
+  }
+  if (options.paymentTerms) {
+    payload.payment_terms = options.paymentTerms;
   }
 
   if (options.clientId != null) {

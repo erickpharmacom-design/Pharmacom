@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import SalePaymentSection from './SalePaymentSection';
+import { getSalePaymentOptions } from '@/services/receivables.service';
+import { chargeFor, defaultAccountFor, draftProblem, feePctFor, toTermsBody, type SalePaymentDraft } from '@/pages/finance/salePayment';
 import {
   ArrowLeft,
   ArrowRight,
@@ -240,6 +244,9 @@ const ManualSaleDialog = ({
   const [carrierOverride, setCarrierOverride] = useState<Carrier | null>(null);
   const [error, setErrorState] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Forma de pagamento (RN-20). Sem as opções (rota indisponível), a venda segue como antes.
+  const paymentOptions = useQuery({ queryKey: ['finance', 'sale-payment-options'], queryFn: getSalePaymentOptions, enabled: open, staleTime: 5 * 60_000 });
+  const [paymentDraft, setPaymentDraft] = useState<SalePaymentDraft>({ method: 'pix', accountId: null, installments: 1, dueDate: '' });
   const inPersonSaleIdempotencyKey = useRef('');
 
   const setError = useCallback((message: string | null) => {
@@ -479,6 +486,24 @@ const ManualSaleDialog = ({
     0,
     0
   );
+
+  const paymentAccounts = paymentOptions.data?.accounts;
+  useEffect(() => {
+    if (!paymentAccounts) return;
+    setPaymentDraft((current) =>
+      current.method !== 'fiado' && current.accountId === null
+        ? { ...current, accountId: defaultAccountFor(current.method, paymentAccounts) }
+        : current
+    );
+  }, [paymentAccounts]);
+  // Fiado só sem entrega: ligar a entrega volta para Pix.
+  useEffect(() => {
+    if (sendProductsToClient && paymentDraft.method === 'fiado') {
+      setPaymentDraft({ method: 'pix', accountId: defaultAccountFor('pix', paymentAccounts ?? []), installments: 1, dueDate: '' });
+    }
+  }, [sendProductsToClient, paymentDraft.method, paymentAccounts]);
+  const paymentFeePct = feePctFor(paymentOptions.data?.fees ?? [], paymentDraft);
+  const paymentCharge = chargeFor(manualSaleGrandTotal, paymentFeePct);
 
   const updateClientForm = <K extends keyof QuickClientForm>(field: K, value: QuickClientForm[K]) => {
     setClientForm((current) => ({ ...current, [field]: value }));
@@ -794,6 +819,16 @@ const ManualSaleDialog = ({
       }
     }
 
+    const paymentToday = paymentOptions.data?.today || new Date().toISOString().slice(0, 10);
+    if (paymentOptions.data) {
+      const problem = draftProblem(paymentDraft, { today: paymentToday, includeDelivery: sendProductsToClient });
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
+    const paymentTerms = paymentOptions.data ? toTermsBody(paymentDraft) : null;
+
     setSubmitting(true);
     setError(null);
     try {
@@ -846,6 +881,7 @@ const ManualSaleDialog = ({
         sellerUserId: selectedSeller.userId,
         sellerName: selectedSeller.name,
         sellerPhone: selectedSeller.phone,
+        paymentTerms,
       };
 
       if (sendProductsToClient || requiresWhatsAppRegistration) {
@@ -862,9 +898,11 @@ const ManualSaleDialog = ({
 
       inPersonSaleIdempotencyKey.current = '';
       toast.success('Venda manual registrada', {
-        description: sendProductsToClient
-          ? 'O envio pelo Melhor Envio foi solicitado.'
-          : 'A venda foi salva sem envio.',
+        description: paymentTerms?.method === 'fiado'
+          ? 'Fiado lançado em Contas a receber.'
+          : sendProductsToClient
+            ? 'O envio pelo Melhor Envio foi solicitado.'
+            : 'A venda foi salva sem envio.',
       });
       onComplete();
     } catch (caught) {
@@ -1642,6 +1680,17 @@ const ManualSaleDialog = ({
                     )}
                   </div>
                 </section>
+                {paymentOptions.data && (
+                  <SalePaymentSection
+                    draft={paymentDraft}
+                    onChange={(draft) => { setPaymentDraft(draft); setError(null); }}
+                    accounts={paymentOptions.data.accounts}
+                    fees={paymentOptions.data.fees}
+                    today={paymentOptions.data.today}
+                    includeDelivery={sendProductsToClient}
+                    orderTotal={manualSaleGrandTotal}
+                  />
+                )}
               </div>
 
               <aside className={`p-5 md:sticky md:top-0 ${GLASS_CARD}`} aria-label="Resumo da venda">
@@ -1655,6 +1704,20 @@ const ManualSaleDialog = ({
                     <dt className="font-medium text-text-primary">Valor final</dt>
                     <dd className="text-2xl font-semibold tabular-nums text-text-primary">{formatCurrency(manualSaleGrandTotal)}</dd>
                   </div>
+                  {paymentOptions.data && paymentDraft.method !== 'fiado' && paymentCharge.fee > 0 && (
+                    <>
+                      <div className="flex justify-between gap-3"><dt className="text-text-secondary">Taxa ({paymentFeePct.toLocaleString('pt-BR')}%)</dt><dd className="whitespace-nowrap tabular-nums text-text-primary">+ {formatCurrency(paymentCharge.fee)}</dd></div>
+                      <div className="flex items-baseline justify-between gap-3 border-t border-white/[0.06] pt-3">
+                        <dt className="font-medium text-text-primary">Cobrar</dt>
+                        <dd className="whitespace-nowrap text-lg font-semibold tabular-nums text-primary">{formatCurrency(paymentCharge.total)}</dd>
+                      </div>
+                    </>
+                  )}
+                  {paymentOptions.data && paymentDraft.method === 'fiado' && (
+                    <p className="text-[12.5px] text-warn">
+                      Fiado{paymentDraft.dueDate ? ` · vence ${paymentDraft.dueDate.split('-').reverse().join('/')}` : ''}. Entra no faturamento quando for recebido.
+                    </p>
+                  )}
                 </dl>
               </aside>
             </div>

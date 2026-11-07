@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, PackageX, PiggyBank, Receipt, TrendingDown, Wallet, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, HandCoins, PackageX, PiggyBank, Receipt, TrendingDown, Wallet, type LucideIcon } from 'lucide-react';
 import { getCurrentUserId } from '@/lib/api';
 import { useAccess } from '@/hooks/useAccess';
 import { getBudget, getExpenseAlerts } from '@/services/expenses.service';
+import { getReceivableAlerts } from '@/services/receivables.service';
 import { categoryLabel, monthShort } from '@/pages/finance/expenses';
 import { getAlertReads, markAlertsRead, SEED_SIGNATURE, type AlertReadItem, type AlertReadsState } from '@/services/alerts.service';
 import { LOW_BALANCE } from '../MelhorEnvioBalanceCard';
@@ -33,6 +34,8 @@ export const useAttentionAlerts = () => {
   const { can, ready } = useAccess();
   const seesExpenses = ready && can('expenses');
   const seesBudget = ready && can('budget');
+  const seesReceivables = ready && can('receivables');
+  const fiado = useQuery({ queryKey: ['finance', 'receivable-alerts'], queryFn: getReceivableAlerts, enabled: seesReceivables, staleTime: 5 * 60_000 });
   const expenses = useQuery({ queryKey: ['finance', 'expense-alerts'], queryFn: getExpenseAlerts, enabled: seesExpenses, staleTime: 5 * 60_000 });
   const budget = useQuery({ queryKey: ['finance', 'budget', 'current'], queryFn: () => getBudget(), enabled: seesBudget, staleTime: 5 * 60_000 });
 
@@ -131,6 +134,35 @@ export const useAttentionAlerts = () => {
         to: '/finance/expenses'
       });
     }
+    // RN-36: fiado que vence hoje (um ponto por fiado, com telefone para ligar) e vencidos até receber.
+    if (seesReceivables && fiado.data) {
+      for (const item of fiado.data.dueToday) {
+        list.push({
+          key: `fiado-today-${item.saleOrderId}`,
+          signature: `fiado-today:${item.saleOrderId}:${item.dueDate}`,
+          icon: HandCoins,
+          label: `Fiado vence hoje · ${item.clientName ?? 'Cliente'}`,
+          detail: `Venda de ${item.saleDate.split('-').reverse().join('/')}${item.clientPhone ? ` · ligar ${item.clientPhone}` : ''}`,
+          value: brl(item.openAmount),
+          tone: 'warn',
+          to: '/finance/receivables'
+        });
+      }
+      const overdue = fiado.data.overdue;
+      if (overdue.length > 0) {
+        const total = overdue.reduce((sum, item) => sum + item.openAmount, 0);
+        list.push({
+          key: 'fiado-overdue',
+          signature: `fiado-overdue:${overdue.map((item) => item.saleOrderId).join(',')}:${Math.round(total)}`,
+          icon: HandCoins,
+          label: 'Fiado vencido',
+          detail: `${overdue.length} fiado${overdue.length !== 1 ? 's' : ''} sem receber: ${overdue.slice(0, 3).map((item) => item.clientName ?? 'cliente').join(', ')}${overdue.length > 3 ? '…' : ''}`,
+          value: brl(total),
+          tone: 'danger',
+          to: '/finance/receivables'
+        });
+      }
+    }
     const overBudget = seesBudget ? (budget.data?.lines ?? []).filter((line) => line.overBudget) : [];
     if (budget.data && overBudget.length > 0) {
       const names = overBudget.map((line) => categoryLabel(line.category));
@@ -146,7 +178,7 @@ export const useAttentionAlerts = () => {
       });
     }
     return list;
-  }, [scoreboard.data, crm.data, balance.data, balance.error, seesExpenses, expenses.data, seesBudget, budget.data]);
+  }, [scoreboard.data, crm.data, balance.data, balance.error, seesExpenses, expenses.data, seesBudget, budget.data, seesReceivables, fiado.data]);
 
   return {
     alerts,
@@ -158,7 +190,8 @@ export const useAttentionAlerts = () => {
       !balance.isPending &&
       ready &&
       !(seesExpenses && expenses.isPending) &&
-      !(seesBudget && budget.isPending)
+      !(seesBudget && budget.isPending) &&
+      !(seesReceivables && fiado.isPending)
   };
 };
 

@@ -17,6 +17,7 @@ import PermissionsPage from '@/pages/settings/PermissionsPage';
 import AccountsPage from '@/pages/finance/AccountsPage';
 import ExpensesPage from '@/pages/finance/ExpensesPage';
 import BudgetPage from '@/pages/finance/BudgetPage';
+import ReceivablesPage from '@/pages/finance/ReceivablesPage';
 import { RequireArea, RequireOwner } from '@/components/RequireAccess';
 
 const Router = () => {
@@ -47,6 +48,7 @@ const Router = () => {
         { path: '/finance/accounts', element: <RequireArea area="accounts"><AccountsPage /></RequireArea> },
         { path: '/finance/expenses', element: <RequireArea area="expenses"><ExpensesPage /></RequireArea> },
         { path: '/finance/budget', element: <RequireArea area="budget"><BudgetPage /></RequireArea> },
+        { path: '/finance/receivables', element: <RequireArea area="receivables"><ReceivablesPage /></RequireArea> },
         { path: '/shipping', element: <RequireArea area="shipping"><ShippingPage /></RequireArea> }
       ]
     }

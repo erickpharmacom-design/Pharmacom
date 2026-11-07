@@ -68,7 +68,7 @@ const ORDER_STATUS: Record<string, string> = {
   canceled: 'Cancelado',
   cancelado: 'Cancelado'
 };
-const PAYMENT_TYPE: Record<string, string> = { pix: 'PIX', credit_card: 'Cartão', cash: 'Dinheiro', boleto: 'Boleto' };
+const PAYMENT_TYPE: Record<string, string> = { pix: 'PIX', credit_card: 'Cartão', cash: 'Dinheiro', fiado: 'Fiado', boleto: 'Boleto' };
 const PAYMENT_STATUS: Record<string, string> = {
   paid: 'Pago',
   pending: 'Pendente',

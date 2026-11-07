@@ -13,6 +13,8 @@ import { createPgStateCarriers } from '../shipping/state-carriers.js';
 import { createPgShippingRepository } from '../shipping/shipping.repository.js';
 import { createTrackingSyncHandler, TRACKING_SYNC_CRONS, TRACKING_SYNC_JOB } from '../shipping/tracking-sync.job.js';
 import { createReplenishmentHandler, REPLENISHMENT_CRON, REPLENISHMENT_JOB } from '../reminders/replenishment.job.js';
+import { createFiadoReminderHandler, FIADO_REMINDER_CRON, FIADO_REMINDER_JOB } from '../reminders/fiado-reminder.job.js';
+import { listOpenFiadoDueBy } from '../finance/receivables.repository.js';
 import type { Schedule } from './scheduler.js';
 import type { JobHandler } from './worker.js';
 
@@ -46,6 +48,10 @@ export function buildHandlers({
   };
 
   handlers[REPLENISHMENT_JOB] = createReplenishmentHandler({ rpc });
+  handlers[FIADO_REMINDER_JOB] = createFiadoReminderHandler({
+    dueBy: (date) => listOpenFiadoDueBy(db, date),
+    ownerPhones: config.fiadoReminderPhones,
+  });
 
   if (config.melhorEnvio && melhorEnvioTokens) {
     const shippingRepo = createPgShippingRepository(db);
@@ -78,6 +84,8 @@ export function buildHandlers({
 /** Rotinas agendadas (horário de São Paulo). */
 export function buildSchedules(config: Config): Schedule[] {
   const schedules: Schedule[] = [{ kind: REPLENISHMENT_JOB, cron: REPLENISHMENT_CRON }];
+  // Lembrete de fiado: só com telefone do proprietário e disparo da Hyperflow configurados.
+  if (config.fiadoReminderPhones.length && config.hyperflow) schedules.push({ kind: FIADO_REMINDER_JOB, cron: FIADO_REMINDER_CRON });
   if (config.melhorEnvio) {
     // Confere todo dia; só renova quando faltar menos de 15 dias para expirar.
     schedules.push({ kind: REFRESH_MELHOR_ENVIO_TOKEN_JOB, cron: '0 4 * * *' });

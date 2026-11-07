@@ -13,7 +13,10 @@ export interface StatementLine {
 const SYSTEM_CATEGORIES: Record<string, string> = {
   transfer: 'Transferência',
   partner_payment: 'Pagamento a parceiro',
-  expense: 'Pagamento de despesa'
+  expense: 'Pagamento de despesa',
+  sale: 'Venda',
+  sale_refund: 'Estorno de venda',
+  receivable: 'Recebimento de fiado'
 };
 
 export const IN_CATEGORIES = ['Aporte de sócio', 'Recebimento avulso', 'Rendimento', 'Ajuste de saldo', 'Outros'];
