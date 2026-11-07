@@ -7,6 +7,8 @@ export interface SessionValidator {
   /** Usuário da sessão se ela já está no cache; não vai ao banco. */
   peek(accessToken: string): string | null;
   forget(accessToken: string): void;
+  /** Descarta do cache todas as sessões do usuário (ex.: usuário desativado). */
+  forgetUser(userId: string): void;
 }
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -56,6 +58,13 @@ export function createSessionValidator(
       forgottenAt.set(key, now());
       for (const [forgottenKey, at] of forgottenAt) {
         if (at < now() - ttlMs) forgottenAt.delete(forgottenKey);
+      }
+    },
+
+    // O banco já recusa a sessão de usuário inativo; isto só evita o minuto de cache.
+    forgetUser(userId) {
+      for (const [key, cached] of sessions) {
+        if (cached.userId === userId) sessions.delete(key);
       }
     },
   };

@@ -20,6 +20,8 @@ export interface AccessRepository {
   listUsers(): Promise<AccessUser[]>;
   /** Grava as áreas informadas (as demais ficam como estão) e registra a alteração na auditoria. */
   savePermissions(userId: string, permissions: Record<string, AreaPermissions>, changedBy: string): Promise<void>;
+  /** Ativa ou desativa o login (nunca apaga). Desativar encerra as sessões abertas. Registra na auditoria. */
+  setUserActive(userId: string, active: boolean, changedBy: string): Promise<void>;
 }
 
 const ROW_COLUMNS = 'area, can_view, can_create, can_edit, can_delete, can_admin';
@@ -85,6 +87,25 @@ export function createPgAccessRepository(db: Pick<Pool, 'query'>): AccessReposit
                   'before', coalesce((select jsonb_agg(to_jsonb(b)) from before b), '[]'::jsonb),
                   'after', $2::jsonb)`,
         [userId, JSON.stringify(input), changedBy],
+      );
+    },
+
+    async setUserActive(userId, active, changedBy) {
+      await db.query(
+        `with changed as (
+           update sessions_hub.users set is_active = $2, updated_at = now()
+            where id = $1::uuid and is_active <> $2
+           returning id
+         ), revoked as (
+           update sessions_hub.sessions set is_revoked = true, revoked_at = now(), updated_at = now()
+            where user_id = $1::uuid and not is_revoked and not $2
+           returning id
+         )
+         insert into hub.audit_log (user_id, area, action, entity, entity_id, details)
+         select $3::uuid, 'permissions', 'edit', 'user', $1::text,
+                jsonb_build_object('is_active', $2, 'revoked_sessions', (select count(*) from revoked))
+           from changed`,
+        [userId, active, changedBy],
       );
     },
   };

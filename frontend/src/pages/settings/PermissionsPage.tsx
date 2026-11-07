@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Crown, RotateCcw, ShieldCheck } from 'lucide-react';
+import { Crown, RotateCcw, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
@@ -13,6 +13,7 @@ import {
   ACTIONS,
   listAccessUsers,
   saveUserPermissions,
+  setUserActive,
   type AccessArea,
   type AccessUser,
   type Permissions
@@ -37,7 +38,11 @@ const UserCard = ({ user, selected, onSelect }: { user: AccessUser; selected: bo
     type="button"
     onClick={onSelect}
     aria-pressed={selected}
-    className={clsx('w-full px-3.5 py-3 text-left', selected ? GLASS_CARD_SELECTED : `${GLASS_CARD} hover:border-white/[0.12]`)}
+    className={clsx(
+      'w-full px-3.5 py-3 text-left',
+      selected ? GLASS_CARD_SELECTED : `${GLASS_CARD} hover:border-white/[0.12]`,
+      !user.isActive && 'opacity-60'
+    )}
   >
     <span className="flex items-center gap-2">
       <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-text-primary">{user.email}</span>
@@ -48,6 +53,50 @@ const UserCard = ({ user, selected, onSelect }: { user: AccessUser; selected: bo
     </span>
   </button>
 );
+
+/** Desativar nunca apaga: bloqueia o login e encerra as sessões abertas. Pede confirmação. */
+const ActiveToggle = ({ user }: { user: AccessUser }) => {
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setConfirming(false), [user.userId]);
+
+  const apply = async () => {
+    setBusy(true);
+    try {
+      await setUserActive(user.userId, !user.isActive);
+      await queryClient.invalidateQueries({ queryKey: accessKeys.users() });
+      toast.success(user.isActive ? `${user.email} desativado. Não consegue mais entrar.` : `${user.email} reativado.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Falha ao alterar o usuário.');
+    } finally {
+      setBusy(false);
+      setConfirming(false);
+    }
+  };
+
+  if (!user.isActive) {
+    return (
+      <Button variant="secondary" size="sm" onClick={() => void apply()} disabled={busy}>
+        <UserCheck className="h-4 w-4" /> {busy ? 'Reativando…' : 'Reativar'}
+      </Button>
+    );
+  }
+  return confirming ? (
+    <span className="inline-flex items-center gap-1">
+      <Button variant="ghost" size="sm" onClick={() => setConfirming(false)} disabled={busy}>
+        Cancelar
+      </Button>
+      <Button variant="danger" size="sm" onClick={() => void apply()} disabled={busy}>
+        {busy ? 'Desativando…' : 'Confirmar desativação'}
+      </Button>
+    </span>
+  ) : (
+    <Button variant="danger" size="sm" onClick={() => setConfirming(true)}>
+      <UserX className="h-4 w-4" /> Desativar usuário
+    </Button>
+  );
+};
 
 /** Matriz áreas × ações de um usuário (RN-01 a RN-03). Só o proprietário chega aqui. */
 const UserPermissions = ({ user, areas }: { user: AccessUser; areas: AccessArea[] }) => {
@@ -90,7 +139,8 @@ const UserPermissions = ({ user, areas }: { user: AccessUser; areas: AccessArea[
             Marcar qualquer ação libera também o "Ver". "Ver como admin" mostra o que é restrito dentro da área.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <ActiveToggle user={user} />
           {dirty && (
             <Button variant="ghost" size="sm" onClick={() => setDraft(user.permissions)} disabled={saving}>
               <RotateCcw className="h-4 w-4" /> Desfazer
@@ -101,6 +151,12 @@ const UserPermissions = ({ user, areas }: { user: AccessUser; areas: AccessArea[
           </Button>
         </div>
       </div>
+
+      {!user.isActive && (
+        <p className="mb-4 rounded-xl border border-danger/30 bg-danger/[0.06] px-3.5 py-2.5 text-[13px] text-danger">
+          Usuário desativado: não consegue entrar no HUB. O cadastro e o histórico continuam guardados.
+        </p>
+      )}
 
       {groups.map((group) => (
         <section key={group} className="mb-5 last:mb-0">

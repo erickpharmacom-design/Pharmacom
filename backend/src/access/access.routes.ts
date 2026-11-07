@@ -150,4 +150,33 @@ export const accessRoutes: FastifyPluginAsync<AccessRoutesOptions> = async (app,
       }
     },
   );
+
+  // Desativar bloqueia o login e derruba as sessões abertas; o usuário e o histórico ficam.
+  app.post<{ Body: { user_id: string; active: boolean } }>(
+    '/access/set_user_active',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: { type: 'object', required: ['user_id', 'active'], properties: { user_id: uuid, active: { type: 'boolean' } } },
+      },
+    },
+    async (request, reply) => {
+      const { user_id: userId, active } = request.body;
+      if (userId === request.sessionUserId) {
+        return reply.code(400).send({ success: false, message: 'Você não pode desativar o próprio usuário.' });
+      }
+      try {
+        const target = (await repo.listUsers()).find((user) => user.user_id === userId);
+        if (!target) return reply.code(404).send({ success: false, message: 'Usuário não encontrado.' });
+        if (target.is_owner) {
+          return reply.code(400).send({ success: false, message: 'Proprietário não pode ser desativado.' });
+        }
+        await repo.setUserActive(userId, active, request.sessionUserId!);
+        if (!active) sessions.forgetUser(userId);
+        return { success: true, user_id: userId, is_active: active };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
 };
