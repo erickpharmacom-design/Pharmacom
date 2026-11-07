@@ -1,4 +1,4 @@
-import { LucideIcon, Landmark, Receipt, PiggyBank, Box, Boxes, Users, Building2, Tags, ShoppingBasket, LayoutDashboard, ReceiptText, Trophy, Truck } from 'lucide-react';
+import { LucideIcon, Landmark, Receipt, PiggyBank, HandCoins, Box, Boxes, Users, Building2, Tags, ShoppingBasket, LayoutDashboard, ReceiptText, Trophy, Truck } from 'lucide-react';
 
 export type NavItem = {
   label: string;
@@ -24,5 +24,6 @@ export const navItems: NavItem[] = [
   { label: 'Enviar catálogo', path: '/catalog/send', icon: ShoppingBasket, group: 'Vendas', area: 'catalog_send' },
   { label: 'Contas', path: '/finance/accounts', icon: Landmark, group: 'Financeiro', area: 'accounts' },
   { label: 'Despesas', path: '/finance/expenses', icon: Receipt, group: 'Financeiro', area: 'expenses' },
+  { label: 'A receber', path: '/finance/receivables', icon: HandCoins, group: 'Financeiro', area: 'receivables' },
   { label: 'Orçamento', path: '/finance/budget', icon: PiggyBank, group: 'Financeiro', area: 'budget' }
 ];

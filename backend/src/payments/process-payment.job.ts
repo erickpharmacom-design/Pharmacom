@@ -103,6 +103,15 @@ export function createProcessPaymentHandler({
       infinitepay_webhook: webhook,
     });
 
+    // Entrada no caixa da InfinitePay (idempotente). Informativa: não pode travar a etiqueta.
+    const recordInflow = async () => {
+      try {
+        await repo.recordLinkInflow?.(expected.paymentId);
+      } catch (error) {
+        log?.warn({ err: error, saleOrderId }, 'falha ao lançar a entrada da venda no caixa');
+      }
+    };
+
     if (!processed || processed.success !== true) {
       throw new Error(`Banco recusou o pagamento ${transactionNsu}: ${JSON.stringify(processed)}`);
     }
@@ -114,6 +123,7 @@ export function createProcessPaymentHandler({
       }
       // Já pago (por esta fila ou pela Hyperflow). Garante a etiqueta: a tarefa confere se o
       // pedido já tem envio e a chave impede duas tarefas.
+      await recordInflow();
       await scheduleLabel(enqueue, saleOrderId, paymentInfo);
       return { duplicate: true, sale_order_id: saleOrderId };
     }
@@ -125,6 +135,7 @@ export function createProcessPaymentHandler({
       log?.warn({ err: error, saleOrderId }, 'falha ao gravar a forma de pagamento');
     }
 
+    await recordInflow();
     await scheduleLabel(enqueue, saleOrderId, paymentInfo);
 
     return {

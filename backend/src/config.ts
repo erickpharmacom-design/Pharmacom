@@ -26,6 +26,8 @@ export interface Config {
   } | null;
   /** Envia rastreio_disponivel quando o rastreio aparece depois (exige template aprovado na Meta). */
   notifyTrackingAvailable: boolean;
+  /** Telefones do proprietário que recebem o lembrete de fiado no WhatsApp (vazio = desligado). */
+  fiadoReminderPhones: string[];
   /** Catálogo da Meta usado no carrinho do WhatsApp. */
   metaCatalogId: string;
   /** Segredo que a Hyperflow envia (header x-hub-secret) ao chamar as rotas /hyperflow/*. */
@@ -94,6 +96,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       : null,
     hyperflowInboundSecret: optional(env, 'HYPERFLOW_INBOUND_SECRET'),
     notifyTrackingAvailable: env.NOTIFY_TRACKING_AVAILABLE?.trim().toLowerCase() === 'true',
+    fiadoReminderPhones: (env.FIADO_REMINDER_PHONES ?? '')
+      .split(',')
+      .map((phone) => phone.replace(/\D/g, ''))
+      .filter((phone) => phone.length >= 10),
     metaCatalogId: optional(env, 'META_CATALOG_ID') || '955507900848313',
   };
 }

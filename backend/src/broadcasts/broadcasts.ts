@@ -14,6 +14,8 @@ export const BROADCAST_REASONS = [
   'enviar_carrinho',
   'validar_endereco',
   'link_pagamento',
+  // Lembrete de fiado: só para o proprietário (o cliente não recebe nada, RN-36).
+  'lembrete_fiado',
 ] as const;
 
 export type BroadcastReason = (typeof BROADCAST_REASONS)[number];

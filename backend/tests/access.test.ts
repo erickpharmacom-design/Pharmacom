@@ -120,6 +120,7 @@ async function setup(sessionUser: string, users: Record<string, FakeUser>) {
     accessRepo: access.repo,
     accountsRepo: stub,
     expensesRepo: stub,
+    receivablesRepo: stub,
   });
   return { app, saves: access.saves, activations: access.activations };
 }

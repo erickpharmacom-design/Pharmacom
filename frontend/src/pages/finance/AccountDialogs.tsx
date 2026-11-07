@@ -15,6 +15,8 @@ import {
   type FinanceAccount
 } from '@/services/finance-accounts.service';
 import { IN_CATEGORIES, OUT_CATEGORIES } from './statement';
+import { getSalePaymentOptions, savePaymentFees } from '@/services/receivables.service';
+import type { FeeRow } from './salePayment';
 
 export const inputCls = clsx('h-10 w-full px-3 text-[14px] text-text-primary placeholder:text-text-muted', GLASS_INPUT);
 
@@ -354,6 +356,100 @@ export const TransferDialog = ({
         </Field>
         <p className="text-[12.5px] text-text-muted">Transferência não é receita nem despesa: não entra na DRE e não muda o saldo total.</p>
         <Footer onCancel={onClose} busy={busy} submitLabel="Transferir" />
+      </form>
+    </ModalShell>
+  );
+};
+
+// ─── Tabela de taxas (RN-21/RN-22) ────────────────────────────────────────────
+
+const pctInput = (value: number | null) => (value === null ? '' : String(value).replace('.', ','));
+const parsePct = (raw: string): number | null => {
+  const clean = raw.replace(',', '.').replace(/[^\d.]/g, '');
+  if (!clean) return null;
+  const value = Number(clean);
+  return Number.isFinite(value) ? Math.min(value, 99) : null;
+};
+
+/** Taxa paga pelo cliente por conta × forma × parcelas. Vazio = sem taxa. */
+export const FeesDialog = ({ open, accounts, onClose }: { open: boolean; accounts: FinanceAccount[]; onClose: () => void }) => {
+  const active = accounts.filter((item) => item.isActive);
+  const [accountId, setAccountId] = useState(0);
+  const [fees, setFees] = useState<FeeRow[]>([]);
+  const [pix, setPix] = useState('');
+  const [card, setCard] = useState<string[]>(Array(12).fill(''));
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setAccountId(active.find((item) => item.name.toLowerCase().includes('infinite'))?.id ?? active[0]?.id ?? 0);
+    setLoading(true);
+    void getSalePaymentOptions()
+      .then((data) => setFees(data.fees))
+      .catch(() => setFees([]))
+      .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    const of = (method: 'pix' | 'credit_card', installments: number) =>
+      fees.find((fee) => fee.accountId === accountId && fee.method === method && fee.installments === installments)?.feePct ?? null;
+    setPix(pctInput(of('pix', 1)));
+    setCard(Array.from({ length: 12 }, (_, index) => pctInput(of('credit_card', index + 1))));
+  }, [fees, accountId]);
+
+  const { busy, submit } = useSubmit(
+    async () => {
+      await savePaymentFees(accountId, 'pix', [{ installments: 1, feePct: parsePct(pix) }]);
+      await savePaymentFees(accountId, 'credit_card', card.map((value, index) => ({ installments: index + 1, feePct: parsePct(value) })));
+    },
+    'Taxas salvas.',
+    onClose
+  );
+
+  return (
+    <ModalShell open={open} title="Taxas de pagamento" onClose={onClose} panelClassName={clsx(MODAL_BG, 'w-[min(560px,94vw)]')}>
+      <form className="space-y-4" onSubmit={(event) => void submit(event)}>
+        <p className="text-[13px] text-text-secondary">
+          Percentual que o cliente paga a mais em cada forma de pagamento. A venda manual soma a taxa ao valor cobrado; o faturamento fica com o valor do pedido.
+        </p>
+        <Field label="Conta">
+          <select value={accountId} onChange={(event) => setAccountId(Number(event.target.value))} className={inputCls}>
+            {active.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {loading ? (
+          <div className="h-40 animate-pulse rounded-xl bg-white/[0.03]" />
+        ) : (
+          <>
+            <Field label="Pix (%)" hint="Vazio = sem taxa.">
+              <input value={pix} onChange={(event) => setPix(event.target.value)} inputMode="decimal" className={clsx(inputCls, 'sm:max-w-[140px]')} placeholder="0" />
+            </Field>
+            <div>
+              <span className="mb-1.5 block text-[13px] font-medium text-text-secondary">Cartão de crédito (%)</span>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {card.map((value, index) => (
+                  <label key={index} className="flex items-center gap-2">
+                    <span className="w-7 shrink-0 text-right text-[13px] tabular-nums text-text-muted">{index + 1}x</span>
+                    <input
+                      value={value}
+                      inputMode="decimal"
+                      placeholder="—"
+                      onChange={(event) => setCard((current) => current.map((item, i) => (i === index ? event.target.value : item)))}
+                      className={clsx(inputCls, 'h-9 px-2 text-center')}
+                      aria-label={`Taxa do cartão em ${index + 1}x`}
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+        <Footer onCancel={onClose} busy={busy} submitLabel="Salvar taxas" />
       </form>
     </ModalShell>
   );

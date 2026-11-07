@@ -196,6 +196,17 @@ export const ROUTE_REQUIREMENTS: Record<string, RouteRequirement> = {
   '/finance/create_recurrence': any('create', 'expenses'),
   '/finance/update_recurrence': any('edit', 'expenses'),
   '/finance/end_recurrence': any('delete', 'expenses'),
+  // Contas a receber (fiado)
+  '/finance/list_receivables': any('view', 'receivables'),
+  '/finance/get_receivable_receipts': any('view', 'receivables'),
+  '/finance/get_receivable_alerts': any('view', 'receivables'),
+  '/finance/find_manual_sale': any('view', 'receivables'),
+  '/finance/receive_receivable': any('create', 'receivables').concat(any('edit', 'receivables')),
+  '/finance/undo_receivable_receipt': any('delete', 'receivables'),
+  '/finance/mark_sale_fiado': any('edit', 'receivables'),
+  // Taxas: a venda manual lê; quem mexe em configurações financeiras edita.
+  '/finance/get_sale_payment_options': [...any('create', 'orders'), ...any('view', 'goals', 'accounts', 'receivables')],
+  '/finance/save_payment_fees': any('edit', 'goals'),
   // Orçamento
   '/finance/get_budget': any('view', 'budget'),
   '/finance/save_budget': any('edit', 'budget'),
