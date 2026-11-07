@@ -6,7 +6,7 @@ import {
   notifyUnauthorized,
   websiteBackendHost
 } from '@/lib/api';
-import type { PartnerProfileType } from '@/services/athletes.service';
+import { normalizeProfileType, type PartnerProfileType } from '@/services/athletes.service';
 
 const GET_PARTNER_PAYMENT_PRODUCTS_ENDPOINT = `${websiteBackendHost}/contacts/get_partner_payment_products`;
 
@@ -287,9 +287,6 @@ const pickDate = (record: Record<string, unknown>, keys: string[]): string | nul
   }
   return null;
 };
-
-const normalizeProfileType = (value: unknown): PartnerProfileType =>
-  value === 'influencer' ? 'influencer' : 'athlete';
 
 const mapPartnerPaymentProduct = (record: Record<string, unknown>): PartnerPaymentProduct => ({
   productId: pickString(record, ['product_id']),

@@ -27,6 +27,8 @@ import { getCurrentUserId } from '@/lib/api';
 import {
   Athlete,
   AthleteLead,
+  PARTNER_PROFILE_TYPES,
+  PARTNER_TYPE_LABELS,
   PartnerProfileType,
   createPartnerWithProducts,
   deleteAthlete,
@@ -800,13 +802,11 @@ const AthletesPage = () => {
   );
 
   const partnerTypeCounts = useMemo(() => {
-    let athleteCount = 0;
-    let influencerCount = 0;
+    const counts = Object.fromEntries(PARTNER_PROFILE_TYPES.map((type) => [type, 0])) as Record<PartnerProfileType, number>;
     athletes.forEach((athlete) => {
-      if (athlete.profileType === 'influencer') influencerCount += 1;
-      else athleteCount += 1;
+      counts[athlete.profileType] += 1;
     });
-    return { athleteCount, influencerCount };
+    return counts;
   }, [athletes]);
 
   const brandFilterOptions = useMemo<SelectDropdownOption[]>(
@@ -1129,7 +1129,7 @@ const AthletesPage = () => {
     </Button>
   );
 
-  const pageDescription = 'Atletas e influenciadores patrocinados, permutas de produtos e vendas geradas.';
+  const pageDescription = 'Atletas, influenciadores, anúncios, site e afiliados: permutas de produtos e vendas geradas.';
 
   const openDeactivate = (row: Athlete) => {
     setDeleteError(null);
@@ -1164,8 +1164,7 @@ const AthletesPage = () => {
 
   const profileTypeItems: Array<{ value: '' | PartnerProfileType; label: string; count: number }> = [
     { value: '', label: 'Todos', count: athletes.length },
-    { value: 'athlete', label: 'Atletas', count: partnerTypeCounts.athleteCount },
-    { value: 'influencer', label: 'Influenciadores', count: partnerTypeCounts.influencerCount }
+    ...PARTNER_PROFILE_TYPES.map((type) => ({ value: type, label: PARTNER_TYPE_LABELS[type].plural, count: partnerTypeCounts[type] }))
   ];
 
   return (
@@ -1347,7 +1346,7 @@ const AthletesPage = () => {
             <p className="mt-1 text-sm text-text-secondary">
               {athletes.length
                 ? 'Ajuste a busca ou os filtros aplicados.'
-                : 'Cadastre um atleta ou influenciador patrocinado para começar.'}
+                : 'Cadastre um parceiro (atleta, influenciador, anúncios, site ou afiliado) para começar.'}
             </p>
           </div>
         )}
@@ -1361,7 +1360,7 @@ const AthletesPage = () => {
       >
         <form onSubmit={handleFormSubmit} className="space-y-6">
           <p className="text-sm text-text-secondary">
-            Cadastre um parceiro patrocinado (atleta ou influenciador) e as marcas entregues em permuta.
+            Cadastre um parceiro (atleta, influenciador, anúncios, site ou afiliado) e as marcas entregues em permuta.
           </p>
 
           {formError ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{formError}</p> : null}
@@ -1371,13 +1370,8 @@ const AthletesPage = () => {
             {editingAthlete ? (
               <p className="text-sm text-text-primary">{getPartnerTypeLabel(formState.profileType)}</p>
             ) : (
-              <div className="flex items-center gap-1" role="radiogroup" aria-label="Tipo de parceiro">
-                {(
-                  [
-                    { value: 'athlete', label: 'Atleta' },
-                    { value: 'influencer', label: 'Influenciador' }
-                  ] as const
-                ).map((option) => (
+              <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Tipo de parceiro">
+                {PARTNER_PROFILE_TYPES.map((type) => ({ value: type, label: PARTNER_TYPE_LABELS[type].label })).map((option) => (
                   <button
                     key={option.value}
                     type="button"

@@ -39,10 +39,21 @@ const LINK_SALE_TO_PARTNER_MANUAL_ENDPOINT = `${websiteBackendHost}/contacts/lin
 
 const GET_CLIENT_SALE_ORDERS_ENDPOINT = `${websiteBackendHost}/contacts/get_client_sale_orders`;
 
-export type PartnerProfileType = 'athlete' | 'influencer';
+/** Tipos de parceiro, na ordem das abas e do formulário (enum contacts.athlete_profile_type). */
+export const PARTNER_PROFILE_TYPES = ['athlete', 'influencer', 'ads', 'site', 'affiliate'] as const;
 
-const normalizeProfileType = (value: unknown): PartnerProfileType =>
-  value === 'influencer' ? 'influencer' : 'athlete';
+export type PartnerProfileType = (typeof PARTNER_PROFILE_TYPES)[number];
+
+export const PARTNER_TYPE_LABELS: Record<PartnerProfileType, { label: string; plural: string }> = {
+  athlete: { label: 'Atleta', plural: 'Atletas' },
+  influencer: { label: 'Influenciador', plural: 'Influenciadores' },
+  ads: { label: 'Anúncios (ADS)', plural: 'Anúncios (ADS)' },
+  site: { label: 'Site', plural: 'Site' },
+  affiliate: { label: 'Afiliado', plural: 'Afiliados' }
+};
+
+export const normalizeProfileType = (value: unknown): PartnerProfileType =>
+  PARTNER_PROFILE_TYPES.find((type) => type === value) ?? 'athlete';
 
 export interface Athlete {
   id: string;
