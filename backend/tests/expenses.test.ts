@@ -101,6 +101,7 @@ const expense = (overrides: Partial<ExpenseRow>): ExpenseRow => ({
   attachments_count: 0,
   partner_id: null,
   created_by_email: null,
+  purchase_order_id: null,
   ...overrides,
 });
 

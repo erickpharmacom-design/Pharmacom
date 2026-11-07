@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useAccess } from '@/hooks/useAccess';
 import clsx from 'clsx';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { Target } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import FinanceGoalsDialog from '@/pages/finance/FinanceGoalsDialog';
+import { getFinanceGoals, type FinanceGoals } from '@/services/finance-reports.service';
 import { GLASS_DIVIDER, GLASS_INPUT } from '@/styles/glass';
 import { saveTaxRate, type IncomeStatement, type IncomeStatementLines } from '@/services/income-statement.service';
 import { dashboardKeys, errorMessage, useIncomeStatement } from '../dashboardQueries';
@@ -27,20 +30,25 @@ interface Line {
 
 const NET_REVENUE: Line[] = [
   { key: 'grossRevenue', label: 'Receita bruta (faturamento)', kind: 'base', info: INFO.dreGrossRevenue },
-  { key: 'taxes', label: 'Impostos sobre vendas', kind: 'deduction', info: INFO.dreTaxes },
   { key: 'refunds', label: 'Devoluções', kind: 'deduction', info: INFO.dreRefunds },
   { key: 'discounts', label: 'Descontos incondicionais', kind: 'deduction', info: INFO.discounts },
+  { key: 'taxes', label: 'Impostos sobre vendas', kind: 'deduction', info: INFO.dreTaxes },
   { key: 'netRevenue', label: 'Receita líquida', kind: 'result', info: INFO.dreNetRevenue },
 ];
 
-const OPERATING_RESULT: Line[] = [
+const RESULT: Line[] = [
   { key: 'netRevenue', label: 'Receita líquida', kind: 'base', info: INFO.dreNetRevenue },
-  { key: 'cmv', label: 'CMV', kind: 'deduction', info: INFO.cmv },
+  { key: 'cmv', label: 'CMV', kind: 'deduction', info: INFO.dreCmv },
+  { key: 'cmvExtra', label: 'Perdas de estoque', kind: 'deduction', info: INFO.dreCmvExtra },
   { key: 'grossProfit', label: 'Lucro bruto', kind: 'subtotal', info: INFO.dreGrossProfit },
-  { key: 'operatingExpenses', label: 'Despesas operacionais', kind: 'group', info: INFO.dreOperatingExpenses },
-  { key: 'labelCosts', label: 'Etiquetas do Melhor Envio', kind: 'item' },
-  { key: 'partnerPayments', label: 'Pagamentos a parceiros', kind: 'item' },
-  { key: 'operatingResult', label: 'Resultado operacional', kind: 'result', info: INFO.dreOperatingResult },
+  { key: 'opex', label: 'Despesas operacionais', kind: 'group', info: INFO.dreOperatingExpenses },
+  { key: 'marketing', label: 'Marketing (com parceiros)', kind: 'item' },
+  { key: 'commercial', label: 'Comercial', kind: 'item' },
+  { key: 'operational', label: 'Operacional (com etiquetas)', kind: 'item' },
+  { key: 'administrative', label: 'Administrativo', kind: 'item' },
+  { key: 'ebitda', label: 'EBITDA', kind: 'subtotal', info: INFO.dreEbitda },
+  { key: 'financial', label: 'Despesas financeiras', kind: 'deduction', info: INFO.dreFinancial },
+  { key: 'result', label: 'Resultado gerencial', kind: 'result', info: INFO.dreOperatingResult },
 ];
 
 const SUBTRACTS: LineKind[] = ['deduction', 'group', 'item'];
@@ -60,7 +68,7 @@ const StatementRow = ({ line, value, grossRevenue }: { line: Line; value: number
   const { kind } = line;
   const shown = SUBTRACTS.includes(kind) && value !== 0 ? -value : value;
   const isResult = kind === 'result';
-  const isFinal = isResult && line.key === 'operatingResult';
+  const isFinal = isResult && line.key === 'result';
   const tone = isFinal ? (value > 0 ? 'text-ok' : value < 0 ? 'text-danger' : 'text-text-primary') : value < 0 && isResult ? 'text-danger' : null;
 
   return (
@@ -112,7 +120,7 @@ const StatementRow = ({ line, value, grossRevenue }: { line: Line; value: number
 };
 
 // As duas colunas têm a mesma altura e o resultado fica no pé de cada uma: "Receita líquida" e
-// "Resultado operacional" alinham na mesma linha mesmo com quantidades de itens diferentes.
+// "Resultado gerencial" alinham na mesma linha mesmo com quantidades de itens diferentes.
 const Statement = ({ index, title, lines, totals }: { index: string; title: string; lines: Line[]; totals: IncomeStatementLines }) => (
   <div className="flex min-w-0 flex-1 flex-col">
     <div className="mb-3 flex items-center gap-2.5">
@@ -145,7 +153,9 @@ const Statement = ({ index, title, lines, totals }: { index: string; title: stri
 );
 
 const rateLabel = (month: IncomeStatement['months'][number]) =>
-  month.taxRateSource === 'month'
+  month.taxSource === 'das'
+    ? 'DAS lançado'
+    : month.taxRateSource === 'month'
     ? pct(month.taxRatePct, 2)
     : month.taxRateSource === 'previous'
       ? `${pct(month.taxRatePct, 2)} (estimada)`
@@ -259,21 +269,85 @@ const TaxRateEditor = ({ statement }: { statement: IncomeStatement }) => {
   );
 };
 
-/** DRE do período em dois visores: até a receita líquida e até o resultado operacional. */
+const money = (value: number | null) => (value === null ? '—' : brl(value));
+const percent = (value: number | null) => (value === null ? '—' : pct(value, 1));
+
+/** Indicadores do período (RN-72), comparados com as metas quando houver (RN-111). */
+const Indicators = ({ totals, goals }: { totals: IncomeStatement['totals']; goals: FinanceGoals | undefined }) => {
+  const items: Array<{ label: string; value: string; info: string; goal?: string; bad?: boolean }> = [
+    {
+      label: 'Margem bruta',
+      value: percent(totals.grossMarginPct),
+      info: INFO.dreGrossProfit,
+      goal: goals?.grossMarginMin != null ? `meta ${pct(goals.grossMarginMin, 1)}` : undefined,
+      bad: goals?.grossMarginMin != null && totals.grossMarginPct !== null && totals.grossMarginPct < goals.grossMarginMin
+    },
+    {
+      label: 'Margem EBITDA',
+      value: percent(totals.ebitdaMarginPct),
+      info: INFO.dreEbitda,
+      goal: goals?.ebitdaMarginMin != null ? `meta ${pct(goals.ebitdaMarginMin, 1)}` : undefined,
+      bad: goals?.ebitdaMarginMin != null && totals.ebitdaMarginPct !== null && totals.ebitdaMarginPct < goals.ebitdaMarginMin
+    },
+    { label: 'Margem de resultado', value: percent(totals.resultMarginPct), info: INFO.dreOperatingResult },
+    { label: 'Margem de contribuição', value: percent(totals.contributionMarginPct), info: INFO.dreContribution },
+    { label: 'Ponto de equilíbrio', value: money(totals.breakEven), info: INFO.dreBreakEven },
+    {
+      label: 'MER',
+      value: totals.mer === null ? '—' : totals.mer.toLocaleString('pt-BR', { maximumFractionDigits: 2 }),
+      info: INFO.dreMer,
+      goal: goals?.merMin != null ? `meta ${goals.merMin.toLocaleString('pt-BR')}` : undefined,
+      bad: goals?.merMin != null && totals.mer !== null && totals.mer < goals.merMin
+    },
+    {
+      label: 'CAC',
+      value: money(totals.cac),
+      info: INFO.dreCac,
+      goal: goals?.cacMax != null ? `limite ${brl(goals.cacMax)}` : undefined,
+      bad: goals?.cacMax != null && totals.cac !== null && totals.cac > goals.cacMax
+    },
+    { label: 'Ticket médio', value: money(totals.avgTicket), info: INFO.avgTicket }
+  ];
+  return (
+    <div className={clsx('mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t pt-4 sm:grid-cols-4', GLASS_DIVIDER)}>
+      {items.map((item) => (
+        <div key={item.label} className="min-w-0">
+          <span className="flex items-center text-[12px] text-text-muted">
+            {item.label}
+            <QuietInfo text={item.info} />
+          </span>
+          <span className={clsx('block text-[16px] font-semibold tabular-nums', item.bad ? 'text-danger' : 'text-text-primary')}>{item.value}</span>
+          {item.goal && <span className={clsx('text-[11.5px]', item.bad ? 'text-danger' : 'text-text-muted')}>{item.goal}</span>}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+/** DRE gerencial do período em dois visores: até a receita líquida e até o resultado (RN-70 a RN-73). */
 const IncomeStatementPanel = ({ period }: { period: Period }) => {
-  const canEditRate = useAccess().can('dre', 'edit');
+  const { can } = useAccess();
+  const canEditRate = can('dre', 'edit');
+  const [goalsOpen, setGoalsOpen] = useState(false);
   const { data, error, isPending, refetch } = useIncomeStatement(period.startDate, period.endDate);
-  const missingRate = data?.months.some((month) => month.taxRateSource === 'missing');
-  const estimatedRate = data?.months.some((month) => month.taxRateSource === 'previous');
+  const goals = useQuery({ queryKey: ['finance', 'goals'], queryFn: getFinanceGoals, staleTime: 5 * 60_000 });
+  const estimatedMonths = data?.months.filter((month) => month.taxSource !== 'das') ?? [];
+  const missingRate = estimatedMonths.some((month) => month.taxRateSource === 'missing');
+  const estimatedRate = estimatedMonths.some((month) => month.taxRateSource === 'previous');
 
   return (
     <Panel>
       <PanelHeader
         title="Demonstrativo de resultado"
-        subtitle="Valores e percentuais sobre a receita bruta"
+        subtitle="Gerencial, por competência · percentuais sobre a receita bruta"
         info={INFO.dre}
         action={
-          <span className="rounded-lg bg-white/[0.04] px-2.5 py-1 text-[12.5px] tabular-nums text-text-secondary">{periodLabel(period)}</span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setGoalsOpen(true)}>
+              <Target className="h-3.5 w-3.5" /> Metas
+            </Button>
+            <span className="rounded-lg bg-white/[0.04] px-2.5 py-1 text-[12.5px] tabular-nums text-text-secondary">{periodLabel(period)}</span>
+          </div>
         }
       />
       {isPending ? (
@@ -285,8 +359,8 @@ const IncomeStatementPanel = ({ period }: { period: Period }) => {
           {(missingRate || estimatedRate) && (
             <p className="mb-3 rounded-lg bg-warn/10 px-3 py-2 text-[12.5px] text-warn">
               {missingRate
-                ? 'Falta informar a alíquota de impostos: sem ela, os impostos ficam zerados e a receita líquida aparece maior do que é.'
-                : 'Algum mês ainda não tem alíquota: o painel usou a do último mês informado.'}
+                ? 'Mês sem DAS lançado e sem alíquota: os impostos ficam zerados e a receita líquida aparece maior do que é. Lance o DAS em Despesas ou informe a alíquota.'
+                : 'Algum mês ainda não tem DAS lançado nem alíquota própria: o painel usou a alíquota do último mês informado.'}
             </p>
           )}
           <div className={'grid grid-cols-1 lg:grid-cols-2 lg:divide-x lg:divide-white/[0.06]'}>
@@ -294,12 +368,14 @@ const IncomeStatementPanel = ({ period }: { period: Period }) => {
               <Statement index="01" title="Formação da receita líquida" lines={NET_REVENUE} totals={data.totals} />
             </div>
             <div className={clsx('flex flex-col border-t pt-6 lg:border-t-0 lg:pl-8 lg:pt-0', GLASS_DIVIDER)}>
-              <Statement index="02" title="Resultado operacional" lines={OPERATING_RESULT} totals={data.totals} />
+              <Statement index="02" title="Resultado gerencial" lines={RESULT} totals={data.totals} />
             </div>
           </div>
+          <Indicators totals={data.totals} goals={goals.data} />
           {canEditRate && <TaxRateEditor statement={data} />}
         </>
       ) : null}
+      <FinanceGoalsDialog open={goalsOpen} canEdit={can('goals', 'edit')} onClose={() => setGoalsOpen(false)} />
     </Panel>
   );
 };

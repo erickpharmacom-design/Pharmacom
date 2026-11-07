@@ -90,6 +90,8 @@ export const inventoryRoutes: FastifyPluginAsync<InventoryRoutesOptions> = async
       }
       // A listagem de produtos mostra o estoque.
       cache.invalidate('products:');
+      // Perda ou ajuste de saída vira CMV extra na DRE (RN-64).
+      cache.invalidate('income-statement:');
       return { success: true, message: 'Movimentação de estoque realizada com sucesso.', payload: [row] };
     },
   );

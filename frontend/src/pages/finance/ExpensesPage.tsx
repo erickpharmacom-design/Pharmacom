@@ -134,13 +134,14 @@ const Payables = () => {
           <ul className="divide-y divide-white/[0.06]">
             {visible.map((item) => {
               const partner = item.source === 'partner';
+              const locked = partner || item.purchaseOrderId !== null;
               const tag = installmentTag(item.recurrenceSeq, item.recurrenceTotal);
               return (
                 <li key={`${item.source}-${item.id}`} className="flex items-center gap-3 py-2.5">
                   <span className="w-12 shrink-0 text-[13px] tabular-nums text-text-muted">{item.dueDate.slice(8, 10)}/{item.dueDate.slice(5, 7)}</span>
                   <button
                     type="button"
-                    disabled={partner}
+                    disabled={locked}
                     onClick={() => setOpened(item.id)}
                     className="min-w-0 flex-1 text-left disabled:cursor-default"
                   >
@@ -154,6 +155,7 @@ const Payables = () => {
                       {[
                         categoryLabel(item.category),
                         partner ? 'pagamento a parceiro' : null,
+                        item.purchaseOrderId ? `compra #${item.purchaseOrderId}` : null,
                         item.competenceMonth !== item.dueDate.slice(0, 7) ? `competência ${monthShort(item.competenceMonth)}` : null,
                         item.counterparty && !partner ? item.counterparty : null,
                         item.accountName
@@ -176,7 +178,7 @@ const Payables = () => {
                     </span>
                   </span>
                   <span className="w-16 shrink-0 text-right">
-                    {!partner && item.status !== 'paid' && canPay && (
+                    {!locked && item.status !== 'paid' && canPay && (
                       <Button variant="secondary" size="sm" onClick={() => setPaying(item)}>
                         Pagar
                       </Button>

@@ -233,9 +233,9 @@ export interface AnalyticsRepository {
   abcProductRows(range: DateRange): Promise<AbcProductRow[]>;
 }
 
-// CMV pelo custo de cadastro do produto, como na DRE (income-statement.ts).
+// CMV pelo custo gravado no item (PEPS, RN-62); sem custo gravado, o do cadastro. Como na DRE.
 const ORDER_CMV = `
-  select soi.sale_order_id, sum(soi.quantity * coalesce(pr.cost_price, 0)) as cmv
+  select soi.sale_order_id, sum(coalesce(soi.cmv_cost, soi.quantity * coalesce(pr.cost_price, 0))) as cmv
     from orders.sale_order_items soi
     left join catalog.products pr on pr.id = soi.product_id
    group by soi.sale_order_id`;

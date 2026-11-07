@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, HandCoins, PackageX, PiggyBank, Receipt, TrendingDown, Wallet, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, HandCoins, Landmark, PackageX, PiggyBank, Receipt, Target, TrendingDown, Wallet, type LucideIcon } from 'lucide-react';
 import { getCurrentUserId } from '@/lib/api';
 import { useAccess } from '@/hooks/useAccess';
 import { getBudget, getExpenseAlerts } from '@/services/expenses.service';
 import { getReceivableAlerts } from '@/services/receivables.service';
+import { getCashAlerts, getResultAlerts } from '@/services/finance-reports.service';
 import { categoryLabel, monthShort } from '@/pages/finance/expenses';
 import { getAlertReads, markAlertsRead, SEED_SIGNATURE, type AlertReadItem, type AlertReadsState } from '@/services/alerts.service';
 import { LOW_BALANCE } from '../MelhorEnvioBalanceCard';
@@ -38,6 +39,11 @@ export const useAttentionAlerts = () => {
   const fiado = useQuery({ queryKey: ['finance', 'receivable-alerts'], queryFn: getReceivableAlerts, enabled: seesReceivables, staleTime: 5 * 60_000 });
   const expenses = useQuery({ queryKey: ['finance', 'expense-alerts'], queryFn: getExpenseAlerts, enabled: seesExpenses, staleTime: 5 * 60_000 });
   const budget = useQuery({ queryKey: ['finance', 'budget', 'current'], queryFn: () => getBudget(), enabled: seesBudget, staleTime: 5 * 60_000 });
+  // Metas (RN-112): margem/CAC/MER para quem vê a DRE; alertas de caixa só para quem vê o caixa.
+  const seesDre = ready && can('dre');
+  const seesCash = ready && can('cash');
+  const resultAlerts = useQuery({ queryKey: ['finance', 'result-alerts'], queryFn: getResultAlerts, enabled: seesDre, staleTime: 10 * 60_000 });
+  const cashAlerts = useQuery({ queryKey: ['finance', 'cash-alerts'], queryFn: getCashAlerts, enabled: seesCash, staleTime: 10 * 60_000 });
 
   const alerts = useMemo<AttentionAlert[]>(() => {
     const list: AttentionAlert[] = [];
@@ -177,8 +183,20 @@ export const useAttentionAlerts = () => {
         to: '/finance/budget'
       });
     }
+    for (const alert of [...(seesCash ? cashAlerts.data ?? [] : []), ...(seesDre ? resultAlerts.data ?? [] : [])]) {
+      list.push({
+        key: `finance-${alert.key}`,
+        signature: `finance:${alert.key}:${alert.value}`,
+        icon: alert.to.startsWith('/finance/cash') ? Landmark : Target,
+        label: alert.label,
+        detail: alert.detail,
+        value: alert.value,
+        tone: alert.severity === 'danger' ? 'danger' : 'warn',
+        to: alert.to
+      });
+    }
     return list;
-  }, [scoreboard.data, crm.data, balance.data, balance.error, seesExpenses, expenses.data, seesBudget, budget.data, seesReceivables, fiado.data]);
+  }, [scoreboard.data, crm.data, balance.data, balance.error, seesExpenses, expenses.data, seesBudget, budget.data, seesReceivables, fiado.data, seesCash, cashAlerts.data, seesDre, resultAlerts.data]);
 
   return {
     alerts,
@@ -191,7 +209,9 @@ export const useAttentionAlerts = () => {
       ready &&
       !(seesExpenses && expenses.isPending) &&
       !(seesBudget && budget.isPending) &&
-      !(seesReceivables && fiado.isPending)
+      !(seesReceivables && fiado.isPending) &&
+      !(seesCash && cashAlerts.isPending) &&
+      !(seesDre && resultAlerts.isPending)
   };
 };
 

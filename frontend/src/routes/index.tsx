@@ -6,6 +6,8 @@ import AthletesPage from '@/pages/athletes/AthletesPage';
 import InventoryPage from '@/pages/inventory/InventoryPage';
 import OrdersPage from '@/pages/orders/OrdersPage';
 import PurchaseOrdersPage from '@/pages/purchases/PurchaseOrdersPage';
+import CashPage from '@/pages/finance/CashPage';
+import AccountingExportPage from '@/pages/finance/AccountingExportPage';
 import ClientsPage from '@/pages/contacts/ClientsPage';
 import SuppliersPage from '@/pages/contacts/SuppliersPage';
 import SettingsPage from '@/pages/settings/SettingsPage';
@@ -49,6 +51,8 @@ const Router = () => {
         { path: '/finance/expenses', element: <RequireArea area="expenses"><ExpensesPage /></RequireArea> },
         { path: '/finance/budget', element: <RequireArea area="budget"><BudgetPage /></RequireArea> },
         { path: '/finance/receivables', element: <RequireArea area="receivables"><ReceivablesPage /></RequireArea> },
+        { path: '/finance/cash', element: <RequireArea area="cash"><CashPage /></RequireArea> },
+        { path: '/finance/export', element: <RequireArea area="accounting_export"><AccountingExportPage /></RequireArea> },
         { path: '/shipping', element: <RequireArea area="shipping"><ShippingPage /></RequireArea> }
       ]
     }
