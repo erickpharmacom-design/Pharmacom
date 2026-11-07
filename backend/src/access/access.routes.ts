@@ -1,0 +1,153 @@
+import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import type { SessionValidator } from '../auth/session-validator.js';
+import type { TtlCache } from '../cache/ttl-cache.js';
+import { sendDbError } from '../http/db-errors.js';
+import { requireClientId, requireSession } from '../http/guards.js';
+import { READ_RATE_LIMIT, WRITE_RATE_LIMIT } from '../http/route-schemas.js';
+import type { AccessRepository } from './access.repository.js';
+import {
+  ACTIONS,
+  AREA_KEYS,
+  AREAS,
+  type AreaPermissions,
+  effectivePermissions,
+  type EffectivePermissions,
+  isAllowed,
+  normalizePermissions,
+  ROUTE_REQUIREMENTS,
+} from './areas.js';
+
+const ACCESS_TTL_MS = 30_000;
+const WEBSITE = '/website';
+// Login, renovação e logout não têm usuário ainda.
+const PUBLIC_PREFIXES = ['/website/users/'];
+
+export interface ResolvedAccess {
+  isOwner: boolean;
+  permissions: EffectivePermissions;
+}
+
+export function createAccessResolver(repo: AccessRepository, cache: TtlCache) {
+  return {
+    resolve: (userId: string) =>
+      cache.get<ResolvedAccess>(`access:${userId}`, ACCESS_TTL_MS, async () => {
+        const access = await repo.userAccess(userId);
+        return { isOwner: access.is_owner, permissions: effectivePermissions(access.is_owner, access.rows) };
+      }),
+    forget: (userId: string) => cache.invalidate(`access:${userId}`),
+  };
+}
+
+export type AccessResolver = ReturnType<typeof createAccessResolver>;
+
+const FORBIDDEN = { success: false, message: 'Você não tem permissão para esta ação. Fale com o proprietário.' };
+
+/**
+ * Guard de permissão (RN-04): roda depois da sessão de cada rota de /website e recusa com 403
+ * quando o usuário não tem a área e a ação que a rota exige. Rota sem regra também é recusada.
+ */
+export function registerPermissionGuard(app: FastifyInstance, resolver: AccessResolver) {
+  app.addHook('preHandler', async (request, reply) => {
+    const url = request.routeOptions.url ?? '';
+    if (!url.startsWith(`${WEBSITE}/`) || PUBLIC_PREFIXES.some((prefix) => url.startsWith(prefix))) return;
+
+    const requirement = ROUTE_REQUIREMENTS[url.slice(WEBSITE.length)];
+    if (!requirement) {
+      request.log.error({ url }, 'rota sem regra de permissão');
+      return reply.code(403).send(FORBIDDEN);
+    }
+    const userId = request.sessionUserId;
+    if (!userId) return reply.code(401).send({ success: false, message: 'Sessão expirada. Faça login novamente.' });
+    if (requirement === 'session') return;
+
+    const access = await resolver.resolve(userId);
+    if (!isAllowed(requirement, access.isOwner, access.permissions)) return reply.code(403).send(FORBIDDEN);
+  });
+}
+
+export interface AccessRoutesOptions {
+  repo: AccessRepository;
+  resolver: AccessResolver;
+  clientId: string;
+  sessions: SessionValidator;
+}
+
+const uuid = { type: 'string', pattern: '^[0-9a-fA-F-]{36}$' };
+const areaPermissions = {
+  type: 'object',
+  required: [...ACTIONS],
+  additionalProperties: false,
+  properties: Object.fromEntries(ACTIONS.map((action) => [action, { type: 'boolean' }])),
+};
+
+const areasCatalog = AREAS.map(({ key, label, group, defaults }) => ({ key, label, group, defaults }));
+
+export const accessRoutes: FastifyPluginAsync<AccessRoutesOptions> = async (app, { repo, resolver, clientId, sessions }) => {
+  app.addHook('onRequest', requireClientId(clientId));
+  app.addHook('preValidation', requireSession(sessions));
+
+  // O que o usuário logado pode fazer: o front usa para mostrar menus, telas e botões.
+  app.post('/access/me', { config: READ_RATE_LIMIT }, async (request, reply) => {
+    try {
+      const access = await resolver.resolve(request.sessionUserId!);
+      return { success: true, user_id: request.sessionUserId, is_owner: access.isOwner, permissions: access.permissions, areas: areasCatalog };
+    } catch (error) {
+      return sendDbError(reply, error);
+    }
+  });
+
+  // Só o proprietário (o guard confere): usuários com as permissões efetivas de cada área.
+  app.post('/access/list_users', { config: READ_RATE_LIMIT }, async (_request, reply) => {
+    try {
+      const users = await repo.listUsers();
+      return {
+        success: true,
+        areas: areasCatalog,
+        users: users.map(({ rows, ...user }) => ({
+          ...user,
+          permissions: effectivePermissions(user.is_owner, rows),
+          customized: rows.map((row) => row.area),
+        })),
+      };
+    } catch (error) {
+      return sendDbError(reply, error);
+    }
+  });
+
+  app.post<{ Body: { user_id: string; permissions: Record<string, AreaPermissions> } }>(
+    '/access/save_user_permissions',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['user_id', 'permissions'],
+          properties: {
+            user_id: uuid,
+            permissions: { type: 'object', minProperties: 1, additionalProperties: areaPermissions },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { user_id: userId, permissions } = request.body;
+      const unknown = Object.keys(permissions).filter((area) => !AREA_KEYS.has(area));
+      if (unknown.length) return reply.code(400).send({ success: false, message: `Área desconhecida: ${unknown.join(', ')}.` });
+
+      try {
+        const target = (await repo.listUsers()).find((user) => user.user_id === userId);
+        if (!target) return reply.code(404).send({ success: false, message: 'Usuário não encontrado.' });
+        if (target.is_owner) {
+          return reply.code(400).send({ success: false, message: 'O proprietário sempre tem acesso a tudo.' });
+        }
+        const normalized = Object.fromEntries(Object.entries(permissions).map(([area, value]) => [area, normalizePermissions(value)]));
+        await repo.savePermissions(userId, normalized, request.sessionUserId!);
+        resolver.forget(userId);
+        const access = await resolver.resolve(userId);
+        return { success: true, user_id: userId, permissions: access.permissions };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
+};

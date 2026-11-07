@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import clsx from 'clsx';
 import { navItems } from '@/constants/nav';
+import { PERMISSIONS_NAV_ITEM } from '@/hooks/useAccess';
 import AlertsBell from './AlertsBell';
 
-const titleFor = (pathname: string) => navItems.find((item) => pathname.startsWith(item.path))?.label ?? 'Pharmacom';
+const titleFor = (pathname: string) => [PERMISSIONS_NAV_ITEM, ...navItems].find((item) => pathname.startsWith(item.path))?.label ?? 'Pharmacom';
 
 /**
  * Barra de navegação do celular, como no iOS: com o título grande da página (PageHeader,

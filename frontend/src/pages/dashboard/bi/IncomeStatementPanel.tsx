@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAccess } from '@/hooks/useAccess';
 import clsx from 'clsx';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -249,6 +250,7 @@ const TaxRateEditor = ({ statement }: { statement: IncomeStatement }) => {
 
 /** DRE do período em dois visores: até a receita líquida e até o resultado operacional. */
 const IncomeStatementPanel = ({ period }: { period: Period }) => {
+  const canEditRate = useAccess().can('dre', 'edit');
   const { data, error, isPending, refetch } = useIncomeStatement(period.startDate, period.endDate);
   const missingRate = data?.months.some((month) => month.taxRateSource === 'missing');
   const estimatedRate = data?.months.some((month) => month.taxRateSource === 'previous');
@@ -284,7 +286,7 @@ const IncomeStatementPanel = ({ period }: { period: Period }) => {
               <Statement index="02" title="Resultado operacional" lines={OPERATING_RESULT} totals={data.totals} />
             </div>
           </div>
-          <TaxRateEditor statement={data} />
+          {canEditRate && <TaxRateEditor statement={data} />}
         </>
       ) : null}
     </Panel>
