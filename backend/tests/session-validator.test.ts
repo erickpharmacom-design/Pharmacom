@@ -107,3 +107,15 @@ test('peek só lê o cache, sem ir ao banco', async () => {
   assert.equal(validator.peek('tok'), null);
   assert.deepEqual(tokens, ['tok']);
 });
+
+test('forgetUser tira do cache todas as sessões do usuário (desativado)', async () => {
+  const { tokens, repo } = recordingRepo();
+  const validator = createSessionValidator(repo);
+  await validator.validate('tok-a');
+  await validator.validate('tok-b');
+  validator.forgetUser('u-1');
+  assert.equal(validator.peek('tok-a'), null);
+  assert.equal(validator.peek('tok-b'), null);
+  await validator.validate('tok-a');
+  assert.deepEqual(tokens, ['tok-a', 'tok-b', 'tok-a']);
+});

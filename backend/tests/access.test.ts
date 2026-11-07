@@ -56,6 +56,7 @@ test('basta uma das áreas da rota; "owner" só para o proprietário', () => {
 
 function makeAccessRepo(users: Record<string, { is_owner: boolean; rows: PermissionRow[] }>) {
   const saves: unknown[][] = [];
+  const activations: unknown[][] = [];
   const repo: AccessRepository = {
     userAccess: async (userId) => users[userId] ?? { is_owner: false, rows: [] },
     listUsers: async () =>
@@ -66,6 +67,9 @@ function makeAccessRepo(users: Record<string, { is_owner: boolean; rows: Permiss
         last_login_at: null,
         ...user,
       })),
+    setUserActive: async (...args) => {
+      activations.push(args);
+    },
     savePermissions: async (...args) => {
       saves.push(args);
       const [userId, permissions] = args;
@@ -74,7 +78,7 @@ function makeAccessRepo(users: Record<string, { is_owner: boolean; rows: Permiss
       );
     },
   };
-  return { repo, saves };
+  return { repo, saves, activations };
 }
 
 /** App com todas as rotas e o usuário da sessão trocado pelo informado. */
@@ -103,7 +107,7 @@ async function setup(sessionUser: string, users: Record<string, { is_owner: bool
     alertReads: stub,
     accessRepo: access.repo,
   });
-  return { app, saves: access.saves };
+  return { app, saves: access.saves, activations: access.activations };
 }
 
 const post = (app: Awaited<ReturnType<typeof setup>>['app'], url: string, payload: object = {}) =>
@@ -170,5 +174,25 @@ test('salvar recusa área desconhecida e não mexe no proprietário', async () =
   assert.equal((await post(app, '/access/save_user_permissions', { user_id: GABRIELA, permissions: { foo: perms } })).statusCode, 400);
   assert.equal((await post(app, '/access/save_user_permissions', { user_id: OWNER, permissions: { cash: perms } })).statusCode, 400);
   assert.equal(saves.length, 0);
+  await app.close();
+});
+
+test('desativar usuário: só o proprietário, nunca a si mesmo nem outro proprietário', async () => {
+  const OTHER_OWNER = '00000000-0000-0000-0000-00000000000c';
+  const users = {
+    [OWNER]: { is_owner: true, rows: [] },
+    [OTHER_OWNER]: { is_owner: true, rows: [] },
+    [GABRIELA]: { is_owner: false, rows: [] },
+  };
+  const asGabriela = await setup(GABRIELA, users);
+  assert.equal((await post(asGabriela.app, '/access/set_user_active', { user_id: OWNER, active: false })).statusCode, 403);
+  await asGabriela.app.close();
+
+  const { app, activations } = await setup(OWNER, users);
+  assert.equal((await post(app, '/access/set_user_active', { user_id: OWNER, active: false })).statusCode, 400);
+  assert.equal((await post(app, '/access/set_user_active', { user_id: OTHER_OWNER, active: false })).statusCode, 400);
+  const res = await post(app, '/access/set_user_active', { user_id: GABRIELA, active: false });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(activations, [[GABRIELA, false, OWNER]]);
   await app.close();
 });

@@ -54,6 +54,29 @@ test('permissões: proprietário, gravação por área e auditoria com antes/dep
     assert.deepEqual(audit[0].details.before, []);
     assert.equal(audit[1].details.before[0].can_edit, false);
     assert.equal(audit[1].details.after[0].can_edit, true);
+
+    // Desativar: usuário continua no banco, sessões abertas são revogadas, auditoria registra.
+    await db.query(
+      `insert into sessions_hub.sessions (user_id, access_token_hash, refresh_token_hash, expires_at) values ($1, 'a', 'r', now() + interval '1 day')`,
+      [cfo],
+    );
+    await repo.setUserActive(cfo, false, owner);
+    await repo.setUserActive(cfo, false, owner); // já inativo: não registra de novo
+    const { rows: state } = await db.query(
+      `select u.is_active, (select bool_and(is_revoked) from sessions_hub.sessions where user_id = u.id) as revoked
+         from sessions_hub.users u where u.id = $1`,
+      [cfo],
+    );
+    assert.deepEqual(state[0], { is_active: false, revoked: true });
+    await repo.setUserActive(cfo, true, owner);
+    const { rows: log } = await db.query(
+      `select details from hub.audit_log where entity = 'user' and entity_id = $1 order by id`,
+      [cfo],
+    );
+    assert.deepEqual(log.map((item) => item.details), [
+      { is_active: false, revoked_sessions: 1 },
+      { is_active: true, revoked_sessions: 0 },
+    ]);
   } finally {
     await db.query('rollback');
     db.release();

@@ -105,3 +105,8 @@ export const saveUserPermissions = async (userId: string, permissions: Permissio
   const data = await post('/access/save_user_permissions', { user_id: userId, permissions }, 'Falha ao salvar as permissões.');
   return readPermissions(data?.permissions);
 };
+
+/** Desativar bloqueia o login e encerra as sessões; o usuário nunca é apagado. */
+export const setUserActive = async (userId: string, active: boolean) => {
+  await post('/access/set_user_active', { user_id: userId, active }, active ? 'Falha ao reativar o usuário.' : 'Falha ao desativar o usuário.');
+};
