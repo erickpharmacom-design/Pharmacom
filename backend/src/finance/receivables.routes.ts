@@ -149,6 +149,21 @@ export const receivablesRoutes: FastifyPluginAsync<ReceivablesRoutesOptions> = a
     },
   );
 
+  app.post<{ Body: { q: string } }>(
+    '/finance/search_manual_sales',
+    {
+      config: READ_RATE_LIMIT,
+      schema: { body: { type: 'object', required: ['q'], properties: { q: { type: 'string', minLength: 1, maxLength: 80 } } } },
+    },
+    async (request, reply) => {
+      try {
+        return { success: true, sales: await repo.searchManualSales(request.body.q) };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
+
   // RN-35: corrige venda manual gravada como paga que ainda está em aberto.
   app.post<{ Body: { sale_order_id: number; due_date: string } }>(
     '/finance/mark_sale_fiado',

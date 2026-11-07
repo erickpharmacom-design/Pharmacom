@@ -201,6 +201,7 @@ export const ROUTE_REQUIREMENTS: Record<string, RouteRequirement> = {
   '/finance/get_receivable_receipts': any('view', 'receivables'),
   '/finance/get_receivable_alerts': any('view', 'receivables'),
   '/finance/find_manual_sale': any('view', 'receivables'),
+  '/finance/search_manual_sales': any('view', 'receivables'),
   '/finance/receive_receivable': any('create', 'receivables').concat(any('edit', 'receivables')),
   '/finance/undo_receivable_receipt': any('delete', 'receivables'),
   '/finance/mark_sale_fiado': any('edit', 'receivables'),

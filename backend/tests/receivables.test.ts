@@ -109,10 +109,13 @@ function makeReceivablesRepo() {
     undoReceipt: track('undoReceipt', 'deleted' as const),
     findManualSale: async (id: number) =>
       id === 50
-        ? { sale_order_id: 50, client_name: 'Ana', sale_date: '2026-10-20', total: 500, payment_method: 'Dinheiro', blocker: null }
+        ? { sale_order_id: 50, client_name: 'Ana', client_phone: null, products: null, sale_date: '2026-10-20', total: 500, payment_method: 'Dinheiro', blocker: null }
         : id === 51
-          ? { sale_order_id: 51, client_name: 'Bia', sale_date: '2026-10-20', total: 80, payment_method: 'pix', blocker: 'Esta venda já entrou no caixa de uma conta.' }
+          ? { sale_order_id: 51, client_name: 'Bia', client_phone: null, products: null, sale_date: '2026-10-20', total: 80, payment_method: 'pix', blocker: 'Esta venda já entrou no caixa de uma conta.' }
           : null,
+    searchManualSales: track('searchManualSales', [
+      { sale_order_id: 50, client_name: 'Ana', client_phone: '11999990000', sale_date: '2026-10-20', total: 500, payment_method: 'Dinheiro', products: 'Whey', blocker: null },
+    ]),
     markAsFiado: track('markAsFiado', 'marked' as const),
     processAcquisition: track('processAcquisition', undefined),
     fees: track('fees', fees),
@@ -178,5 +181,15 @@ test('taxas: Pix sem parcelas, parcela repetida recusada', async () => {
   assert.equal((await post('save_payment_fees', { account_id: 2, method: 'credit_card', rows: [{ installments: 2, fee_pct: 5.9 }] })).statusCode, 200);
   const options = await post('get_sale_payment_options');
   assert.deepEqual(options.json().accounts.map((item: { name: string }) => item.name), ['Mercado Pago', 'InfinitePay']);
+  await app.close();
+});
+
+test('busca de venda manual: repassa o termo e exige texto', async () => {
+  const { app, post, calls } = await setup();
+  assert.equal((await post('search_manual_sales', { q: '' })).statusCode, 400);
+  const res = await post('search_manual_sales', { q: 'ana' });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.json().sales[0].sale_order_id, 50);
+  assert.deepEqual(calls.find(([name]) => name === 'searchManualSales')![1], ['ana']);
   await app.close();
 });

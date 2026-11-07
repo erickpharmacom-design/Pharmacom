@@ -42,6 +42,9 @@ export interface ManualSaleInfo {
   sale_date: string;
   total: number;
   payment_method: string | null;
+  client_phone: string | null;
+  /** Nomes dos produtos, separados por vírgula. */
+  products: string | null;
   /** Por que não pode virar fiado; null se pode. */
   blocker: string | null;
 }
@@ -64,6 +67,8 @@ export interface ReceivablesRepository {
   receive(input: { receivable_id: number; account_id: number; amount: number; date: string }, userId: string): Promise<{ settled: boolean }>;
   undoReceipt(transactionId: number, userId: string): Promise<'deleted' | 'not_found'>;
   findManualSale(saleOrderId: number): Promise<ManualSaleInfo | null>;
+  /** Vendas manuais por número, telefone, nome do cliente ou produto (até 20). */
+  searchManualSales(term: string): Promise<ManualSaleInfo[]>;
   markAsFiado(saleOrderId: number, dueDate: string, userId: string): Promise<'marked' | 'blocked'>;
   /** Atribuição a parceiro depois de quitado (a função só atribui venda paga). Não lança. */
   processAcquisition(saleOrderId: number): Promise<void>;
@@ -117,6 +122,52 @@ async function setPaid(db: PoolClient, receivableId: number, paidOn: string | nu
     await db.query('update finance.receivables set settled_at = null where id = $1', [receivableId]);
   }
 }
+
+type SaleLookupRow = ManualSaleInfo & {
+  source: string | null;
+  payment_status: string;
+  include_delivery: boolean | null;
+  has_inflow: boolean;
+  has_receivable: boolean;
+  so_status: string;
+};
+
+// Venda + último pagamento + o que impede virar fiado (RN-35).
+const SALE_LOOKUP = `
+  select so.id::int as sale_order_id, c.full_name as client_name, c.phone as client_phone,
+         to_char((so.created_at at time zone 'America/Sao_Paulo')::date, 'YYYY-MM-DD') as sale_date, so.total_amount::float8 as total,
+         p.payment_method, p.request_payload->>'source' as source, p.payment_status, p.include_delivery,
+         so.status as so_status,
+         (select string_agg(pr.name, ', ' order by soi.id) from orders.sale_order_items soi
+            join catalog.products pr on pr.id = soi.product_id where soi.sale_order_id = so.id) as products,
+         exists (select 1 from finance.transactions t where t.reference_type = 'sale_payment' and t.reference_id = p.id) as has_inflow,
+         exists (select 1 from finance.receivables r where r.sale_order_id = so.id) as has_receivable
+    from orders.sale_orders so
+    join lateral (
+      select * from orders.abacatepay_payments x where x.sale_order_id = so.id order by x.id desc limit 1
+    ) p on true
+    left join contacts.clients c on c.id = so.client_id`;
+
+const toSaleInfo = (row: SaleLookupRow): ManualSaleInfo => ({
+  sale_order_id: row.sale_order_id,
+  client_name: row.client_name,
+  client_phone: row.client_phone,
+  sale_date: row.sale_date,
+  total: row.total,
+  payment_method: row.payment_method,
+  products: row.products,
+  blocker: !row.source?.startsWith('manual_sale')
+    ? 'Só venda manual pode virar fiado.'
+    : row.has_receivable
+      ? 'Esta venda já está em contas a receber.'
+      : row.include_delivery
+        ? 'Venda com entrega não pode virar fiado.'
+        : row.payment_status !== 'paid' || row.so_status !== 'paid'
+          ? 'A venda não está como paga.'
+          : row.has_inflow
+            ? 'Esta venda já entrou no caixa de uma conta.'
+            : null,
+});
 
 /** Fiados em aberto que vencem até a data (inclusive): sino e lembrete diário. */
 export async function listOpenFiadoDueBy(db: Pick<Pool, 'query'>, date: string): Promise<FiadoAlert[]> {
@@ -227,41 +278,32 @@ export function createPgReceivablesRepository(pool: Pick<Pool, 'query' | 'connec
     },
 
     async findManualSale(saleOrderId) {
-      const { rows } = await pool.query<ManualSaleInfo & { source: string | null; payment_status: string; status: string; include_delivery: boolean | null; has_inflow: boolean; has_receivable: boolean; so_status: string }>(
-        `select so.id::int as sale_order_id, c.full_name as client_name,
-                to_char(${SP_DAY('so.created_at')}, 'YYYY-MM-DD') as sale_date, so.total_amount::float8 as total,
-                p.payment_method, p.request_payload->>'source' as source, p.payment_status, p.status, p.include_delivery,
-                so.status as so_status,
-                exists (select 1 from finance.transactions t where t.reference_type = 'sale_payment' and t.reference_id = p.id) as has_inflow,
-                exists (select 1 from finance.receivables r where r.sale_order_id = so.id) as has_receivable
-           from orders.sale_orders so
-           join orders.abacatepay_payments p on p.sale_order_id = so.id
-           left join contacts.clients c on c.id = so.client_id
-          where so.id = $1
-          order by p.id desc limit 1`,
-        [saleOrderId],
+      const { rows } = await pool.query<SaleLookupRow>(`${SALE_LOOKUP} where so.id = $1`, [saleOrderId]);
+      return rows[0] ? toSaleInfo(rows[0]) : null;
+    },
+
+    async searchManualSales(term) {
+      const digits = term.replace(/\D/g, '');
+      const text = term.trim();
+      // Número da venda, telefone, nome do cliente ou produto. Só vendas manuais, mais recentes primeiro.
+      const { rows } = await pool.query<SaleLookupRow>(
+        `${SALE_LOOKUP}
+          where p.request_payload->>'source' like 'manual_sale%'
+            and (
+              ($1 <> '' and so.id::text = $1)
+              or (length($1) >= 4 and regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g') like '%' || $1 || '%')
+              or ($2 <> '' and lower(unaccent(coalesce(c.full_name, ''))) like '%' || lower(unaccent($2)) || '%')
+              or ($2 <> '' and exists (
+                    select 1 from orders.sale_order_items soi join catalog.products pr on pr.id = soi.product_id
+                     where soi.sale_order_id = so.id and lower(unaccent(pr.name)) like '%' || lower(unaccent($2)) || '%'))
+            )
+          order by (so.id::text = $1) desc, so.created_at desc
+          limit 20`,
+        [digits, text.length >= 2 && !/^[\d\s()+-]+$/.test(text) ? text : ''],
       );
-      const row = rows[0];
-      if (!row) return null;
-      const blocker = !row.source?.startsWith('manual_sale')
-        ? 'Só venda manual pode virar fiado.'
-        : row.has_receivable
-          ? 'Esta venda já está em contas a receber.'
-          : row.include_delivery
-            ? 'Venda com entrega não pode virar fiado.'
-            : row.payment_status !== 'paid' || row.so_status !== 'paid'
-              ? 'A venda não está como paga.'
-              : row.has_inflow
-                ? 'Esta venda já entrou no caixa de uma conta.'
-                : null;
-      return {
-        sale_order_id: row.sale_order_id,
-        client_name: row.client_name,
-        sale_date: row.sale_date,
-        total: row.total,
-        payment_method: row.payment_method,
-        blocker,
-      };
+      // As que podem virar fiado primeiro (mantendo a ordem: número exato e mais recentes).
+      const sales = rows.map(toSaleInfo);
+      return [...sales.filter((sale) => !sale.blocker), ...sales.filter((sale) => sale.blocker)];
     },
 
     async markAsFiado(saleOrderId, dueDate, userId) {
