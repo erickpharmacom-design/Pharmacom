@@ -70,7 +70,7 @@ const StatementRow = ({ line, value, grossRevenue }: { line: Line; value: number
         kind === 'item' ? 'py-1' : 'py-2',
         kind === 'group' && 'mt-1',
         kind === 'subtotal' && clsx('mt-1 border-t pt-3', GLASS_DIVIDER),
-        isResult && clsx('mt-2 rounded-lg py-3', isFinal && value > 0 ? 'bg-ok/[0.07]' : 'bg-white/[0.035]')
+        isResult && clsx('rounded-lg py-3', isFinal && value > 0 ? 'bg-ok/[0.07]' : 'bg-white/[0.035]')
       )}
     >
       <span aria-hidden="true" className="text-[12px] text-text-muted/60">
@@ -111,8 +111,10 @@ const StatementRow = ({ line, value, grossRevenue }: { line: Line; value: number
   );
 };
 
+// As duas colunas têm a mesma altura e o resultado fica no pé de cada uma: "Receita líquida" e
+// "Resultado operacional" alinham na mesma linha mesmo com quantidades de itens diferentes.
 const Statement = ({ index, title, lines, totals }: { index: string; title: string; lines: Line[]; totals: IncomeStatementLines }) => (
-  <div className="min-w-0">
+  <div className="flex min-w-0 flex-1 flex-col">
     <div className="mb-3 flex items-center gap-2.5">
       <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-white/[0.05] px-1.5 text-[11px] font-medium tabular-nums text-text-muted">
         {index}
@@ -126,9 +128,18 @@ const Statement = ({ index, title, lines, totals }: { index: string; title: stri
       <span className="text-right">%</span>
     </div>
     <div>
-      {lines.map((line) => (
-        <StatementRow key={line.key} line={line} value={totals[line.key]} grossRevenue={totals.grossRevenue} />
-      ))}
+      {lines
+        .filter((line) => line.kind !== 'result')
+        .map((line) => (
+          <StatementRow key={line.key} line={line} value={totals[line.key]} grossRevenue={totals.grossRevenue} />
+        ))}
+    </div>
+    <div className="mt-auto pt-2">
+      {lines
+        .filter((line) => line.kind === 'result')
+        .map((line) => (
+          <StatementRow key={line.key} line={line} value={totals[line.key]} grossRevenue={totals.grossRevenue} />
+        ))}
     </div>
   </div>
 );
@@ -279,10 +290,10 @@ const IncomeStatementPanel = ({ period }: { period: Period }) => {
             </p>
           )}
           <div className={'grid grid-cols-1 lg:grid-cols-2 lg:divide-x lg:divide-white/[0.06]'}>
-            <div className="pb-6 lg:pb-0 lg:pr-8">
+            <div className="flex flex-col pb-6 lg:pb-0 lg:pr-8">
               <Statement index="01" title="Formação da receita líquida" lines={NET_REVENUE} totals={data.totals} />
             </div>
-            <div className={clsx('border-t pt-6 lg:border-t-0 lg:pl-8 lg:pt-0', GLASS_DIVIDER)}>
+            <div className={clsx('flex flex-col border-t pt-6 lg:border-t-0 lg:pl-8 lg:pt-0', GLASS_DIVIDER)}>
               <Statement index="02" title="Resultado operacional" lines={OPERATING_RESULT} totals={data.totals} />
             </div>
           </div>
