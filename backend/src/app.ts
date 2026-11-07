@@ -1,6 +1,8 @@
 import { accessRoutes, createAccessResolver, registerPermissionGuard } from './access/access.routes.js';
 import type { AccessRepository } from './access/access.repository.js';
 import { accountsRoutes } from './finance/accounts.routes.js';
+import { statementRoutes } from './finance/statement.routes.js';
+import type { StatementRepository } from './finance/statement.repository.js';
 import type { AccountsRepository } from './finance/accounts.repository.js';
 import { expensesRoutes } from './finance/expenses.routes.js';
 import type { ExpensesRepository } from './finance/expenses.repository.js';
@@ -66,6 +68,7 @@ export interface BuildAppOptions {
   accessRepo?: AccessRepository;
   /** Contas e livro-caixa do financeiro (registradas quando informado). */
   accountsRepo?: AccountsRepository;
+  statementRepo?: StatementRepository;
   expensesRepo?: ExpensesRepository;
   /** Forma de pagamento da venda manual (Pix, cartão, fiado) e contas a receber. */
   saleTerms?: SaleTermsService;
@@ -133,6 +136,7 @@ export async function buildApp({
   alertReads,
   accessRepo,
   accountsRepo,
+  statementRepo,
   expensesRepo,
   saleTerms,
   receivablesRepo,
@@ -251,6 +255,10 @@ export async function buildApp({
 
   if (accountsRepo) {
     await app.register(accountsRoutes, { prefix: '/website', repo: accountsRepo, clientId: config.clientId, sessions });
+  }
+
+  if (statementRepo) {
+    await app.register(statementRoutes, { prefix: '/website', repo: statementRepo, clientId: config.clientId, sessions });
   }
 
   if (receivablesRepo) {

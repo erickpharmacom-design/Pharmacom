@@ -180,6 +180,11 @@ export const ROUTE_REQUIREMENTS: Record<string, RouteRequirement> = {
   '/finance/create_movement': any('create', 'accounts'),
   '/finance/create_transfer': any('create', 'accounts'),
   '/finance/delete_transaction': any('delete', 'accounts'),
+  '/finance/import_statement': any('create', 'accounts'),
+  '/finance/get_reconciliation': any('view', 'accounts'),
+  '/finance/get_statement_line_options': any('view', 'accounts'),
+  '/finance/apply_statement_lines': any('create', 'accounts'),
+  '/finance/undo_statement_line': any('delete', 'accounts'),
   // Despesas e recorrências (pagar = lançar a baixa: quem adiciona ou edita despesas)
   '/finance/list_expenses': any('view', 'expenses'),
   '/finance/get_expense': any('view', 'expenses'),
