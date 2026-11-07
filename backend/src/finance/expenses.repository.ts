@@ -48,6 +48,8 @@ export interface ExpenseRow {
   attachments_count: number;
   partner_id: number | null;
   created_by_email: string | null;
+  /** Saída gerada pelo pagamento de uma compra (RN-50): só se altera pela compra. */
+  purchase_order_id: number | null;
 }
 
 export interface ExpensePayment {
@@ -142,10 +144,10 @@ export interface ExpensesRepository {
   getExpense(id: number): Promise<ExpenseDetail | null>;
   createExpense(input: ExpenseInput, userId: string): Promise<number>;
   /** below_paid: valor menor que o já pago. */
-  updateExpense(id: number, input: ExpenseInput, userId: string): Promise<'updated' | 'not_found' | 'below_paid'>;
-  deleteExpense(id: number, userId: string): Promise<'deleted' | 'not_found' | 'has_payments'>;
+  updateExpense(id: number, input: ExpenseInput, userId: string): Promise<'updated' | 'not_found' | 'below_paid' | 'from_purchase'>;
+  deleteExpense(id: number, userId: string): Promise<'deleted' | 'not_found' | 'has_payments' | 'from_purchase'>;
   payExpense(input: PaymentInput, userId: string): Promise<number>;
-  undoPayment(transactionId: number, userId: string): Promise<'deleted' | 'not_found'>;
+  undoPayment(transactionId: number, userId: string): Promise<'deleted' | 'not_found' | 'from_purchase'>;
   addAttachment(input: { expense_id: number; file_name: string; content_type: string; content: Buffer }, userId: string): Promise<number>;
   countAttachments(expenseId: number): Promise<number>;
   getAttachment(id: number): Promise<{ file_name: string; content_type: string; content: Buffer } | null>;
@@ -169,7 +171,7 @@ const EXPENSE_SELECT = `
          e.recurrence_id::int, e.recurrence_seq, r.kind as recurrence_kind, r.installments::int as recurrence_total,
          e.is_estimate, p.paid::float8 as paid_amount, to_char(p.last_paid, 'YYYY-MM-DD') as last_paid_on,
          (select count(*)::int from finance.expense_attachments x where x.expense_id = e.id) as attachments_count,
-         null::int as partner_id, u.email as created_by_email
+         null::int as partner_id, u.email as created_by_email, e.purchase_order_id::int
     from finance.expenses e
     left join finance.accounts a on a.id = e.account_id
     left join finance.expense_recurrences r on r.id = e.recurrence_id
@@ -233,7 +235,7 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
                 to_char(${SP_DAY('pp.created_at')}, 'YYYY-MM'), to_char(${SP_DAY('pp.created_at')}, 'YYYY-MM-DD'),
                 ath.name, pp.cash_account_id::int, a.name, 'variable', true, pp.notes,
                 null, null, null, null, false, pp.amount::float8, to_char(${SP_DAY('pp.created_at')}, 'YYYY-MM-DD'),
-                0, pp.partner_id::int, null
+                0, pp.partner_id::int, null, null
            from contacts.partner_payments pp
            left join contacts.athletes ath on ath.id = pp.partner_id
            left join finance.accounts a on a.id = pp.cash_account_id
@@ -288,11 +290,12 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
     },
 
     async updateExpense(id, input, userId) {
-      const { rows: found } = await db.query<{ paid: number }>(
-        `select ${PAID}::float8 as paid from finance.expenses e where e.id = $1`,
+      const { rows: found } = await db.query<{ paid: number; purchase_order_id: number | null }>(
+        `select ${PAID}::float8 as paid, e.purchase_order_id::int from finance.expenses e where e.id = $1`,
         [id],
       );
       if (!found[0]) return 'not_found';
+      if (found[0].purchase_order_id) return 'from_purchase';
       if (Math.round(input.amount * 100) < Math.round(found[0].paid * 100)) return 'below_paid';
       await db.query(
         `with before as (
@@ -315,11 +318,12 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
     },
 
     async deleteExpense(id, userId) {
-      const { rows: found } = await db.query<{ paid: number }>(
-        `select ${PAID}::float8 as paid from finance.expenses e where e.id = $1`,
+      const { rows: found } = await db.query<{ paid: number; purchase_order_id: number | null }>(
+        `select ${PAID}::float8 as paid, e.purchase_order_id::int from finance.expenses e where e.id = $1`,
         [id],
       );
       if (!found[0]) return 'not_found';
+      if (found[0].purchase_order_id) return 'from_purchase';
       if (found[0].paid > 0) return 'has_payments';
       // Cópia na auditoria (os anexos saem junto; fica só o nome deles).
       await db.query(
@@ -352,6 +356,13 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
     },
 
     async undoPayment(transactionId, userId) {
+      const { rows: owner } = await db.query<{ purchase_order_id: number | null }>(
+        `select e.purchase_order_id::int from finance.transactions t
+           join finance.expenses e on e.id = t.reference_id
+          where t.id = $1 and t.reference_type = 'expense'`,
+        [transactionId],
+      );
+      if (owner[0]?.purchase_order_id) return 'from_purchase';
       const { rows } = await db.query(
         `with removed as (
            delete from finance.transactions where id = $2 and reference_type = 'expense' returning *

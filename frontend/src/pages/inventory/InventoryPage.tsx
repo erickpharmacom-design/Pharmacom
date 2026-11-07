@@ -23,6 +23,7 @@ import { getProductsCatalog, searchProducts, updateMinimumStock } from '@/servic
 import { getOrderSellers } from '@/services/orders.service';
 import { getSellersReport } from '@/services/sellers-report.service';
 import InventoryInsights from '@/pages/inventory/InventoryInsights';
+import ReplenishmentPanel from '@/pages/inventory/ReplenishmentPanel';
 
 const parseSafeNumber = (value: unknown, fallback = 0) => {
   const parsed = Number(value);
@@ -809,6 +810,8 @@ const InventoryPage = () => {
         onLoadMore={loadMoreMovements}
         resolveResponsibleName={resolveResponsibleName}
       />
+
+      <ReplenishmentPanel />
 
       <section className="min-w-0 space-y-4" aria-labelledby="inventory-balances-title">
         <div className="min-w-0">

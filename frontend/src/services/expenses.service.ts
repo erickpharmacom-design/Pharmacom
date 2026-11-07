@@ -34,6 +34,8 @@ export interface Expense {
   lastPaidOn: string | null;
   attachmentsCount: number;
   partnerId: number | null;
+  /** Saída gerada pelo pagamento de uma compra: só se altera pela tela de Compras. */
+  purchaseOrderId: number | null;
   createdByEmail: string | null;
   status: ExpenseStatus;
 }
@@ -149,6 +151,7 @@ const toExpense = (row: Record<string, unknown>): Expense => ({
   lastPaidOn: textOrNull(row.last_paid_on),
   attachmentsCount: n(row.attachments_count),
   partnerId: nOrNull(row.partner_id),
+  purchaseOrderId: nOrNull(row.purchase_order_id),
   createdByEmail: textOrNull(row.created_by_email),
   status: row.status === 'paid' ? 'paid' : row.status === 'overdue' ? 'overdue' : 'open'
 });

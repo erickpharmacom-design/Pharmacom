@@ -1,5 +1,7 @@
 ﻿
 import { ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getCostLayers } from '@/services/purchases.service';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ImagePlus, Pencil, Plus, RefreshCw, X } from 'lucide-react';
 import { uploadProductImage } from '@/services/storage.service';
@@ -36,6 +38,18 @@ import {
 import { getSuppliers as getSuppliersCatalog } from '@/services/contacts.service';
 import { Product, Supplier } from '@/types/domain';
 import { calculateSalesMarginPercent, calculateSalesMarginRatio } from '@/utils/profitability';
+
+/** RN-66: custo da camada mais antiga em estoque (o próximo a vender), como referência de preço. */
+const NextLayerCost = ({ productId }: { productId: number }) => {
+  const layers = useQuery({ queryKey: ['inventory', 'layers', productId], queryFn: () => getCostLayers(productId), staleTime: 60_000 });
+  const next = (layers.data ?? []).find((layer) => layer.remaining > 0);
+  if (!next) return null;
+  return (
+    <span className="block text-[12px] text-text-muted">
+      Próximo a vender (PEPS): {next.unitCost.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/un
+    </span>
+  );
+};
 
 const CADENCE_LABEL_OPTIONS = ['Semanal', 'Quinzenal', 'Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
 const OTHER_OPTION: SelectDropdownOption = { value: '__other__', label: 'Outro' };
@@ -1345,7 +1359,7 @@ const ProductsPage = () => {
           <section className={`space-y-4 border-t ${GLASS_DIVIDER} pt-6`}>
             <h3 className={sectionTitleCls}>Preços e estoque</h3>
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="block space-y-1.5"><span className={labelCls}>Preço de custo *</span><input className={`${inputCls} tabular-nums`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.costPrice} onKeyDown={handleMoneyKeyDown('costPrice')} onPaste={handleMoneyPaste('costPrice')} onChange={(e) => setField('costPrice', formatMoney(e.target.value))} /></label>
+              <label className="block space-y-1.5"><span className={labelCls}>Preço de custo *</span><input className={`${inputCls} tabular-nums`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.costPrice} onKeyDown={handleMoneyKeyDown('costPrice')} onPaste={handleMoneyPaste('costPrice')} onChange={(e) => setField('costPrice', formatMoney(e.target.value))} />{editingProductId && <NextLayerCost productId={Number(editingProductId)} />}</label>
               <label className="block space-y-1.5"><span className={labelCls} title="(Venda − custo) ÷ venda, entre 0% e 100%">Margem sobre venda (%)</span><input className={readOnlyCls} type="text" value={`${computedMarginDisplay}%`} readOnly aria-readonly /></label>
               <label className="block space-y-1.5"><span className={labelCls}>Preço de venda *</span><input className={`${inputCls} tabular-nums`} type="text" inputMode="numeric" placeholder="R$ 0,00" value={form.salePrice} onKeyDown={handleMoneyKeyDown('salePrice')} onPaste={handleMoneyPaste('salePrice')} onChange={(e) => setField('salePrice', formatMoney(e.target.value))} /></label>
               <label className="block space-y-1.5"><span className={labelCls}>Estoque mínimo</span><input className={`${inputCls} tabular-nums`} type="text" placeholder="Quantidade" value={form.minimumStock} onChange={(e) => setField('minimumStock', e.target.value)} /></label>

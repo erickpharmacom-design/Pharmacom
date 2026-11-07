@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 import type { SessionValidator } from '../auth/session-validator.js';
+import type { TtlCache } from '../cache/ttl-cache.js';
 import { sendDbError } from '../http/db-errors.js';
 import { requireClientId, requireSession } from '../http/guards.js';
 import { date, READ_RATE_LIMIT, WRITE_RATE_LIMIT } from '../http/route-schemas.js';
@@ -10,6 +11,8 @@ export interface ExpensesRoutesOptions {
   repo: ExpensesRepository;
   clientId: string;
   sessions: SessionValidator;
+  /** A DRE lê do cache e soma as despesas da competência. */
+  cache?: TtlCache;
   /** Relógio (testes fixam o dia de hoje). */
   now?: () => Date;
 }
@@ -71,10 +74,14 @@ const bad = (reply: FastifyReply, message: string) => reply.code(400).send({ suc
 // Despesas, recorrências e orçamento (áreas "Despesas" e "Orçamento"; o guard confere a ação).
 export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
   app,
-  { repo, clientId, sessions, now = () => new Date() },
+  { repo, clientId, sessions, cache, now = () => new Date() },
 ) => {
   app.addHook('onRequest', requireClientId(clientId));
   app.addHook('preValidation', requireSession(sessions));
+  // Toda gravação que deu certo muda a DRE da competência (RN-70).
+  app.addHook('onResponse', async (request, reply) => {
+    if (reply.statusCode < 300 && !/\/(list|get|download)_/.test(request.url)) cache?.invalidate('income-statement:');
+  });
 
   const today = () => todayIn(now());
   /** Recorrências sem fim renovam o horizonte a cada consulta. */
@@ -210,6 +217,7 @@ export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
         const result = await repo.updateExpense(request.body.id, toExpense(request.body), request.sessionUserId!);
         if (result === 'not_found') return reply.code(404).send({ success: false, message: 'Despesa não encontrada.' });
         if (result === 'below_paid') return bad(reply, 'O valor não pode ficar menor que o já pago. Desfaça um pagamento antes.');
+        if (result === 'from_purchase') return bad(reply, 'Esta saída foi gerada por uma compra. Altere ou desfaça pela tela de Compras.');
         return { success: true, id: request.body.id };
       } catch (error) {
         return sendDbError(reply, error);
@@ -225,6 +233,7 @@ export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
         const result = await repo.deleteExpense(request.body.id, request.sessionUserId!);
         if (result === 'not_found') return reply.code(404).send({ success: false, message: 'Despesa não encontrada.' });
         if (result === 'has_payments') return bad(reply, 'Esta despesa tem pagamento. Desfaça os pagamentos antes de remover.');
+        if (result === 'from_purchase') return bad(reply, 'Esta saída foi gerada por uma compra. Altere ou desfaça pela tela de Compras.');
         return { success: true };
       } catch (error) {
         return sendDbError(reply, error);
@@ -272,6 +281,7 @@ export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
       try {
         const result = await repo.undoPayment(request.body.transaction_id, request.sessionUserId!);
         if (result === 'not_found') return reply.code(404).send({ success: false, message: 'Pagamento não encontrado.' });
+        if (result === 'from_purchase') return bad(reply, 'Esta saída foi gerada por uma compra. Altere ou desfaça pela tela de Compras.');
         return { success: true };
       } catch (error) {
         return sendDbError(reply, error);
