@@ -23,6 +23,8 @@ export interface AccessArea {
 export interface MyAccess {
   userId: string;
   isOwner: boolean;
+  /** Entrou com senha provisória: precisa trocar antes de usar o HUB. */
+  mustChangePassword: boolean;
   permissions: Permissions;
   areas: AccessArea[];
 }
@@ -80,6 +82,7 @@ export const getMyAccess = async (): Promise<MyAccess> => {
   return {
     userId: String(data?.user_id ?? ''),
     isOwner: data?.is_owner === true,
+    mustChangePassword: data?.must_change_password === true,
     permissions: readPermissions(data?.permissions),
     areas: readAreas(data?.areas)
   };
@@ -106,7 +109,17 @@ export const saveUserPermissions = async (userId: string, permissions: Permissio
   return readPermissions(data?.permissions);
 };
 
-/** Desativar bloqueia o login e encerra as sessões; o usuário nunca é apagado. */
-export const setUserActive = async (userId: string, active: boolean) => {
-  await post('/access/set_user_active', { user_id: userId, active }, active ? 'Falha ao reativar o usuário.' : 'Falha ao desativar o usuário.');
+/** Novo usuário com senha provisória; e-mail de usuário removido volta ativo. */
+export const createUser = async (email: string, password: string) => {
+  const data = await post('/access/create_user', { email, password }, 'Falha ao adicionar o usuário.');
+  return { status: String(data?.status ?? 'created') as 'created' | 'reactivated', userId: String(data?.user_id ?? '') };
+};
+
+/** Remove sem apagar: bloqueia o login, encerra as sessões e some da lista. */
+export const removeUser = async (userId: string) => {
+  await post('/access/remove_user', { user_id: userId }, 'Falha ao remover o usuário.');
+};
+
+export const changePassword = async (currentPassword: string, newPassword: string) => {
+  await post('/access/change_password', { current_password: currentPassword, new_password: newPassword }, 'Falha ao trocar a senha.');
 };

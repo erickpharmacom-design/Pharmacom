@@ -9,12 +9,15 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { logout as apiLogout } from '@/services/auth.service';
 import { getFirstName } from '@/utils/format';
+import { useAccess } from '@/hooks/useAccess';
+import ChangePasswordScreen from '@/pages/auth/ChangePasswordScreen';
 
 const AppLayout = () => {
   const navigate = useNavigate();
   const { isAuthenticated, tokens, clear } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
+  const { mustChangePassword, query: accessQuery } = useAccess();
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -51,6 +54,11 @@ const AppLayout = () => {
       setLogoutLoading(false);
     }
   };
+
+  // Espera saber se a senha é provisória (uma consulta rápida); se ela falhar, segue normal.
+  if (accessQuery.isPending && accessQuery.fetchStatus !== 'idle') return null;
+  // Senha provisória: nada do HUB abre antes da troca (o backend também recusa).
+  if (mustChangePassword) return <ChangePasswordScreen onLogout={() => void handleLogout()} />;
 
   return (
     <div className="app-shell">

@@ -24,15 +24,23 @@ const PUBLIC_PREFIXES = ['/website/users/'];
 
 export interface ResolvedAccess {
   isOwner: boolean;
+  mustChangePassword: boolean;
   permissions: EffectivePermissions;
 }
+
+// Com senha provisória, só dá para ver as próprias permissões e trocar a senha.
+const ALLOWED_BEFORE_PASSWORD_CHANGE = new Set(['/access/me', '/access/change_password']);
 
 export function createAccessResolver(repo: AccessRepository, cache: TtlCache) {
   return {
     resolve: (userId: string) =>
       cache.get<ResolvedAccess>(`access:${userId}`, ACCESS_TTL_MS, async () => {
         const access = await repo.userAccess(userId);
-        return { isOwner: access.is_owner, permissions: effectivePermissions(access.is_owner, access.rows) };
+        return {
+          isOwner: access.is_owner,
+          mustChangePassword: access.must_change_password,
+          permissions: effectivePermissions(access.is_owner, access.rows),
+        };
       }),
     forget: (userId: string) => cache.invalidate(`access:${userId}`),
   };
@@ -58,9 +66,13 @@ export function registerPermissionGuard(app: FastifyInstance, resolver: AccessRe
     }
     const userId = request.sessionUserId;
     if (!userId) return reply.code(401).send({ success: false, message: 'Sessão expirada. Faça login novamente.' });
-    if (requirement === 'session') return;
 
     const access = await resolver.resolve(userId);
+    const path = url.slice(WEBSITE.length);
+    if (access.mustChangePassword && !ALLOWED_BEFORE_PASSWORD_CHANGE.has(path)) {
+      return reply.code(403).send({ success: false, code: 'password_change_required', message: 'Troque a senha provisória para continuar.' });
+    }
+    if (requirement === 'session') return;
     if (!isAllowed(requirement, access.isOwner, access.permissions)) return reply.code(403).send(FORBIDDEN);
   });
 }
@@ -90,7 +102,14 @@ export const accessRoutes: FastifyPluginAsync<AccessRoutesOptions> = async (app,
   app.post('/access/me', { config: READ_RATE_LIMIT }, async (request, reply) => {
     try {
       const access = await resolver.resolve(request.sessionUserId!);
-      return { success: true, user_id: request.sessionUserId, is_owner: access.isOwner, permissions: access.permissions, areas: areasCatalog };
+      return {
+        success: true,
+        user_id: request.sessionUserId,
+        is_owner: access.isOwner,
+        must_change_password: access.mustChangePassword,
+        permissions: access.permissions,
+        areas: areasCatalog,
+      };
     } catch (error) {
       return sendDbError(reply, error);
     }
@@ -151,29 +170,84 @@ export const accessRoutes: FastifyPluginAsync<AccessRoutesOptions> = async (app,
     },
   );
 
-  // Desativar bloqueia o login e derruba as sessões abertas; o usuário e o histórico ficam.
-  app.post<{ Body: { user_id: string; active: boolean } }>(
-    '/access/set_user_active',
+  const password = { type: 'string', minLength: 8, maxLength: 72 };
+
+  // Novo usuário com senha provisória; e-mail de usuário removido volta a ficar ativo.
+  app.post<{ Body: { email: string; password: string } }>(
+    '/access/create_user',
     {
       config: WRITE_RATE_LIMIT,
       schema: {
-        body: { type: 'object', required: ['user_id', 'active'], properties: { user_id: uuid, active: { type: 'boolean' } } },
+        body: {
+          type: 'object',
+          required: ['email', 'password'],
+          properties: { email: { type: 'string', format: 'email', maxLength: 200 }, password },
+        },
       },
     },
     async (request, reply) => {
-      const { user_id: userId, active } = request.body;
+      try {
+        const result = await repo.createUser(request.body.email, request.body.password, request.sessionUserId!);
+        if (result.status === 'exists') {
+          return reply.code(409).send({ success: false, message: 'Já existe um usuário ativo com este e-mail.' });
+        }
+        resolver.forget(result.user_id);
+        return { success: true, ...result };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
+
+  // Remover nunca apaga: bloqueia o login, derruba as sessões e tira da lista.
+  app.post<{ Body: { user_id: string } }>(
+    '/access/remove_user',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: { body: { type: 'object', required: ['user_id'], properties: { user_id: uuid } } },
+    },
+    async (request, reply) => {
+      const { user_id: userId } = request.body;
       if (userId === request.sessionUserId) {
-        return reply.code(400).send({ success: false, message: 'Você não pode desativar o próprio usuário.' });
+        return reply.code(400).send({ success: false, message: 'Você não pode remover o próprio usuário.' });
       }
       try {
         const target = (await repo.listUsers()).find((user) => user.user_id === userId);
         if (!target) return reply.code(404).send({ success: false, message: 'Usuário não encontrado.' });
-        if (target.is_owner) {
-          return reply.code(400).send({ success: false, message: 'Proprietário não pode ser desativado.' });
-        }
-        await repo.setUserActive(userId, active, request.sessionUserId!);
-        if (!active) sessions.forgetUser(userId);
-        return { success: true, user_id: userId, is_active: active };
+        if (target.is_owner) return reply.code(400).send({ success: false, message: 'Proprietário não pode ser removido.' });
+        await repo.removeUser(userId, request.sessionUserId!);
+        sessions.forgetUser(userId);
+        resolver.forget(userId);
+        return { success: true, user_id: userId };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
+
+  // Qualquer usuário troca a própria senha; obrigatório para quem entrou com a provisória.
+  app.post<{ Body: { current_password: string; new_password: string } }>(
+    '/access/change_password',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['current_password', 'new_password'],
+          properties: { current_password: { type: 'string', minLength: 1, maxLength: 72 }, new_password: password },
+        },
+      },
+    },
+    async (request, reply) => {
+      const { current_password: current, new_password: next } = request.body;
+      if (current === next) {
+        return reply.code(400).send({ success: false, message: 'A nova senha precisa ser diferente da atual.' });
+      }
+      try {
+        const changed = await repo.changePassword(request.sessionUserId!, current, next);
+        if (!changed) return reply.code(400).send({ success: false, message: 'Senha atual incorreta.' });
+        resolver.forget(request.sessionUserId!);
+        return { success: true };
       } catch (error) {
         return sendDbError(reply, error);
       }

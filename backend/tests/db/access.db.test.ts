@@ -27,7 +27,7 @@ test('permissões: proprietário, gravação por área e auditoria com antes/dep
     const cfo = await user('cfo@teste.local');
     await db.query(`insert into hub.user_access (user_id, is_owner) values ($1, true)`, [owner]);
 
-    assert.deepEqual(await repo.userAccess(cfo), { is_owner: false, rows: [] });
+    assert.deepEqual(await repo.userAccess(cfo), { is_owner: false, must_change_password: false, rows: [] });
     assert.equal((await repo.userAccess(owner)).is_owner, true);
 
     const off = { view: false, create: false, edit: false, delete: false, admin: false };
@@ -55,28 +55,54 @@ test('permissões: proprietário, gravação por área e auditoria com antes/dep
     assert.equal(audit[1].details.before[0].can_edit, false);
     assert.equal(audit[1].details.after[0].can_edit, true);
 
-    // Desativar: usuário continua no banco, sessões abertas são revogadas, auditoria registra.
+    // Remover: continua no banco, inativo, some da lista, sessões revogadas.
     await db.query(
       `insert into sessions_hub.sessions (user_id, access_token_hash, refresh_token_hash, expires_at) values ($1, 'a', 'r', now() + interval '1 day')`,
       [cfo],
     );
-    await repo.setUserActive(cfo, false, owner);
-    await repo.setUserActive(cfo, false, owner); // já inativo: não registra de novo
+    await repo.removeUser(cfo, owner);
     const { rows: state } = await db.query(
-      `select u.is_active, (select bool_and(is_revoked) from sessions_hub.sessions where user_id = u.id) as revoked
-         from sessions_hub.users u where u.id = $1`,
+      `select u.is_active, ua.deleted_at is not null as deleted,
+              (select bool_and(is_revoked) from sessions_hub.sessions where user_id = u.id) as revoked
+         from sessions_hub.users u join hub.user_access ua on ua.user_id = u.id where u.id = $1`,
       [cfo],
     );
-    assert.deepEqual(state[0], { is_active: false, revoked: true });
-    await repo.setUserActive(cfo, true, owner);
+    assert.deepEqual(state[0], { is_active: false, deleted: true, revoked: true });
+    assert.equal((await repo.listUsers()).some((item) => item.user_id === cfo), false);
+
+    // Mesmo e-mail de novo: reativa o cadastro com senha provisória e permissões no padrão.
+    const again = await repo.createUser('CFO@teste.local ', 'provisoria123', owner);
+    assert.deepEqual(again, { status: 'reactivated', user_id: cfo });
+    const reactivated = await repo.userAccess(cfo);
+    assert.deepEqual([reactivated.must_change_password, reactivated.rows], [true, []]);
+    assert.equal((await repo.createUser('cfo@teste.local', 'outra12345', owner)).status, 'exists');
+
+    // Novo usuário: criado com troca obrigatória.
+    const fresh = await repo.createUser('novo@teste.local', 'provisoria123', owner);
+    assert.equal(fresh.status, 'created');
+    assert.equal((await repo.userAccess(fresh.user_id)).must_change_password, true);
+
+    // Troca de senha: confere a atual e libera o acesso.
+    assert.equal(await repo.changePassword(fresh.user_id, 'errada', 'nova12345!'), false);
+    assert.equal(await repo.changePassword(fresh.user_id, 'provisoria123', 'nova12345!'), true);
+    assert.equal((await repo.userAccess(fresh.user_id)).must_change_password, false);
+    const { rows: login } = await db.query(
+      `select password_hash = extensions.crypt('nova12345!', password_hash) as ok from sessions_hub.users where id = $1`,
+      [fresh.user_id],
+    );
+    assert.equal(login[0].ok, true);
+
     const { rows: log } = await db.query(
-      `select details from hub.audit_log where entity = 'user' and entity_id = $1 order by id`,
-      [cfo],
+      `select action, entity, details from hub.audit_log where entity in ('user', 'password') and entity_id in ($1, $2) order by id`,
+      [cfo, fresh.user_id],
     );
-    assert.deepEqual(log.map((item) => item.details), [
-      { is_active: false, revoked_sessions: 1 },
-      { is_active: true, revoked_sessions: 0 },
+    assert.deepEqual(log.map((item) => [item.action, item.entity]), [
+      ['delete', 'user'],
+      ['create', 'user'],
+      ['create', 'user'],
+      ['edit', 'password'],
     ]);
+    assert.equal(log[1].details.reactivated, true);
   } finally {
     await db.query('rollback');
     db.release();
