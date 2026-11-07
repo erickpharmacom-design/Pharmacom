@@ -34,6 +34,6 @@ test('DRE: consulta válida no schema real e alíquota gravada por mês', { skip
   assert.deepEqual(await repo.taxRates(), [{ month: '2026-10', rate_pct: 7.25 }]);
   const statement = await repo.incomeStatement({ startDate: '2020-01-01', endDate: '2030-12-31' });
   assert.ok(Array.isArray(statement.months));
-  assert.equal(typeof statement.totals.operating_result, 'number');
+  assert.equal(typeof statement.totals.result, 'number');
   await pool.query('delete from hub.monthly_tax_rates');
 });

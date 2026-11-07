@@ -7,6 +7,13 @@ import type { ExpensesRepository } from './finance/expenses.repository.js';
 import type { SaleTermsService } from './finance/sales.js';
 import { receivablesRoutes } from './finance/receivables.routes.js';
 import type { ReceivablesRepository } from './finance/receivables.repository.js';
+import { financeReportsRoutes } from './finance/reports.routes.js';
+import type { FinanceReportsRepository } from './finance/reports.repository.js';
+import { replenishmentRoutes } from './inventory/replenishment.routes.js';
+import type { ReplenishmentRepository } from './inventory/replenishment.repository.js';
+import type { ExchangeRateClient } from './purchases/exchange-rate.client.js';
+import { purchasesRoutes } from './purchases/purchases.routes.js';
+import type { PurchasesRepository } from './purchases/purchases.repository.js';
 import type { Writable } from 'node:stream';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -63,6 +70,12 @@ export interface BuildAppOptions {
   /** Forma de pagamento da venda manual (Pix, cartão, fiado) e contas a receber. */
   saleTerms?: SaleTermsService;
   receivablesRepo?: ReceivablesRepository;
+  /** Compras com dólar e freteiro (RN-50 a RN-57). */
+  purchases?: { repo: PurchasesRepository; exchangeRates: ExchangeRateClient };
+  /** Caixa, projeção, metas, rentabilidade e exportação contábil (RN-80 a RN-121). */
+  financeReportsRepo?: FinanceReportsRepository;
+  /** Reposição, em trânsito e valor do estoque (RN-106 a RN-108). */
+  replenishmentRepo?: ReplenishmentRepository;
   /** Rotas de clientes/fornecedores/vendedores (registradas quando informado). */
   contactsRepo?: ContactsRepository;
   cepClient?: CepClient;
@@ -123,6 +136,9 @@ export async function buildApp({
   expensesRepo,
   saleTerms,
   receivablesRepo,
+  purchases,
+  replenishmentRepo,
+  financeReportsRepo,
   log,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -241,8 +257,27 @@ export async function buildApp({
     await app.register(receivablesRoutes, { prefix: '/website', repo: receivablesRepo, clientId: config.clientId, sessions, cache });
   }
 
+  if (purchases) {
+    await app.register(purchasesRoutes, { prefix: '/website', ...purchases, clientId: config.clientId, sessions, cache });
+  }
+
+  if (financeReportsRepo) {
+    await app.register(financeReportsRoutes, {
+      prefix: '/website',
+      repo: financeReportsRepo,
+      incomeStatement: dashboardRepo,
+      expenses: expensesRepo,
+      clientId: config.clientId,
+      sessions,
+    });
+  }
+
+  if (replenishmentRepo) {
+    await app.register(replenishmentRoutes, { prefix: '/website', repo: replenishmentRepo, clientId: config.clientId, sessions });
+  }
+
   if (expensesRepo) {
-    await app.register(expensesRoutes, { prefix: '/website', repo: expensesRepo, clientId: config.clientId, sessions });
+    await app.register(expensesRoutes, { prefix: '/website', repo: expensesRepo, clientId: config.clientId, sessions, cache });
   }
 
   if (webhooks) {

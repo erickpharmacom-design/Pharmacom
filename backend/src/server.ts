@@ -3,6 +3,10 @@ import { createPgAccountsRepository } from './finance/accounts.repository.js';
 import { createPgExpensesRepository } from './finance/expenses.repository.js';
 import { createSaleTermsService } from './finance/sales.js';
 import { createPgReceivablesRepository } from './finance/receivables.repository.js';
+import { createPgFinanceReportsRepository } from './finance/reports.repository.js';
+import { createPgReplenishmentRepository } from './inventory/replenishment.repository.js';
+import { createPtaxClient } from './purchases/exchange-rate.client.js';
+import { createPgPurchasesRepository } from './purchases/purchases.repository.js';
 import { createPgAlertReads } from './alerts/alert-reads.js';
 import { buildApp } from './app.js';
 import { createBroadcastSender } from './broadcasts/broadcasts.js';
@@ -51,6 +55,9 @@ const app = await buildApp({
   expensesRepo: createPgExpensesRepository(pool),
   saleTerms: createSaleTermsService(pool),
   receivablesRepo: createPgReceivablesRepository(pool),
+  purchases: { repo: createPgPurchasesRepository(pool), exchangeRates: createPtaxClient() },
+  replenishmentRepo: createPgReplenishmentRepository(pool),
+  financeReportsRepo: createPgFinanceReportsRepository(pool),
   contactsRepo: createPgContactsRepository(pool),
   partnersRepo: createPgPartnersRepository(pool),
   catalogRepo: createPgCatalogRepository(pool),

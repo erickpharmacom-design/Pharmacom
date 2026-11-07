@@ -9,6 +9,7 @@ import { ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid } 
 import { useCrmData } from './useCrmData';
 import { INFO } from './glossary';
 import IncomeStatementPanel from './IncomeStatementPanel';
+import ProfitabilityPanel from './ProfitabilityPanel';
 import AccountsSummaryPanel from './AccountsSummaryPanel';
 import { useAccess } from '@/hooks/useAccess';
 
@@ -78,6 +79,7 @@ const FinanceTab = ({ period }: { period: Period }) => {
       </div>
 
       {canSeeDre && <IncomeStatementPanel period={period} />}
+      {canSeeDre && <ProfitabilityPanel period={period} />}
 
       {monthly.error && !monthly.data ? (
         <ErrorState message={errorMessage(monthly.error, 'Falha ao carregar a evolução mensal.')} onRetry={() => void monthly.refetch()} />

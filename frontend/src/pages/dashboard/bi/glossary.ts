@@ -19,18 +19,28 @@ export const INFO = {
   shippingInsurance:
     'Frete e seguro cobrados dos clientes nos pedidos pagos. Já estão somados no faturamento.\n\nNão é o que a empresa pagou nas etiquetas do Melhor Envio.',
   // ─── Demonstrativo de resultado (DRE) ───────────────────────────────────────
-  dre: 'Demonstrativo de resultado do período: da receita bruta até o resultado operacional.\n\nEstornos, etiquetas e parceiros vêm do sistema. Despesas fixas (aluguel, salários, anúncios) ainda não entram, então o resultado de verdade é menor.',
+  dre:
+    'Demonstrativo de resultado gerencial do período, por competência: da receita bruta até o resultado.\n\nDespesas lançadas em Despesas entram no mês da competência. Compra de estoque e retirada de sócios não entram: a compra vira CMV quando o produto é vendido.',
   dreGrossRevenue:
     'Tudo o que foi vendido no período antes dos descontos: produtos + frete + seguro, dos pedidos pagos e dos que depois foram estornados.\n\nPor isso é maior que o "Faturamento bruto" do topo, que já vem com desconto e sem estornos.',
   dreTaxes:
-    'Receita bruta − devoluções − descontos, × a alíquota informada para o mês.\n\nNo Simples Nacional a alíquota muda conforme o faturamento: informe a alíquota efetiva do DAS de cada mês (o contador tem).',
+    'Mês com DAS lançado em Despesas (categoria Impostos): usa o valor lançado.\n\nSem lançamento: (receita bruta − devoluções − descontos) × a alíquota informada para o mês, como estimativa.',
   dreRefunds: 'Pedidos pagos e depois estornados no AbacatePay, no mês em que foram vendidos.\n\nDevoluções acertadas fora do AbacatePay não aparecem aqui.',
   dreNetRevenue:
     'Receita bruta − impostos − devoluções − descontos.\n\nInclui frete e seguro cobrados. Por isso é diferente da "Receita líquida" do topo, que conta só os produtos e não tira impostos.',
-  dreGrossProfit: 'Receita líquida − CMV.',
+  dreGrossProfit: 'Receita líquida − CMV − perdas de estoque.',
+  dreCmv: 'Custo gravado em cada item vendido, pelo custo da compra de onde a mercadoria saiu (a mais antiga primeiro). Mudar o custo do produto não muda vendas passadas.',
+  dreCmvExtra: 'Perdas, avarias e ajustes de saída do estoque, pelo custo das compras de onde saíram.',
+  dreEbitda: 'Lucro bruto − despesas operacionais. A margem EBITDA é o EBITDA ÷ receita líquida.',
+  dreFinancial: 'Tarifas bancárias e juros pagos, lançados em Despesas na categoria Financeiro.',
+  dreContribution: '(Receita líquida − CMV − despesas variáveis) ÷ receita bruta. Despesas variáveis: as lançadas como variáveis, etiquetas e pagamentos a parceiros.',
+  dreBreakEven: 'Receita bruta que cobre as despesas fixas do mês: despesas fixas ÷ margem de contribuição.',
+  dreMer: 'Receita bruta ÷ marketing (inclui pagamentos a parceiros). Quanto entra de receita para cada R$ 1 em marketing.',
+  dreCac: 'Custo de aquisição ÷ clientes novos no período. Custo de aquisição: marketing marcado como aquisição + pagamentos a parceiros.',
   dreOperatingExpenses:
-    'Custos que o sistema já registra: etiquetas compradas no Melhor Envio pelo hub e pagamentos concluídos a parceiros (dinheiro e produto).\n\nAinda não entram despesas fixas nem taxas de cartão. Etiquetas geradas pela Hyperflow, antes do hub, não têm custo registrado.',
-  dreOperatingResult: 'Lucro bruto − despesas operacionais.\n\nNegativo (em vermelho) quando as despesas passam do lucro bruto.',
+    'Despesas operacionais (OPEX) da competência: marketing (com pagamentos a parceiros), comercial, operacional (com etiquetas do Melhor Envio) e administrativo.',
+  dreOperatingResult:
+    'EBITDA − despesas financeiras (tarifas e juros).\n\nNegativo (em vermelho) quando as despesas passam do lucro bruto.',
   dreTaxRate:
     'Alíquota efetiva de impostos de cada mês, a mesma do DAS. O painel aplica no mês escolhido.\n\nMês sem alíquota usa a do último mês informado (aparece como estimada, em amarelo).',
   paidOrders: 'Pedidos com pagamento confirmado.\n\nPedidos aguardando pagamento, cancelados ou estornados não entram.',

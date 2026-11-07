@@ -128,7 +128,7 @@ export const ROUTE_REQUIREMENTS: Record<string, RouteRequirement> = {
   '/suppliers/deactivate_supplier': any('delete', 'suppliers'),
   // Produtos e marcas
   '/catalog/list_products': any('view', 'products', 'inventory', 'orders', 'catalog_send', 'partners'),
-  '/catalog/search_products': any('view', 'products', 'inventory', 'orders', 'catalog_send', 'partners'),
+  '/catalog/search_products': any('view', 'products', 'inventory', 'orders', 'catalog_send', 'partners', 'purchases'),
   '/catalog/get-meta-products': any('view', 'products', 'catalog_send'),
   '/catalog/list_active_brands': any('view', 'products', 'inventory', 'orders', 'partners', 'catalog_send'),
   '/catalog/get_product_groups': any('view', 'products', 'inventory'),
@@ -209,6 +209,36 @@ export const ROUTE_REQUIREMENTS: Record<string, RouteRequirement> = {
   '/finance/get_sale_payment_options': [...any('create', 'orders'), ...any('view', 'goals', 'accounts', 'receivables')],
   '/finance/save_payment_fees': any('edit', 'goals'),
   // Orçamento
+  // Caixa e projeção (RN-80 a RN-84): só quem tem a área Caixa.
+  '/finance/get_cash_overview': any('view', 'cash'),
+  '/finance/get_projection': any('view', 'cash'),
+  '/finance/save_projection_settings': any('edit', 'cash'),
+  '/finance/get_cash_alerts': any('view', 'cash'),
+  // Metas (RN-110 a RN-112): quem vê as metas, a DRE ou o caixa lê; configurações financeiras editam.
+  '/finance/get_finance_goals': any('view', 'goals', 'dre', 'cash'),
+  '/finance/save_finance_goals': any('edit', 'goals'),
+  '/finance/get_result_alerts': any('view', 'dre'),
+  '/finance/get_profitability': any('view', 'dre'),
+  // Exportação para o contador (RN-120, RN-121).
+  '/finance/get_accounting_export': any('view', 'accounting_export'),
+  '/finance/download_accounting_attachments': any('view', 'accounting_export'),
+
+  // Compras (RN-50 a RN-57) e cadastro de freteiro/prazo no fornecedor.
+  '/purchases/list_purchases': any('view', 'purchases'),
+  '/purchases/get_purchase': any('view', 'purchases'),
+  '/purchases/get_exchange_rate': any('view', 'purchases'),
+  '/purchases/create_purchase': any('create', 'purchases'),
+  '/purchases/update_purchase': any('edit', 'purchases'),
+  '/purchases/delete_purchase': any('delete', 'purchases'),
+  '/purchases/pay_purchase': any('edit', 'purchases'),
+  '/purchases/undo_purchase_payment': any('delete', 'purchases'),
+  '/purchases/receive_purchase': any('edit', 'purchases'),
+  '/suppliers/save_supplier_terms': any('edit', 'suppliers', 'purchases'),
+  // Reposição e custo por camadas (RN-106 a RN-108, RN-66).
+  '/inventory/get_replenishment': any('view', 'inventory'),
+  '/inventory/save_stock_params': any('edit', 'inventory'),
+  '/inventory/get_cost_layers': any('view', 'inventory', 'products'),
+
   '/finance/get_budget': any('view', 'budget'),
   '/finance/save_budget': any('edit', 'budget'),
   // Sino de pontos de atenção: cada usuário marca as próprias leituras.
