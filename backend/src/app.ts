@@ -1,3 +1,5 @@
+import { accessRoutes, createAccessResolver, registerPermissionGuard } from './access/access.routes.js';
+import type { AccessRepository } from './access/access.repository.js';
 import type { Writable } from 'node:stream';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -46,6 +48,8 @@ export interface BuildAppOptions {
   repo: AuthRepository;
   dashboardRepo: DashboardRepository;
   melhorEnvio?: MelhorEnvioClient | null;
+  /** Permissões por usuário e área: com ele, toda rota de /website passa pelo guard de permissão. */
+  accessRepo?: AccessRepository;
   /** Rotas de clientes/fornecedores/vendedores (registradas quando informado). */
   contactsRepo?: ContactsRepository;
   cepClient?: CepClient;
@@ -101,6 +105,7 @@ export async function buildApp({
   operations,
   webhooks,
   alertReads,
+  accessRepo,
   log,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -161,6 +166,15 @@ export async function buildApp({
   // Cache único: uma gravação em uma área pode limpar dados de outra (ex.: parceiro → tela Início).
   const cache = createTtlCache({ maxEntries: 300 });
   await app.register(authRoutes, { prefix: '/website/users', repo, clientId: config.clientId, sessions, trustFly });
+
+  // Antes das demais rotas: o hook da raiz só vale para os plugins registrados depois dele.
+  if (accessRepo) {
+    // Cache próprio (30 s por usuário): a gravação de permissões limpa na hora.
+    const resolver = createAccessResolver(accessRepo, createTtlCache({ maxEntries: 200 }));
+    registerPermissionGuard(app, resolver);
+    await app.register(accessRoutes, { prefix: '/website', repo: accessRepo, resolver, clientId: config.clientId, sessions });
+  }
+
   await app.register(dashboardRoutes, {
     prefix: '/website',
     repo: dashboardRepo,

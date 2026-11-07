@@ -14,6 +14,7 @@ import { summarizePartners, usePartnerStats } from './usePartnerStats';
 import { useAlertReads, useAttentionAlerts } from './alerts';
 import { INFO } from './glossary';
 import MonthlyGoalDialog from './MonthlyGoalDialog';
+import { useAccess } from '@/hooks/useAccess';
 
 // ─── Indicadores do mês ───────────────────────────────────────────────────────
 
@@ -33,6 +34,7 @@ const ExecutiveKpis = ({
   const remaining = goal > 0 ? Math.max(board.monthly_goal.gap_to_goal, 0) : null;
   const beaten = board.monthly_goal.goal_beaten;
   const [goalDialogOpen, setGoalDialogOpen] = useState(false);
+  const canEditGoal = useAccess().can('goals', 'edit');
   const vsLabel = `vs ${previousToDateLabel}`;
   const marginDelta =
     monthPoint?.gross_margin_pct != null && previousToDate?.gross_margin_pct != null
@@ -53,15 +55,17 @@ const ExecutiveKpis = ({
         value={goalPct === null ? 'Sem meta' : pct(goalPct)}
         tone={beaten ? 'good' : 'default'}
         action={
-          <button
-            type="button"
-            onClick={() => setGoalDialogOpen(true)}
-            aria-label={goal > 0 ? 'Alterar meta do mês' : 'Definir meta do mês'}
-            className="-my-1 -mr-1.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] text-text-muted transition-colors hover:bg-white/[0.06] hover:text-text-primary"
-          >
-            <Pencil className="h-3 w-3" aria-hidden="true" />
-            <span className="hidden sm:inline">{goal > 0 ? 'Alterar' : 'Definir'}</span>
-          </button>
+          canEditGoal ? (
+            <button
+              type="button"
+              onClick={() => setGoalDialogOpen(true)}
+              aria-label={goal > 0 ? 'Alterar meta do mês' : 'Definir meta do mês'}
+              className="-my-1 -mr-1.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] text-text-muted transition-colors hover:bg-white/[0.06] hover:text-text-primary"
+            >
+              <Pencil className="h-3 w-3" aria-hidden="true" />
+              <span className="hidden sm:inline">{goal > 0 ? 'Alterar' : 'Definir'}</span>
+            </button>
+          ) : undefined
         }
         helper={
           goal > 0

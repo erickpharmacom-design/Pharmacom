@@ -1,0 +1,189 @@
+// Áreas do HUB e o que cada rota exige (RN-01 a RN-05 de docs/financeiro/regras-de-negocio.md).
+// Lógica pura: o banco guarda só o que o proprietário mudou; o resto vem do padrão da área.
+
+export const ACTIONS = ['view', 'create', 'edit', 'delete', 'admin'] as const;
+export type Action = (typeof ACTIONS)[number];
+
+export type AreaPermissions = Record<Action, boolean>;
+
+export interface AreaDefinition {
+  key: string;
+  label: string;
+  group: 'Operação' | 'Financeiro';
+  /** O que um usuário sem configuração pode fazer na área. */
+  defaults: AreaPermissions;
+}
+
+const all = (admin = false): AreaPermissions => ({ view: true, create: true, edit: true, delete: true, admin });
+const none = (): AreaPermissions => ({ view: false, create: false, edit: false, delete: false, admin: false });
+
+// Telas que já existiam ficam abertas como hoje (RN-05); as áreas novas do financeiro, fechadas.
+// DRE e metas já estavam no painel: continuam abertas para não tirar acesso de ninguém.
+export const AREAS: AreaDefinition[] = [
+  { key: 'dashboard', label: 'Painel (Início)', group: 'Operação', defaults: all() },
+  { key: 'orders', label: 'Pedidos e vendas', group: 'Operação', defaults: all() },
+  { key: 'products', label: 'Produtos e marcas', group: 'Operação', defaults: all() },
+  { key: 'inventory', label: 'Estoque', group: 'Operação', defaults: all() },
+  { key: 'suppliers', label: 'Fornecedores', group: 'Operação', defaults: all() },
+  { key: 'shipping', label: 'Envios e fretes', group: 'Operação', defaults: all() },
+  { key: 'clients', label: 'Clientes', group: 'Operação', defaults: all() },
+  { key: 'partners', label: 'Parceiros', group: 'Operação', defaults: all() },
+  { key: 'catalog_send', label: 'Enviar catálogo', group: 'Operação', defaults: all() },
+  { key: 'dre', label: 'DRE e impostos', group: 'Financeiro', defaults: all() },
+  { key: 'goals', label: 'Metas e configurações financeiras', group: 'Financeiro', defaults: all() },
+  { key: 'cash', label: 'Caixa', group: 'Financeiro', defaults: none() },
+  { key: 'accounts', label: 'Contas e transferências', group: 'Financeiro', defaults: none() },
+  { key: 'expenses', label: 'Despesas', group: 'Financeiro', defaults: none() },
+  { key: 'receivables', label: 'Contas a receber (fiado)', group: 'Financeiro', defaults: none() },
+  { key: 'purchases', label: 'Compras', group: 'Financeiro', defaults: none() },
+  { key: 'budget', label: 'Orçamento', group: 'Financeiro', defaults: none() },
+  { key: 'accounting_export', label: 'Exportação para o contador', group: 'Financeiro', defaults: none() },
+];
+
+export type AreaKey = string;
+export const AREA_KEYS = new Set(AREAS.map((area) => area.key));
+
+export interface PermissionRow {
+  area: string;
+  can_view: boolean;
+  can_create: boolean;
+  can_edit: boolean;
+  can_delete: boolean;
+  can_admin: boolean;
+}
+
+export type EffectivePermissions = Record<AreaKey, AreaPermissions>;
+
+export const rowToPermissions = (row: PermissionRow): AreaPermissions => ({
+  view: row.can_view,
+  create: row.can_create,
+  edit: row.can_edit,
+  delete: row.can_delete,
+  admin: row.can_admin,
+});
+
+/** Agir na área pressupõe enxergá-la: qualquer ação marcada liga o "ver". */
+export const normalizePermissions = (permissions: AreaPermissions): AreaPermissions => {
+  const any = ACTIONS.some((action) => permissions[action]);
+  return { ...permissions, view: permissions.view || any };
+};
+
+/** O que o usuário pode em cada área: proprietário tudo; demais, a linha salva ou o padrão da área. */
+export function effectivePermissions(isOwner: boolean, rows: PermissionRow[]): EffectivePermissions {
+  const saved = new Map(rows.map((row) => [row.area, rowToPermissions(row)]));
+  return Object.fromEntries(
+    AREAS.map((area) => [area.key, isOwner ? all(true) : normalizePermissions(saved.get(area.key) ?? area.defaults)]),
+  );
+}
+
+// ── O que cada rota exige ─────────────────────────────────────────────────────
+
+/** Basta uma das alternativas. 'session' = qualquer usuário logado; 'owner' = só o proprietário. */
+export type RouteRequirement = 'session' | 'owner' | Array<[AreaKey, Action]>;
+
+const any = (action: Action, ...areas: AreaKey[]): Array<[AreaKey, Action]> => areas.map((area) => [area, action]);
+
+// Caminhos sem o prefixo /website. Várias telas usam a mesma rota (ex.: lista de produtos no
+// estoque e nos pedidos), por isso as alternativas. Teste garante que toda rota está aqui.
+export const ROUTE_REQUIREMENTS: Record<string, RouteRequirement> = {
+  // Painel
+  '/orders/get_scoreboard': any('view', 'dashboard'),
+  '/dashboard/get_crm_indicators': any('view', 'dashboard'),
+  '/dashboard/get_top_products_stock': any('view', 'dashboard'),
+  '/dashboard/get_partner_results': any('view', 'dashboard'),
+  '/dashboard/get_customer_segments': any('view', 'dashboard'),
+  '/dashboard/get_abc_curve': any('view', 'dashboard'),
+  '/reports/vendedores': any('view', 'dashboard'),
+  '/melhor_envio/get_balance': any('view', 'dashboard', 'shipping'),
+  // DRE e metas
+  '/dashboard/get_income_statement': any('view', 'dre'),
+  '/dashboard/get_tax_rates': any('view', 'dre'),
+  '/dashboard/save_tax_rate': any('edit', 'dre'),
+  '/dashboard/get_monthly_goals': any('view', 'goals'),
+  '/dashboard/save_monthly_goal': any('edit', 'goals'),
+  // Pedidos
+  '/orders/get_sales': any('view', 'orders', 'dashboard'),
+  '/orders/get_orders_with_sellers': any('view', 'orders', 'dashboard'),
+  '/orders/get_label': any('view', 'orders'),
+  '/orders/toggle_label_printed': any('edit', 'orders'),
+  '/orders/register_manual_sale': any('create', 'orders'),
+  '/orders/vendamanual_frete': any('create', 'orders'),
+  '/orders/retry_label': any('edit', 'orders'),
+  '/contacts/get_client_sale_orders': any('view', 'clients', 'orders', 'dashboard'),
+  '/contacts/get_sale_partner_link_context': any('view', 'orders', 'partners'),
+  '/contacts/link_sale_to_partner_manual': any('edit', 'orders', 'partners'),
+  '/sellers/get_sellers': any('view', 'orders', 'dashboard', 'clients'),
+  // Clientes
+  '/clients/get_clients': any('view', 'clients', 'orders', 'dashboard'),
+  '/clients/get-all-clients': any('view', 'clients', 'orders', 'catalog_send'),
+  '/clients/get_birthdays': any('view', 'clients', 'dashboard'),
+  '/clients/get-address-by-cep': any('view', 'clients', 'orders', 'suppliers'),
+  '/clients/create_client': [...any('create', 'clients', 'orders')],
+  '/clients/create_or_update_client': [...any('create', 'clients', 'orders'), ['clients', 'edit']],
+  '/clients/deactivate_client': any('delete', 'clients'),
+  // Fornecedores
+  '/suppliers/get_suppliers': any('view', 'suppliers', 'products', 'purchases'),
+  '/suppliers/create_supplier': any('create', 'suppliers'),
+  '/suppliers/create_or_update_supplier': [...any('create', 'suppliers'), ['suppliers', 'edit']],
+  '/suppliers/deactivate_supplier': any('delete', 'suppliers'),
+  // Produtos e marcas
+  '/catalog/list_products': any('view', 'products', 'inventory', 'orders', 'catalog_send', 'partners'),
+  '/catalog/search_products': any('view', 'products', 'inventory', 'orders', 'catalog_send', 'partners'),
+  '/catalog/get-meta-products': any('view', 'products', 'catalog_send'),
+  '/catalog/list_active_brands': any('view', 'products', 'inventory', 'orders', 'partners', 'catalog_send'),
+  '/catalog/get_product_groups': any('view', 'products', 'inventory'),
+  '/catalog/update_product': any('edit', 'products'),
+  '/catalog/delete_product': any('delete', 'products'),
+  '/catalog/update_minimum_stock_service_role': any('edit', 'products', 'inventory'),
+  '/catalog/create_brand': any('create', 'products'),
+  '/catalog/deactivate_brand_service_role': any('delete', 'products'),
+  '/catalog/create-product': any('create', 'products'),
+  '/catalog/create_product_group': any('create', 'products'),
+  // Estoque
+  '/inventory/get_stock_movements': any('view', 'inventory'),
+  '/inventory/create_stock_movement': any('create', 'inventory'),
+  // Parceiros
+  '/contacts/get_athletes_performance': any('view', 'partners', 'dashboard'),
+  '/contacts/get_athlete_acquisition_sales': any('view', 'partners', 'dashboard'),
+  '/contacts/get_active_athletes': any('view', 'partners', 'dashboard', 'orders'),
+  '/contacts/get_athlete_leads': any('view', 'partners', 'dashboard'),
+  '/contacts/get_partner_financial_summary': any('view', 'partners'),
+  '/contacts/get_partner_payment_accounts': any('view', 'partners'),
+  '/contacts/get_partner_payment_history': any('view', 'partners'),
+  '/contacts/get_partner_payment_products': any('view', 'partners'),
+  '/contacts/create_athlete': any('create', 'partners'),
+  '/contacts/update_athlete': any('edit', 'partners'),
+  '/contacts/delete_athlete': any('delete', 'partners'),
+  '/contacts/create_partner_with_products': any('create', 'partners'),
+  '/contacts/update_partner_with_products': any('edit', 'partners'),
+  '/contacts/create_athlete_lead': any('create', 'partners'),
+  '/contacts/update_athlete_lead': any('edit', 'partners'),
+  '/contacts/delete_athlete_lead': any('delete', 'partners'),
+  '/contacts/create_partner_cash_payment': any('create', 'partners'),
+  '/contacts/create_partner_product_payment': any('create', 'partners'),
+  // Enviar catálogo
+  '/catalog/send_client_product': any('create', 'catalog_send'),
+  '/catalog/send_manual_catalog': any('create', 'catalog_send'),
+  // Envios e fretes
+  '/shipping/get_state_carriers': any('view', 'shipping'),
+  '/shipping/get_shipping_rates': any('view', 'shipping'),
+  '/shipping/get_city_rates': any('view', 'shipping'),
+  '/shipping/get_rate': any('view', 'shipping', 'orders', 'catalog_send'),
+  '/shipping/save_state_carriers': any('edit', 'shipping'),
+  '/shipping/save_state_rate': any('edit', 'shipping'),
+  '/shipping/save_city_rate': any('edit', 'shipping'),
+  // Sino de pontos de atenção: cada usuário marca as próprias leituras.
+  '/alerts/get_reads': 'session',
+  '/alerts/mark_read': 'session',
+  // Permissões
+  '/access/me': 'session',
+  '/access/list_users': 'owner',
+  '/access/save_user_permissions': 'owner',
+};
+
+export function isAllowed(requirement: RouteRequirement, isOwner: boolean, permissions: EffectivePermissions): boolean {
+  if (requirement === 'session') return true;
+  if (isOwner) return true;
+  if (requirement === 'owner') return false;
+  return requirement.some(([area, action]) => permissions[area]?.[action] === true);
+}

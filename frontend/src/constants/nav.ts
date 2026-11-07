@@ -7,17 +7,19 @@ export type NavItem = {
   group?: string;
   /** Aparece direto na barra inferior do celular (o resto fica em "Mais"). */
   mobilePrimary?: boolean;
+  /** Área de permissão: sem "ver" nela, o item some do menu. */
+  area?: string;
 };
 
 export const navItems: NavItem[] = [
-  { label: 'Início', path: '/dashboard', icon: LayoutDashboard, group: 'Principal', mobilePrimary: true },
-  { label: 'Pedidos', path: '/orders', icon: ReceiptText, group: 'Principal' },
-  { label: 'Produtos', path: '/products', icon: Box, group: 'Operação', mobilePrimary: true },
-  { label: 'Estoque', path: '/inventory', icon: Boxes, group: 'Operação', mobilePrimary: true },
-  { label: 'Marcas', path: '/brands', icon: Tags, group: 'Operação' },
-  { label: 'Fornecedores', path: '/contacts/suppliers', icon: Building2, group: 'Operação' },
-  { label: 'Envios', path: '/shipping', icon: Truck, group: 'Operação' },
-  { label: 'Clientes', path: '/contacts/clients', icon: Users, group: 'Pessoas', mobilePrimary: true },
-  { label: 'Parceiros', path: '/athletes', icon: Trophy, group: 'Pessoas' },
-  { label: 'Enviar catálogo', path: '/catalog/send', icon: ShoppingBasket, group: 'Vendas' }
+  { label: 'Início', path: '/dashboard', icon: LayoutDashboard, group: 'Principal', mobilePrimary: true, area: 'dashboard' },
+  { label: 'Pedidos', path: '/orders', icon: ReceiptText, group: 'Principal', area: 'orders' },
+  { label: 'Produtos', path: '/products', icon: Box, group: 'Operação', mobilePrimary: true, area: 'products' },
+  { label: 'Estoque', path: '/inventory', icon: Boxes, group: 'Operação', mobilePrimary: true, area: 'inventory' },
+  { label: 'Marcas', path: '/brands', icon: Tags, group: 'Operação', area: 'products' },
+  { label: 'Fornecedores', path: '/contacts/suppliers', icon: Building2, group: 'Operação', area: 'suppliers' },
+  { label: 'Envios', path: '/shipping', icon: Truck, group: 'Operação', area: 'shipping' },
+  { label: 'Clientes', path: '/contacts/clients', icon: Users, group: 'Pessoas', mobilePrimary: true, area: 'clients' },
+  { label: 'Parceiros', path: '/athletes', icon: Trophy, group: 'Pessoas', area: 'partners' },
+  { label: 'Enviar catálogo', path: '/catalog/send', icon: ShoppingBasket, group: 'Vendas', area: 'catalog_send' }
 ];

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
 import { ChevronRight, LogOut } from 'lucide-react';
-import { navItems } from '@/constants/nav';
+import { useNavItems } from '@/hooks/useAccess';
 import useBodyScrollLock from '@/hooks/useBodyScrollLock';
 import ThemeToggle from './ThemeToggle';
 import { useTheme } from '@/lib/theme';
@@ -16,7 +16,6 @@ interface MobileMoreSheetProps {
   logoutLoading?: boolean;
 }
 
-const moreItems = navItems.filter((item) => !item.mobilePrimary);
 // Arrastar para baixo mais que isto (px) fecha a folha.
 const DISMISS_DISTANCE = 96;
 
@@ -31,6 +30,7 @@ const Group = ({ title, children }: { title?: string; children: ReactNode }) => 
 /** "Mais" do celular: folha que sobe da base com os demais destinos, aparência e conta. */
 const MobileMoreSheet = ({ open, onClose, userLabel, onLogout, logoutLoading = false }: MobileMoreSheetProps) => {
   const location = useLocation();
+  const moreItems = useNavItems().filter((item) => !item.mobilePrimary);
   const [dragY, setDragY] = useState(0);
   const { theme } = useTheme();
   const dragStart = useRef<number | null>(null);

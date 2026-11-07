@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import clsx from 'clsx';
-import { navItems } from '@/constants/nav';
+import { useNavItems } from '@/hooks/useAccess';
 import BrandLogo from './BrandLogo';
 import ThemeToggle from './ThemeToggle';
 import AlertsBell from './AlertsBell';
@@ -23,6 +23,7 @@ const itemCls = 'flex h-10 w-full items-center gap-3 rounded-lg px-[15px] text-s
 const AppSidebar = () => {
   const [logoutLoading, setLogoutLoading] = useState(false);
   const location = useLocation();
+  const navItems = useNavItems();
   const navigate = useNavigate();
   const { tokens, clear } = useAuth();
   const { theme } = useTheme();
