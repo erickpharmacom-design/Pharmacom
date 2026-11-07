@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Phone, Plus, Undo2 } from 'lucide-react';
+import { Phone, Plus, Search, Undo2 } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
@@ -14,11 +14,11 @@ import { DateField } from '@/components/ui/DateRangePicker';
 import { GLASS_CARD, GLASS_DIVIDER, MODAL_BG } from '@/styles/glass';
 import { useAccess } from '@/hooks/useAccess';
 import {
-  findManualSale,
   getReceipts,
   getReceivables,
   markSaleAsFiado,
   receiveReceivable,
+  searchManualSales,
   undoReceipt,
   type ManualSaleLookup,
   type Receivable,
@@ -113,83 +113,112 @@ const ReceiveDialog = ({
 // ─── Marcar venda antiga como fiado ───────────────────────────────────────────
 
 const MarkFiadoDialog = ({ open, today, onClose, onSaved }: { open: boolean; today: string; onClose: () => void; onSaved: () => void }) => {
-  const [orderId, setOrderId] = useState('');
+  const [term, setTerm] = useState('');
+  const [debounced, setDebounced] = useState('');
   const [sale, setSale] = useState<ManualSaleLookup | null>(null);
-  const [looking, setLooking] = useState(false);
   const [dueDate, setDueDate] = useState(today);
   useEffect(() => {
     if (!open) return;
-    setOrderId('');
+    setTerm('');
+    setDebounced('');
     setSale(null);
     setDueDate(today);
   }, [open, today]);
+  // Busca enquanto digita (espera 250 ms parado).
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(term.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [term]);
 
-  const lookup = async () => {
-    const id = Number(orderId.replace(/\D/g, ''));
-    if (!id) return;
-    setLooking(true);
-    try {
-      setSale(await findManualSale(id));
-    } catch (error) {
-      setSale(null);
-      toast.error(error instanceof Error ? error.message : 'Venda não encontrada.');
-    } finally {
-      setLooking(false);
-    }
-  };
+  const results = useQuery({
+    queryKey: ['finance', 'manual-sale-search', debounced],
+    queryFn: () => searchManualSales(debounced),
+    enabled: open && !sale && debounced.length >= 2,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000
+  });
 
   const { busy, submit } = useSubmit(
     async () => {
-      if (!sale || sale.blocker) throw new Error('Busque uma venda que possa virar fiado.');
+      if (!sale || sale.blocker) throw new Error('Escolha uma venda que possa virar fiado.');
       await markSaleAsFiado(sale.saleOrderId, dueDate);
     },
     'Venda marcada como fiado. Saiu do faturamento até ser recebida.',
     onSaved
   );
 
+  const list = results.data ?? [];
   return (
-    <ModalShell open={open} title="Marcar venda como fiado" onClose={onClose} panelClassName={MODAL_BG}>
+    <ModalShell open={open} title="Marcar venda como fiado" onClose={onClose} panelClassName={clsx(MODAL_BG, 'w-[min(600px,94vw)]')}>
       <form className="space-y-4" onSubmit={(event) => void submit(event)}>
         <p className="text-[13px] text-text-secondary">
           Para vendas manuais gravadas como pagas que o cliente ainda não pagou. A venda sai do faturamento e volta quando for recebida. Fica registrado quem marcou.
         </p>
-        <Field label="Número da venda">
-          <div className="flex gap-2">
-            <input
-              value={orderId}
-              inputMode="numeric"
-              onChange={(event) => {
-                setOrderId(event.target.value);
-                setSale(null);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault();
-                  void lookup();
-                }
-              }}
-              className={inputCls}
-              placeholder="Ex.: 1234"
-              autoFocus
-            />
-            <Button variant="secondary" onClick={() => void lookup()} disabled={looking || !orderId.trim()}>
-              Buscar
-            </Button>
+
+        {sale ? (
+          <div className={clsx('flex items-start gap-3 p-3', GLASS_CARD)}>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[14px] font-medium text-text-primary">
+                {sale.clientName ?? 'Cliente'} · venda #{sale.saleOrderId}
+              </span>
+              <span className="block truncate text-[12.5px] text-text-muted">
+                {[br(sale.saleDate), brl(sale.total), sale.products].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+            <button type="button" onClick={() => setSale(null)} className="shrink-0 text-[13px] font-medium text-primary hover:underline">
+              Trocar
+            </button>
           </div>
-        </Field>
-        {sale && (
-          <div className={clsx('p-3', GLASS_CARD)}>
-            <span className="block text-[14px] font-medium text-text-primary">
-              {sale.clientName ?? 'Cliente'} · venda #{sale.saleOrderId}
-            </span>
-            <span className="block text-[12.5px] text-text-muted">
-              {br(sale.saleDate)} · {brl(sale.total)}
-              {sale.paymentMethod ? ` · ${sale.paymentMethod}` : ''}
-            </span>
-            {sale.blocker && <span className="mt-1 block text-[12.5px] text-danger">{sale.blocker}</span>}
+        ) : (
+          <div>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
+              <input
+                value={term}
+                onChange={(event) => setTerm(event.target.value)}
+                className={clsx(inputCls, 'pl-9')}
+                placeholder="Nome do cliente, telefone, produto ou número da venda"
+                aria-label="Buscar venda"
+                autoFocus
+              />
+            </div>
+            {debounced.length >= 2 && (
+              <div className={clsx('mt-2 max-h-[320px] overflow-y-auto', GLASS_CARD)}>
+                {results.isPending ? (
+                  <div className="h-16 animate-pulse" />
+                ) : list.length === 0 ? (
+                  <p className="px-3 py-4 text-center text-[13px] text-text-muted">Nenhuma venda manual encontrada.</p>
+                ) : (
+                  <ul className="divide-y divide-white/[0.06]">
+                    {list.map((item) => (
+                      <li key={item.saleOrderId}>
+                        <button
+                          type="button"
+                          disabled={Boolean(item.blocker)}
+                          onClick={() => setSale(item)}
+                          className="flex w-full items-start gap-3 px-3 py-2.5 text-left hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:bg-transparent"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[14px] text-text-primary">
+                              {item.clientName ?? 'Cliente'} <span className="text-[12px] text-text-muted">· venda #{item.saleOrderId}</span>
+                            </span>
+                            <span className="block truncate text-[12px] text-text-muted">
+                              {[br(item.saleDate), item.clientPhone, item.products].filter(Boolean).join(' · ')}
+                            </span>
+                            {item.blocker && <span className="block text-[12px] text-warn">{item.blocker}</span>}
+                          </span>
+                          <span className="shrink-0 text-[14px] font-medium tabular-nums text-text-primary">{brl(item.total)}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </div>
         )}
-        {sale && !sale.blocker && (
+
+        {sale && (
           <Field label="Vencimento combinado">
             <DateField value={dueDate} onChange={setDueDate} />
           </Field>

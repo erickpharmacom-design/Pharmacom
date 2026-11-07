@@ -34,6 +34,8 @@ export interface ManualSaleLookup {
   saleDate: string;
   total: number;
   paymentMethod: string | null;
+  clientPhone: string | null;
+  products: string | null;
   blocker: string | null;
 }
 
@@ -113,17 +115,26 @@ export const undoReceipt = async (transactionId: number) => {
   await post('/finance/undo_receivable_receipt', { transaction_id: transactionId }, 'Falha ao desfazer o recebimento.');
 };
 
+const toSaleLookup = (sale: Record<string, unknown>): ManualSaleLookup => ({
+  saleOrderId: n(sale.sale_order_id),
+  clientName: textOrNull(sale.client_name),
+  saleDate: String(sale.sale_date ?? ''),
+  total: n(sale.total),
+  paymentMethod: textOrNull(sale.payment_method),
+  clientPhone: textOrNull(sale.client_phone),
+  products: textOrNull(sale.products),
+  blocker: textOrNull(sale.blocker)
+});
+
 export const findManualSale = async (saleOrderId: number): Promise<ManualSaleLookup> => {
   const data = await post('/finance/find_manual_sale', { sale_order_id: saleOrderId }, 'Venda não encontrada.');
-  const sale = (data?.sale ?? {}) as Record<string, unknown>;
-  return {
-    saleOrderId: n(sale.sale_order_id),
-    clientName: textOrNull(sale.client_name),
-    saleDate: String(sale.sale_date ?? ''),
-    total: n(sale.total),
-    paymentMethod: textOrNull(sale.payment_method),
-    blocker: textOrNull(sale.blocker)
-  };
+  return toSaleLookup((data?.sale ?? {}) as Record<string, unknown>);
+};
+
+/** Vendas manuais por nome do cliente, telefone, produto ou número da venda. */
+export const searchManualSales = async (term: string): Promise<ManualSaleLookup[]> => {
+  const data = await post('/finance/search_manual_sales', { q: term }, 'Falha ao buscar vendas.');
+  return rows(data?.sales).map(toSaleLookup);
 };
 
 export const markSaleAsFiado = async (saleOrderId: number, dueDate: string) => {
