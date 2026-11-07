@@ -60,7 +60,8 @@ const AppSidebar = () => {
         )}
         aria-label="Menu"
       >
-        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-5">
+        {/* Rola sem barra: a barra comia a largura da faixa de 72px e cortava o destaque do item ativo. */}
+        <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* Fechado: só os três blocos da marca; aberto: logo completo. */}
           <div className="relative h-9">
             <BrandLogo className="absolute left-[11px] top-1/2 h-[22px] w-auto -translate-y-1/2 opacity-0 transition-opacity duration-150 group-hover/side:opacity-100 group-has-[:focus-visible]/side:opacity-100" />
