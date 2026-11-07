@@ -66,6 +66,9 @@ export function makeDashboardRepo(overrides: Partial<DashboardRepository> = {}) 
     goalChanges: track('goalChanges', []) as DashboardRepository['goalChanges'],
     revenueByMonth: track('revenueByMonth', [{ month: '2026-10', revenue: 41234.5 }]) as DashboardRepository['revenueByMonth'],
     saveMonthlyGoal: track('saveMonthlyGoal', undefined) as DashboardRepository['saveMonthlyGoal'],
+    partnerResultRows: track('partnerResultRows', []) as DashboardRepository['partnerResultRows'],
+    customerRows: track('customerRows', []) as DashboardRepository['customerRows'],
+    abcProductRows: track('abcProductRows', []) as DashboardRepository['abcProductRows'],
     ...overrides,
   };
   return { repo, calls };

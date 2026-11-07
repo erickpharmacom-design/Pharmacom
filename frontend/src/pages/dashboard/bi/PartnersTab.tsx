@@ -14,6 +14,7 @@ import { EmptyState, ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, Ske
 import { summarizePartners, usePartnerStats, type PartnerPeriodStats } from './usePartnerStats';
 import { INFO } from './glossary';
 import { bucketPartnerResults, defaultGranularity, type Granularity } from './partnerBuckets';
+import PartnerResultsPanel from './PartnerResultsPanel';
 
 type TypeFilter = 'all' | PartnerProfileType;
 
@@ -342,6 +343,14 @@ const PartnersTab = ({ period }: { period: Period }) => {
             </EmptyState>
           </Panel>
         )}
+        <div className="lg:col-span-2">
+          <PartnerResultsPanel
+            period={period}
+            type={type}
+            selected={selected}
+            onSelect={(id) => setSelected((current) => (current === id ? null : id))}
+          />
+        </div>
         <div className="lg:col-span-2">
           <PeriodBreakdown partners={filtered} partner={selectedPartner} period={period} />
         </div>

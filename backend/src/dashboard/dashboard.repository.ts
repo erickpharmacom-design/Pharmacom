@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { isRaisedException } from '../http/db-errors.js';
+import { type AnalyticsRepository, createPgAnalyticsRepository } from './analytics.js';
 import { createPgIncomeStatementRepository, type IncomeStatementRepository } from './income-statement.js';
 import { createPgMonthlyGoalsRepository, type MonthlyGoalsRepository } from './monthly-goals.js';
 
@@ -13,7 +14,7 @@ export interface OptionalDateRange {
   endDate: string | null;
 }
 
-export interface DashboardRepository extends IncomeStatementRepository, MonthlyGoalsRepository {
+export interface DashboardRepository extends IncomeStatementRepository, MonthlyGoalsRepository, AnalyticsRepository {
   scoreboard(referenceDate: string): Promise<unknown>;
   crmIndicators(range: OptionalDateRange): Promise<unknown>;
   sales(range: DateRange & { search: string | null }): Promise<unknown>;
@@ -64,6 +65,7 @@ export function createPgDashboardRepository(db: Pick<Pool, 'query'>): DashboardR
   return {
     ...createPgIncomeStatementRepository(db),
     ...createPgMonthlyGoalsRepository(db),
+    ...createPgAnalyticsRepository(db),
 
     scoreboard: (referenceDate) =>
       single('select orders."1get_sales_scoreboard"($1::date) as result', [referenceDate]),

@@ -6,6 +6,7 @@ import { getCrmIndicators, getMelhorEnvioBalance, getSalesOrders, getSalesScoreb
 import { getSellersReport } from '@/services/sellers-report.service';
 import { getIncomeStatement, getTaxRates } from '@/services/income-statement.service';
 import { getMonthlyGoals } from '@/services/monthly-goals.service';
+import { getAbcCurve, getCustomerSegments, getPartnerResults } from '@/services/analytics.service';
 
 // Todas as queries da tela Início ficam sob ['dashboard'] para "Atualizar" pegar a tela toda.
 export const dashboardKeys = {
@@ -23,6 +24,9 @@ export const dashboardKeys = {
   incomeStatement: (startDate: string, endDate: string) => [...dashboardKeys.incomeStatementAll(), startDate, endDate] as const,
   taxRates: () => [...dashboardKeys.all, 'taxRates'] as const,
   monthlyGoals: (month: string) => [...dashboardKeys.all, 'monthlyGoals', month] as const,
+  partnerResults: (startDate: string, endDate: string) => [...dashboardKeys.all, 'partnerResults', startDate, endDate] as const,
+  customerSegments: () => [...dashboardKeys.all, 'customerSegments'] as const,
+  abcCurve: () => [...dashboardKeys.all, 'abcCurve'] as const,
 };
 
 const SECOND = 1_000;
@@ -70,6 +74,28 @@ export const useMonthlyGoals = (month: string, enabled = true) =>
     queryFn: () => getMonthlyGoals(month),
     enabled,
     placeholderData: keepPreviousData,
+  });
+
+export const usePartnerResults = (startDate: string, endDate: string) =>
+  useQuery({
+    queryKey: dashboardKeys.partnerResults(startDate, endDate),
+    queryFn: () => getPartnerResults({ startDate, endDate }),
+    refetchInterval: 300 * SECOND,
+    placeholderData: keepPreviousData,
+  });
+
+export const useCustomerSegments = () =>
+  useQuery({
+    queryKey: dashboardKeys.customerSegments(),
+    queryFn: getCustomerSegments,
+    refetchInterval: 300 * SECOND,
+  });
+
+export const useAbcCurve = () =>
+  useQuery({
+    queryKey: dashboardKeys.abcCurve(),
+    queryFn: getAbcCurve,
+    refetchInterval: 300 * SECOND,
   });
 
 export const useSalesOrders = (startDate: string, endDate: string) =>

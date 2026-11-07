@@ -6,6 +6,7 @@ import { requireClientId, requireSession } from '../http/guards.js';
 import { date, digits, READ_RATE_LIMIT, WRITE_RATE_LIMIT } from '../http/route-schemas.js';
 import { type MelhorEnvioClient, MelhorEnvioError } from '../melhor-envio/melhor-envio.client.js';
 import type { DashboardRepository } from './dashboard.repository.js';
+import { ABC_DAYS, buildAbcCurve, buildCustomerSegments, buildPartnerResults } from './analytics.js';
 import { addMonths, buildGoalSuggestions, type MonthlyGoalsOverview } from './monthly-goals.js';
 
 export interface DashboardRoutesOptions {
@@ -51,6 +52,16 @@ const GOAL_CHANGES_LIMIT = 200;
 /** "2026-11": mês de agora no horário de Brasília. */
 const currentMonth = (date: Date) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(date);
+
+/** "2026-11-07": hoje no horário de Brasília. */
+const today = (date: Date) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+
+const addDays = (day: string, delta: number) => {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + delta);
+  return date.toISOString().slice(0, 10);
+};
 
 const isFresh = (request: FastifyRequest) => /no-cache/i.test(String(request.headers['cache-control'] ?? ''));
 
@@ -187,6 +198,34 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
     },
   );
 
+  // ── Análises: resultado por parceiro, clientes (RFM) e curva ABC ─────────
+
+  app.post<{ Body: Period }>(
+    '/dashboard/get_partner_results',
+    { config: READ_RATE_LIMIT, schema: periodBody() },
+    async (request) => {
+      const { start_date: startDate, end_date: endDate } = request.body;
+      return cached(request, `partner-results:${startDate}:${endDate}`, TTL.crmIndicators, async () =>
+        buildPartnerResults(await repo.partnerResultRows({ startDate, endDate })),
+      );
+    },
+  );
+
+  app.post('/dashboard/get_customer_segments', { config: READ_RATE_LIMIT }, async (request) =>
+    cached(request, `customer-segments:${today(now())}`, TTL.crmIndicators, async () =>
+      buildCustomerSegments(await repo.customerRows()),
+    ),
+  );
+
+  // Sempre os últimos 90 dias até hoje, independente do período da tela.
+  app.post('/dashboard/get_abc_curve', { config: READ_RATE_LIMIT }, async (request) => {
+    const endDate = today(now());
+    const startDate = addDays(endDate, -(ABC_DAYS - 1));
+    return cached(request, `abc-curve:${endDate}`, TTL.crmIndicators, async () =>
+      buildAbcCurve(await repo.abcProductRows({ startDate, endDate }), startDate, endDate),
+    );
+  });
+
   app.post<{ Body: Period & { search?: string } }>(
     '/orders/get_sales',
     { config: READ_RATE_LIMIT, schema: periodBody({ search: { type: 'string', maxLength: 200 } }) },
@@ -303,6 +342,7 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
       // A função devolve success:false (sem lançar) quando recusa o vínculo.
       if ((result as { success?: unknown } | null)?.success !== false) {
         cache.invalidate('athletes-performance');
+        cache.invalidate('partner-results:');
         // As listas de pedidos mostram o parceiro vinculado.
         cache.invalidate('sales:');
         cache.invalidate('orders-sellers:');
