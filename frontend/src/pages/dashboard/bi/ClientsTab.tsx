@@ -7,6 +7,7 @@ import { ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid } 
 import { useCrmData } from './useCrmData';
 import { INFO } from './glossary';
 import BirthdaysPanel from './BirthdaysPanel';
+import CustomerSegmentsPanel from './CustomerSegmentsPanel';
 
 const ClientsTab = ({ period }: { period: Period }) => {
   const { current, monthly } = useCrmData(period);
@@ -177,6 +178,8 @@ const ClientsTab = ({ period }: { period: Period }) => {
           emptyLabel="Nenhuma compra no mês ainda."
         />
       </Panel>
+
+      <CustomerSegmentsPanel />
 
       <BirthdaysPanel />
 

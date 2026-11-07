@@ -64,6 +64,8 @@ export const INFO = {
   conversion:
     'Aquisições ÷ leads do período: de cada 100 leads, quantos viraram venda.\n\nPassa de 100% quando há vendas de leads cadastrados em períodos anteriores ou vinculadas à mão.',
   revenuePerLead: 'Receita atribuída ÷ leads recebidos: quanto, em média, cada lead trouxe de venda.',
+  partnerResult:
+    'Resultado = receita atribuída − CMV dessas vendas − custo do parceiro.\n\nCusto do parceiro: pagamentos concluídos no período, em dinheiro e em produtos (permuta), lançados no cadastro do parceiro.\n\nRetorno = resultado ÷ custo. Ex.: +200% = cada R$ 1 pago ao parceiro voltou R$ 2 de resultado. Sem custo no período, o retorno fica "—".\n\nCAC = custo ÷ clientes novos (clientes cuja primeira compra foi a venda atribuída ao parceiro).\n\nO CMV usa o custo cadastrado hoje em cada produto.',
 
   // ─── Clientes ───────────────────────────────────────────────────────────────
   buyers: 'Clientes diferentes que fizeram ao menos uma compra paga no período.\n\nQuem comprou várias vezes conta uma vez só.',
@@ -72,6 +74,10 @@ export const INFO = {
   repurchaseRate: 'Clientes com 2 ou mais compras ÷ clientes que compraram.\n\nEx.: 30% = de cada 10 clientes, 3 voltaram a comprar.',
   ltv: 'LTV (valor do cliente no tempo): quanto, em média, cada cliente já gastou somando todas as compras pagas, desde a primeira.',
   frequency: 'Pedidos por cliente: quantas compras pagas, em média, cada cliente fez.',
+  rfm:
+    'Cada cliente que já comprou recebe um segmento pelo tempo sem comprar e pelo número de pedidos pagos:\n\nFiel: comprou nos últimos 60 dias e tem 3+ pedidos.\nPromissor: últimos 60 dias, 2 pedidos.\nNovo: últimos 60 dias, 1 pedido.\nEm risco: última compra entre 61 e 180 dias.\nPerdido: mais de 180 dias sem comprar.\n\nLucro = receita − CMV de todas as compras (custo cadastrado hoje).',
+  abcCurve:
+    'Produtos ordenados pela receita dos últimos 90 dias (vendas pagas).\n\nA: os que somam até 80% da receita (os que mais importam).\nB: os seguintes, até 95%.\nC: o resto.\n\nSempre os últimos 90 dias, não muda com o período da tela.',
   purchaseInterval: 'Quantos dias, em média, um cliente leva entre uma compra e a seguinte.\n\nAjuda a saber quando chamar o cliente para recomprar.',
   revenuePerClient: 'Faturamento ÷ clientes que compraram no período.\n\nDiferente do ticket médio: soma todos os pedidos do mesmo cliente.',
   newVsRecurring:

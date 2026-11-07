@@ -12,6 +12,7 @@ import { Chip, EmptyState, ErrorState, InfoTip, KpiCard, Panel, PanelHeader, Ske
 import { useCrmData } from './useCrmData';
 import { INFO } from './glossary';
 import TopProductsStockPanel from './TopProductsStockPanel';
+import AbcCurvePanel from './AbcCurvePanel';
 
 // Saldo em destaque, com o mesmo tamanho dos outros indicadores. Abaixo de R$ 100 fica vermelho.
 const BalanceKpi = () => {
@@ -114,6 +115,8 @@ const OperationTab = ({ period }: { period: Period }) => {
       </div>
 
       <TopProductsStockPanel period={period} />
+
+      <AbcCurvePanel />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Panel>
