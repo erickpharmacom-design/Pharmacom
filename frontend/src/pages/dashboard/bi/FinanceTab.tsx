@@ -9,11 +9,15 @@ import { ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid } 
 import { useCrmData } from './useCrmData';
 import { INFO } from './glossary';
 import IncomeStatementPanel from './IncomeStatementPanel';
+import AccountsSummaryPanel from './AccountsSummaryPanel';
 import { useAccess } from '@/hooks/useAccess';
 
 const FinanceTab = ({ period }: { period: Period }) => {
   const { current, monthly } = useCrmData(period);
-  const canSeeDre = useAccess().can('dre');
+  const { can, ready } = useAccess();
+  const canSeeDre = can('dre');
+  // Área fechada por padrão: só mostra depois de saber as permissões.
+  const canSeeAccounts = ready && can('accounts');
   const data = current.data;
   const months = useMemo(() => monthly.data?.monthly_series ?? [], [monthly.data]);
 
@@ -35,6 +39,8 @@ const FinanceTab = ({ period }: { period: Period }) => {
 
   return (
     <div className="space-y-4">
+      {canSeeAccounts && <AccountsSummaryPanel />}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard
           label="Faturamento bruto"
