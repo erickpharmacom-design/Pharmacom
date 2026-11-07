@@ -172,6 +172,14 @@ export const ROUTE_REQUIREMENTS: Record<string, RouteRequirement> = {
   '/shipping/save_state_carriers': any('edit', 'shipping'),
   '/shipping/save_state_rate': any('edit', 'shipping'),
   '/shipping/save_city_rate': any('edit', 'shipping'),
+  // Contas e transferências
+  '/finance/list_accounts': any('view', 'accounts'),
+  '/finance/get_statement': any('view', 'accounts'),
+  '/finance/create_account': any('create', 'accounts'),
+  '/finance/update_account': any('edit', 'accounts'),
+  '/finance/create_movement': any('create', 'accounts'),
+  '/finance/create_transfer': any('create', 'accounts'),
+  '/finance/delete_transaction': any('delete', 'accounts'),
   // Sino de pontos de atenção: cada usuário marca as próprias leituras.
   '/alerts/get_reads': 'session',
   '/alerts/mark_read': 'session',

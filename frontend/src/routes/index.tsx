@@ -14,6 +14,7 @@ import ShippingPage from '@/pages/shipping/ShippingPage';
 import AppLayout from '@/layouts/AppLayout';
 import LoginPage from '@/pages/auth/LoginPage';
 import PermissionsPage from '@/pages/settings/PermissionsPage';
+import AccountsPage from '@/pages/finance/AccountsPage';
 import { RequireArea, RequireOwner } from '@/components/RequireAccess';
 
 const Router = () => {
@@ -41,6 +42,7 @@ const Router = () => {
         { path: '/settings', element: <SettingsPage /> },
         { path: '/settings/permissions', element: <RequireOwner><PermissionsPage /></RequireOwner> },
         { path: '/catalog/send', element: <RequireArea area="catalog_send"><CatalogSendPage /></RequireArea> },
+        { path: '/finance/accounts', element: <RequireArea area="accounts"><AccountsPage /></RequireArea> },
         { path: '/shipping', element: <RequireArea area="shipping"><ShippingPage /></RequireArea> }
       ]
     }
