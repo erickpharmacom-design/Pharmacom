@@ -26,6 +26,7 @@ services:
       - ./supabase/migrations/20261028000700_shipping_rates_admin_and_jt.sql:/docker-entrypoint-initdb.d/090_shipping_rates_admin_and_jt.sql:ro
       - ./supabase/migrations/20261103000000_create_monthly_tax_rates.sql:/docker-entrypoint-initdb.d/100_monthly_tax_rates.sql:ro
       - ./supabase/migrations/20261107000000_monthly_goal_changes.sql:/docker-entrypoint-initdb.d/110_monthly_goal_changes.sql:ro
+      - ./supabase/migrations/20261107000100_partner_profile_types.sql:/docker-entrypoint-initdb.d/120_partner_profile_types.sql:ro
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

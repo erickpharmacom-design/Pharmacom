@@ -43,7 +43,7 @@ export const INFO = {
     'Estimativa de como o mês fecha se o ritmo de vendas por dia continuar igual até o último dia.\n\nÉ só uma previsão: não é dinheiro que já entrou.',
   newClients: 'Clientes que fizeram a primeira compra paga neste mês.\n\nQuem já tinha comprado antes, em qualquer mês, conta como recorrente.',
   partnersMonth:
-    'Vendas pagas atribuídas a atletas e influenciadores neste mês.\n\nConversão = aquisições ÷ leads do mês. Passa de 100% quando há vendas de leads cadastrados em meses anteriores ou vinculadas à mão.',
+    'Vendas pagas atribuídas a parceiros (atletas, influenciadores, anúncios, site e afiliados) neste mês.\n\nConversão = aquisições ÷ leads do mês. Passa de 100% quando há vendas de leads cadastrados em meses anteriores ou vinculadas à mão.',
 
   // ─── Comercial ──────────────────────────────────────────────────────────────
   leader: 'Vendedor com maior faturamento pago no período.\n\nAbaixo, quanto ele vendeu e que parte do total da equipe isso representa.',
@@ -58,7 +58,7 @@ export const INFO = {
 
   // ─── Parceiros ──────────────────────────────────────────────────────────────
   partnerRevenue:
-    'Vendas pagas atribuídas a atletas e influenciadores, pela data da venda.\n\nUma venda é atribuída quando o cliente chegou por um parceiro (lead dele) ou foi vinculado à mão.',
+    'Vendas pagas atribuídas a parceiros (atletas, influenciadores, anúncios, site e afiliados), pela data da venda.\n\nUma venda é atribuída quando o cliente chegou por um parceiro (lead dele) ou foi vinculado à mão.',
   partnerLeads: 'Leads ativos cadastrados no período, contando cada telefone uma vez por parceiro.\n\nLeads desativados não entram.',
   acquisitions: 'Vendas pagas atribuídas a parceiros no período.',
   conversion:

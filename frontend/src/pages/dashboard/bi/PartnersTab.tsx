@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { ChevronDown, Megaphone, Trophy } from 'lucide-react';
-import type { PartnerProfileType } from '@/services/athletes.service';
+import { ChevronDown } from 'lucide-react';
+import { getPartnerTypeIcon } from '@/components/ui/PartnerTypeBadge';
+import { PARTNER_PROFILE_TYPES, PARTNER_TYPE_LABELS, type PartnerProfileType } from '@/services/athletes.service';
 import { formatPhoneBR } from '@/utils/format';
 import { errorMessage } from '../dashboardQueries';
 import { brl, brlCompact, changePct, dayMonth, localIso, num, pct } from './format';
@@ -16,8 +17,6 @@ import { bucketPartnerResults, defaultGranularity, type Granularity } from './pa
 
 type TypeFilter = 'all' | PartnerProfileType;
 
-const TYPE_LABEL: Record<PartnerProfileType, string> = { athlete: 'Atleta', influencer: 'Influenciador' };
-
 // ─── Quem comprou ─────────────────────────────────────────────────────────────
 
 const Buyers = ({ partner, period }: { partner: PartnerPeriodStats; period: Period }) => {
@@ -30,7 +29,7 @@ const Buyers = ({ partner, period }: { partner: PartnerPeriodStats; period: Peri
       return next;
     });
   const clients = new Set(partner.sales.map((sale) => sale.clientId || sale.clientPhone)).size;
-  const Icon = partner.profileType === 'influencer' ? Megaphone : Trophy;
+  const Icon = getPartnerTypeIcon(partner.profileType);
 
   return (
     <Panel>
@@ -40,7 +39,7 @@ const Buyers = ({ partner, period }: { partner: PartnerPeriodStats; period: Peri
           <span className="inline-flex flex-wrap items-center gap-x-2">
             <span className="inline-flex items-center gap-1">
               <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              {TYPE_LABEL[partner.profileType]}
+              {PARTNER_TYPE_LABELS[partner.profileType].label}
             </span>
             <span>· {periodLabel(period)}</span>
           </span>
@@ -223,11 +222,12 @@ const PartnersTab = ({ period }: { period: Period }) => {
   const filtered = useMemo(() => (type === 'all' ? partners : partners.filter((item) => item.profileType === type)), [partners, type]);
   const visible = useMemo(() => filtered.filter((item) => item.revenue > 0 || item.leads > 0), [filtered]);
   const totals = useMemo(() => summarizePartners(filtered), [filtered]);
+  const totalsAll = useMemo(() => summarizePartners(partners), [partners]);
   const byType = useMemo(
-    () => ({
-      athlete: summarizePartners(partners.filter((item) => item.profileType === 'athlete')),
-      influencer: summarizePartners(partners.filter((item) => item.profileType === 'influencer'))
-    }),
+    () =>
+      Object.fromEntries(
+        PARTNER_PROFILE_TYPES.map((profileType) => [profileType, summarizePartners(partners.filter((item) => item.profileType === profileType))])
+      ) as Record<PartnerProfileType, ReturnType<typeof summarizePartners>>,
     [partners]
   );
 
@@ -263,9 +263,16 @@ const PartnersTab = ({ period }: { period: Period }) => {
   }
 
   const filters: { id: TypeFilter; label: string; count: number; revenue: number }[] = [
-    { id: 'all', label: 'Todos', count: partners.length, revenue: byType.athlete.revenue + byType.influencer.revenue },
-    { id: 'athlete', label: 'Atletas', count: byType.athlete.count, revenue: byType.athlete.revenue },
-    { id: 'influencer', label: 'Influenciadores', count: byType.influencer.count, revenue: byType.influencer.revenue }
+    { id: 'all', label: 'Todos', count: partners.length, revenue: totalsAll.revenue },
+    // Atletas e influenciadores sempre aparecem; os outros tipos, só quando há parceiro cadastrado.
+    ...PARTNER_PROFILE_TYPES.filter((profileType) => profileType === 'athlete' || profileType === 'influencer' || byType[profileType].count > 0).map(
+      (profileType) => ({
+        id: profileType,
+        label: PARTNER_TYPE_LABELS[profileType].plural,
+        count: byType[profileType].count,
+        revenue: byType[profileType].revenue
+      })
+    )
   ];
 
   return (
@@ -318,8 +325,8 @@ const PartnersTab = ({ period }: { period: Period }) => {
               label: partner.name,
               value: partner.revenue,
               valueLabel: brlCompact(partner.revenue),
-              tone: partner.profileType === 'influencer' ? 'warn' : 'primary',
-              detail: `${TYPE_LABEL[partner.profileType]} · ${plural(partner.leads, 'lead', 'leads')} · ${plural(partner.acquisitions, 'aquisição', 'aquisições')} · ${pct(partner.conversion)}`
+              tone: partner.profileType === 'athlete' ? 'primary' : 'warn',
+              detail: `${PARTNER_TYPE_LABELS[partner.profileType].label} · ${plural(partner.leads, 'lead', 'leads')} · ${plural(partner.acquisitions, 'aquisição', 'aquisições')} · ${pct(partner.conversion)}`
             }))}
             selectedKey={selected}
             onSelect={(key) => setSelected((current) => (current === key ? null : key))}
