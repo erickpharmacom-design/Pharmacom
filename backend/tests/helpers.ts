@@ -62,6 +62,10 @@ export function makeDashboardRepo(overrides: Partial<DashboardRepository> = {}) 
     incomeStatement: track('incomeStatement', { months: [], totals: {} }) as DashboardRepository['incomeStatement'],
     taxRates: track('taxRates', [{ month: '2026-10', rate_pct: 6 }]) as DashboardRepository['taxRates'],
     saveTaxRate: track('saveTaxRate', undefined) as DashboardRepository['saveTaxRate'],
+    monthlyGoals: track('monthlyGoals', [{ month: '2026-11', revenue_goal: 50000 }]) as DashboardRepository['monthlyGoals'],
+    goalChanges: track('goalChanges', []) as DashboardRepository['goalChanges'],
+    revenueByMonth: track('revenueByMonth', [{ month: '2026-10', revenue: 41234.5 }]) as DashboardRepository['revenueByMonth'],
+    saveMonthlyGoal: track('saveMonthlyGoal', undefined) as DashboardRepository['saveMonthlyGoal'],
     ...overrides,
   };
   return { repo, calls };

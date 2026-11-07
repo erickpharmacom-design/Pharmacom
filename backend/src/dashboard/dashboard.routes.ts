@@ -6,6 +6,7 @@ import { requireClientId, requireSession } from '../http/guards.js';
 import { date, digits, READ_RATE_LIMIT, WRITE_RATE_LIMIT } from '../http/route-schemas.js';
 import { type MelhorEnvioClient, MelhorEnvioError } from '../melhor-envio/melhor-envio.client.js';
 import type { DashboardRepository } from './dashboard.repository.js';
+import { addMonths, buildGoalSuggestions, type MonthlyGoalsOverview } from './monthly-goals.js';
 
 export interface DashboardRoutesOptions {
   repo: DashboardRepository;
@@ -14,6 +15,8 @@ export interface DashboardRoutesOptions {
   cache: TtlCache;
   /** null = integração com o Melhor Envio não configurada. */
   melhorEnvio: MelhorEnvioClient | null;
+  /** Relógio da tela de metas (testes fixam o mês atual). */
+  now?: () => Date;
 }
 
 const SECOND = 1_000;
@@ -40,11 +43,20 @@ const periodBody = (extra: Record<string, unknown> = {}) => ({
 
 type Period = { start_date: string; end_date: string };
 
+const month = { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' };
+
+// Quantas alterações de meta a tela mostra (as mais recentes).
+const GOAL_CHANGES_LIMIT = 200;
+
+/** "2026-11": mês de agora no horário de Brasília. */
+const currentMonth = (date: Date) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(date);
+
 const isFresh = (request: FastifyRequest) => /no-cache/i.test(String(request.headers['cache-control'] ?? ''));
 
 export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async (
   app,
-  { repo, clientId, sessions, cache, melhorEnvio },
+  { repo, clientId, sessions, cache, melhorEnvio, now = () => new Date() },
 ) => {
   app.addHook('onRequest', requireClientId(clientId));
   // preValidation (e não onRequest): o rate-limit roda antes, então token inválido também é contado.
@@ -52,6 +64,17 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
 
   const cached = <T>(request: FastifyRequest, key: string, ttlMs: number, load: () => Promise<T>) =>
     cache.get(key, ttlMs, load, { fresh: isFresh(request) });
+
+  // Sem cache: a tela de metas precisa ver na hora a alteração que acabou de fazer.
+  const monthlyGoalsOverview = async (goalMonth = currentMonth(now())): Promise<MonthlyGoalsOverview> => {
+    const thisMonth = currentMonth(now());
+    const [goals, changes, revenue] = await Promise.all([
+      repo.monthlyGoals(),
+      repo.goalChanges(GOAL_CHANGES_LIMIT),
+      repo.revenueByMonth(addMonths(goalMonth < thisMonth ? goalMonth : thisMonth, -13)),
+    ]);
+    return { goals, changes, suggestions: buildGoalSuggestions(goalMonth, thisMonth, revenue) };
+  };
 
   app.post<{ Body: { reference_date: string } }>(
     '/orders/get_scoreboard',
@@ -116,7 +139,7 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
           type: 'object',
           required: ['month', 'rate_pct'],
           properties: {
-            month: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' },
+            month,
             rate_pct: { type: 'number', minimum: 0, maximum: 100 },
           },
         },
@@ -128,6 +151,39 @@ export const dashboardRoutes: FastifyPluginAsync<DashboardRoutesOptions> = async
       // A DRE de qualquer período pode usar esta alíquota (direto ou como estimativa dos meses seguintes).
       cache.invalidate('income-statement:');
       return { success: true, items: await repo.taxRates() };
+    },
+  );
+
+  // ── Meta do mês: valor, sugestões e histórico de alterações ───────────────
+
+  app.post<{ Body: { month?: string } | undefined }>(
+    '/dashboard/get_monthly_goals',
+    { config: READ_RATE_LIMIT, schema: { body: { type: 'object', properties: { month } } } },
+    async (request) => monthlyGoalsOverview(request.body?.month),
+  );
+
+  app.post<{ Body: { month: string; revenue_goal: number | null } }>(
+    '/dashboard/save_monthly_goal',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['month', 'revenue_goal'],
+          properties: {
+            month,
+            revenue_goal: { anyOf: [{ type: 'null' }, { type: 'number', minimum: 0, maximum: 1_000_000_000 }] },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const { month: goalMonth, revenue_goal } = request.body;
+      const value = revenue_goal === null ? null : Math.round(revenue_goal * 100) / 100;
+      await repo.saveMonthlyGoal(goalMonth, value, request.sessionUserId ?? null);
+      // O placar e a visão executiva mostram a meta do mês.
+      cache.invalidate('scoreboard:');
+      return { success: true, ...(await monthlyGoalsOverview(goalMonth)) };
     },
   );
 

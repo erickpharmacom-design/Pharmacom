@@ -5,6 +5,7 @@ import { getAthleteAcquisitionSales, getAthletesPerformance, listAthleteLeads } 
 import { getCrmIndicators, getMelhorEnvioBalance, getSalesOrders, getSalesScoreboard, getTopProductsStock } from '@/services/orders.service';
 import { getSellersReport } from '@/services/sellers-report.service';
 import { getIncomeStatement, getTaxRates } from '@/services/income-statement.service';
+import { getMonthlyGoals } from '@/services/monthly-goals.service';
 
 // Todas as queries da tela Início ficam sob ['dashboard'] para "Atualizar" pegar a tela toda.
 export const dashboardKeys = {
@@ -21,6 +22,7 @@ export const dashboardKeys = {
   incomeStatementAll: () => [...dashboardKeys.all, 'incomeStatement'] as const,
   incomeStatement: (startDate: string, endDate: string) => [...dashboardKeys.incomeStatementAll(), startDate, endDate] as const,
   taxRates: () => [...dashboardKeys.all, 'taxRates'] as const,
+  monthlyGoals: (month: string) => [...dashboardKeys.all, 'monthlyGoals', month] as const,
 };
 
 const SECOND = 1_000;
@@ -60,6 +62,14 @@ export const useTaxRates = () =>
   useQuery({
     queryKey: dashboardKeys.taxRates(),
     queryFn: getTaxRates,
+  });
+
+export const useMonthlyGoals = (month: string, enabled = true) =>
+  useQuery({
+    queryKey: dashboardKeys.monthlyGoals(month),
+    queryFn: () => getMonthlyGoals(month),
+    enabled,
+    placeholderData: keepPreviousData,
   });
 
 export const useSalesOrders = (startDate: string, endDate: string) =>

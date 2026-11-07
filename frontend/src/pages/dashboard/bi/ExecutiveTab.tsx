@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
-import { ArrowLeft, CheckCheck, ChevronRight, History, X } from 'lucide-react';
+import { ArrowLeft, CheckCheck, ChevronRight, History, Pencil, X } from 'lucide-react';
 import AlertHistoryList from '@/components/ui/AlertHistoryList';
 import type { CrmMonthlyPoint, SalesScoreboardData } from '@/services/orders.service';
 import { errorMessage, useCrmIndicators, useSalesScoreboard, useSellersReport } from '../dashboardQueries';
@@ -13,6 +13,7 @@ import type { DashboardTab } from './tabs';
 import { summarizePartners, usePartnerStats } from './usePartnerStats';
 import { useAlertReads, useAttentionAlerts } from './alerts';
 import { INFO } from './glossary';
+import MonthlyGoalDialog from './MonthlyGoalDialog';
 
 // ─── Indicadores do mês ───────────────────────────────────────────────────────
 
@@ -31,6 +32,7 @@ const ExecutiveKpis = ({
   const goalPct = goal > 0 ? board.monthly_goal.progress_revenue_pct ?? share(board.current_month.revenue, goal) : null;
   const remaining = goal > 0 ? Math.max(board.monthly_goal.gap_to_goal, 0) : null;
   const beaten = board.monthly_goal.goal_beaten;
+  const [goalDialogOpen, setGoalDialogOpen] = useState(false);
   const vsLabel = `vs ${previousToDateLabel}`;
   const marginDelta =
     monthPoint?.gross_margin_pct != null && previousToDate?.gross_margin_pct != null
@@ -50,6 +52,17 @@ const ExecutiveKpis = ({
         info={INFO.goal}
         value={goalPct === null ? 'Sem meta' : pct(goalPct)}
         tone={beaten ? 'good' : 'default'}
+        action={
+          <button
+            type="button"
+            onClick={() => setGoalDialogOpen(true)}
+            aria-label={goal > 0 ? 'Alterar meta do mês' : 'Definir meta do mês'}
+            className="-my-1 -mr-1.5 inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-[12px] text-text-muted transition-colors hover:bg-white/[0.06] hover:text-text-primary"
+          >
+            <Pencil className="h-3 w-3" aria-hidden="true" />
+            <span className="hidden sm:inline">{goal > 0 ? 'Alterar' : 'Definir'}</span>
+          </button>
+        }
         helper={
           goal > 0
             ? beaten
@@ -59,6 +72,7 @@ const ExecutiveKpis = ({
         }
       >
         {goalPct !== null && <ProgressBar value={goalPct} tone={beaten ? 'ok' : 'primary'} />}
+        <MonthlyGoalDialog open={goalDialogOpen} onClose={() => setGoalDialogOpen(false)} />
       </KpiCard>
       <KpiCard
         label="Margem bruta"

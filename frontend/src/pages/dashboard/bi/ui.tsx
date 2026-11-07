@@ -112,6 +112,7 @@ export const KpiCard = ({
   delta,
   helper,
   tone = 'default',
+  action,
   children,
   className
 }: {
@@ -121,14 +122,19 @@ export const KpiCard = ({
   delta?: ReactNode;
   helper?: ReactNode;
   tone?: 'default' | 'good' | 'bad' | 'projected';
+  /** Botão discreto no canto do título (ex.: editar). */
+  action?: ReactNode;
   children?: ReactNode;
   className?: string;
 }) => (
   <div className={clsx('flex min-w-0 flex-col px-4 py-3.5', GLASS_CARD, className)}>
-    <p className="flex items-center gap-1.5 text-[13px] text-text-secondary">
-      <span className="truncate">{label}</span>
-      {info && <InfoTip text={info} />}
-    </p>
+    <div className="flex items-center justify-between gap-2">
+      <p className="flex min-w-0 items-center gap-1.5 text-[13px] text-text-secondary">
+        <span className="truncate">{label}</span>
+        {info && <InfoTip text={info} />}
+      </p>
+      {action}
+    </div>
     <p
       className={clsx(
         'mt-1 truncate text-[22px] font-semibold leading-tight tabular-nums',
