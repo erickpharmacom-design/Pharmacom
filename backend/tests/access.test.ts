@@ -54,21 +54,33 @@ test('basta uma das áreas da rota; "owner" só para o proprietário', () => {
 
 // ── Rotas ────────────────────────────────────────────────────────────────────
 
-function makeAccessRepo(users: Record<string, { is_owner: boolean; rows: PermissionRow[] }>) {
+type FakeUser = { is_owner: boolean; rows: PermissionRow[]; must_change_password?: boolean; email?: string };
+
+function makeAccessRepo(users: Record<string, FakeUser>) {
   const saves: unknown[][] = [];
   const activations: unknown[][] = [];
   const repo: AccessRepository = {
-    userAccess: async (userId) => users[userId] ?? { is_owner: false, rows: [] },
+    userAccess: async (userId) => ({ must_change_password: false, ...(users[userId] ?? { is_owner: false, rows: [] }) }),
     listUsers: async () =>
       Object.entries(users).map(([user_id, user]): AccessUser => ({
         user_id,
-        email: `${user_id.slice(-1)}@teste.local`,
+        email: user.email ?? `${user_id.slice(-1)}@teste.local`,
         is_active: true,
         last_login_at: null,
-        ...user,
+        is_owner: user.is_owner,
+        rows: user.rows,
       })),
-    setUserActive: async (...args) => {
-      activations.push(args);
+    createUser: async (...args) => {
+      activations.push(['create', ...args]);
+      const existing = Object.entries(users).find(([, user]) => user.email === args[0]);
+      return existing ? { status: 'exists', user_id: existing[0] } : { status: 'created', user_id: 'new-user' };
+    },
+    removeUser: async (...args) => {
+      activations.push(['remove', ...args]);
+    },
+    changePassword: async (...args) => {
+      activations.push(['password', ...args]);
+      return args[1] === 'provisoria123';
     },
     savePermissions: async (...args) => {
       saves.push(args);
@@ -82,7 +94,7 @@ function makeAccessRepo(users: Record<string, { is_owner: boolean; rows: Permiss
 }
 
 /** App com todas as rotas e o usuário da sessão trocado pelo informado. */
-async function setup(sessionUser: string, users: Record<string, { is_owner: boolean; rows: PermissionRow[] }>) {
+async function setup(sessionUser: string, users: Record<string, FakeUser>) {
   const auth = makeRepo({ validate: async () => ({ userId: sessionUser, expiresAt: '2099-01-01T00:00:00.000Z' }) });
   const access = makeAccessRepo(users);
   const stub = new Proxy({}, { get: () => async () => [] }) as never;
@@ -177,7 +189,7 @@ test('salvar recusa área desconhecida e não mexe no proprietário', async () =
   await app.close();
 });
 
-test('desativar usuário: só o proprietário, nunca a si mesmo nem outro proprietário', async () => {
+test('remover usuário: só o proprietário, nunca a si mesmo nem outro proprietário', async () => {
   const OTHER_OWNER = '00000000-0000-0000-0000-00000000000c';
   const users = {
     [OWNER]: { is_owner: true, rows: [] },
@@ -185,14 +197,42 @@ test('desativar usuário: só o proprietário, nunca a si mesmo nem outro propri
     [GABRIELA]: { is_owner: false, rows: [] },
   };
   const asGabriela = await setup(GABRIELA, users);
-  assert.equal((await post(asGabriela.app, '/access/set_user_active', { user_id: OWNER, active: false })).statusCode, 403);
+  assert.equal((await post(asGabriela.app, '/access/remove_user', { user_id: OWNER })).statusCode, 403);
   await asGabriela.app.close();
 
   const { app, activations } = await setup(OWNER, users);
-  assert.equal((await post(app, '/access/set_user_active', { user_id: OWNER, active: false })).statusCode, 400);
-  assert.equal((await post(app, '/access/set_user_active', { user_id: OTHER_OWNER, active: false })).statusCode, 400);
-  const res = await post(app, '/access/set_user_active', { user_id: GABRIELA, active: false });
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(activations, [[GABRIELA, false, OWNER]]);
+  assert.equal((await post(app, '/access/remove_user', { user_id: OWNER })).statusCode, 400);
+  assert.equal((await post(app, '/access/remove_user', { user_id: OTHER_OWNER })).statusCode, 400);
+  assert.equal((await post(app, '/access/remove_user', { user_id: GABRIELA })).statusCode, 200);
+  assert.deepEqual(activations, [['remove', GABRIELA, OWNER]]);
+  await app.close();
+});
+
+test('criar usuário: senha de 8+ caracteres, e-mail válido; e-mail ativo repetido dá 409', async () => {
+  const users = { [OWNER]: { is_owner: true, rows: [] }, [GABRIELA]: { is_owner: false, rows: [], email: 'gabi@pharmacom.com' } };
+  const { app, activations } = await setup(OWNER, users);
+  assert.equal((await post(app, '/access/create_user', { email: 'novo@pharmacom.com', password: '123' })).statusCode, 400);
+  assert.equal((await post(app, '/access/create_user', { email: 'sem-arroba', password: 'provisoria123' })).statusCode, 400);
+  const created = await post(app, '/access/create_user', { email: 'novo@pharmacom.com', password: 'provisoria123' });
+  assert.equal(created.statusCode, 200);
+  assert.equal(created.json().status, 'created');
+  assert.equal((await post(app, '/access/create_user', { email: 'gabi@pharmacom.com', password: 'provisoria123' })).statusCode, 409);
+  assert.deepEqual(activations[0], ['create', 'novo@pharmacom.com', 'provisoria123', OWNER]);
+  await app.close();
+});
+
+test('senha provisória: só /access/me e a troca de senha liberadas até trocar', async () => {
+  const users = { [GABRIELA]: { is_owner: false, rows: [], must_change_password: true } };
+  const { app } = await setup(GABRIELA, users);
+  const blocked = await post(app, '/dashboard/get_abc_curve');
+  assert.equal(blocked.statusCode, 403);
+  assert.equal(blocked.json().code, 'password_change_required');
+  assert.equal((await post(app, '/access/me')).json().must_change_password, true);
+
+  assert.equal((await post(app, '/access/change_password', { current_password: 'provisoria123', new_password: 'provisoria123' })).statusCode, 400);
+  assert.equal((await post(app, '/access/change_password', { current_password: 'errada', new_password: 'minhaSenha!9' })).statusCode, 400);
+  users[GABRIELA].must_change_password = false;
+  assert.equal((await post(app, '/access/change_password', { current_password: 'provisoria123', new_password: 'minhaSenha!9' })).statusCode, 200);
+  assert.equal((await post(app, '/dashboard/get_abc_curve')).statusCode, 200);
   await app.close();
 });

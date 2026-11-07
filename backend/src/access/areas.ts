@@ -179,7 +179,9 @@ export const ROUTE_REQUIREMENTS: Record<string, RouteRequirement> = {
   '/access/me': 'session',
   '/access/list_users': 'owner',
   '/access/save_user_permissions': 'owner',
-  '/access/set_user_active': 'owner',
+  '/access/create_user': 'owner',
+  '/access/remove_user': 'owner',
+  '/access/change_password': 'session',
 };
 
 export function isAllowed(requirement: RouteRequirement, isOwner: boolean, permissions: EffectivePermissions): boolean {

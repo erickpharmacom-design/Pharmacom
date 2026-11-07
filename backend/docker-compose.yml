@@ -28,6 +28,7 @@ services:
       - ./supabase/migrations/20261107000000_monthly_goal_changes.sql:/docker-entrypoint-initdb.d/110_monthly_goal_changes.sql:ro
       - ./supabase/migrations/20261107000100_partner_profile_types.sql:/docker-entrypoint-initdb.d/120_partner_profile_types.sql:ro
       - ./supabase/migrations/20261108000000_user_permissions.sql:/docker-entrypoint-initdb.d/130_user_permissions.sql:ro
+      - ./supabase/migrations/20261108000100_user_lifecycle.sql:/docker-entrypoint-initdb.d/140_user_lifecycle.sql:ro
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

@@ -30,7 +30,7 @@ export const useAccess = () => {
     [data]
   );
 
-  return { can, isOwner: data?.isOwner ?? false, ready: Boolean(data), query };
+  return { can, isOwner: data?.isOwner ?? false, mustChangePassword: data?.mustChangePassword ?? false, ready: Boolean(data), query };
 };
 
 export const PERMISSIONS_NAV_ITEM: NavItem = {
