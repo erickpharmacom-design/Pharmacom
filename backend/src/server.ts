@@ -1,5 +1,6 @@
 import { createPgAccessRepository } from './access/access.repository.js';
 import { createPgAccountsRepository } from './finance/accounts.repository.js';
+import { createPgStatementRepository } from './finance/statement.repository.js';
 import { createPgExpensesRepository } from './finance/expenses.repository.js';
 import { createSaleTermsService } from './finance/sales.js';
 import { createPgReceivablesRepository } from './finance/receivables.repository.js';
@@ -52,6 +53,7 @@ const app = await buildApp({
   dashboardRepo: createPgDashboardRepository(pool),
   accessRepo: createPgAccessRepository(pool),
   accountsRepo: createPgAccountsRepository(pool),
+  statementRepo: createPgStatementRepository(pool),
   expensesRepo: createPgExpensesRepository(pool),
   saleTerms: createSaleTermsService(pool),
   receivablesRepo: createPgReceivablesRepository(pool),
