@@ -548,6 +548,36 @@ const ClientsPage = () => {
     }
   }, [currentPage, hasMoreClients, loading]);
 
+  // A busca é local: ao digitar, carrega a base inteira (a função devolve no máximo 50 por página),
+  // senão quem ainda não apareceu na rolagem nunca é encontrado.
+  const searchActive = Boolean(searchQuery.trim());
+  useEffect(() => {
+    if (!searchActive || loading || loadingMoreRef.current || !hasMoreClients) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    const pageSize = 50;
+    const pages = Math.max(1, Math.ceil(totalCount / pageSize));
+    Promise.all(Array.from({ length: pages }, (_, index) => getClients({ page: index + 1, perPage: pageSize })))
+      .then((results) => {
+        const everyone = results.flatMap((result) => result.items.map((client) => ({ ...client })));
+        setClientList((current) => appendUniqueClients(everyone, current));
+        setCurrentPage(totalPages);
+        setSellerList((current) =>
+          everyone.reduce(
+            (nextList, client) => ensureSellerOption(nextList, client.sellerId, client.sellerName || ''),
+            current
+          )
+        );
+      })
+      .catch((error: unknown) => {
+        setLoadingError(error instanceof Error ? error.message : 'Falha ao carregar os clientes para a busca.');
+      })
+      .finally(() => {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      });
+  }, [hasMoreClients, loading, searchActive, totalCount, totalPages]);
+
   useEffect(() => {
     const handleScroll = () => {
       if (loading || loadingMore || !hasMoreClients) return;
@@ -1294,7 +1324,9 @@ const ClientsPage = () => {
             </div>
           ) : (
             <p className={`py-12 text-center text-sm text-text-secondary ${GLASS_CARD}`}>
-              {isSearching
+              {isSearching && loadingMore
+                ? 'Buscando em todos os clientes...'
+                : isSearching
                 ? 'Nenhum cliente encontrado para a pesquisa. Tente outro nome, telefone ou cidade.'
                 : 'Nenhum cliente cadastrado ainda. Use “Adicionar cliente” para começar.'}
             </p>
