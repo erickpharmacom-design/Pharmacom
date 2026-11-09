@@ -100,6 +100,36 @@ export async function resolveClient(rpc: Rpc, input: ManualSaleInput): Promise<s
 }
 
 /**
+ * Sem endereço no formulário, a etiqueta usa o do cadastro: o de entrega, campo a campo com o
+ * principal no lugar do nulo (o mesmo coalesce de orders.get_sale_order_shipping_context).
+ * Cliente achado pelo id escolhido ou pelo telefone; sem cadastro, não há endereço salvo.
+ */
+async function hasSavedAddress(rpc: Rpc, input: ManualSaleInput): Promise<boolean> {
+  let clientId = input.client_id == null || input.client_id === '' ? null : String(input.client_id);
+  if (!clientId) {
+    const found = (await rpc('contacts.get_client_address_by_phone', { p_phone: onlyDigits(input.phone) })) as
+      | Array<{ client_id?: number | string }>
+      | null;
+    clientId = found?.[0]?.client_id != null ? String(found[0].client_id) : null;
+  }
+  if (!clientId) return false;
+
+  const rows = (await rpc('contacts.get_clients', { p_page: 1, p_limit: 1, p_client_id: clientId, p_status: 'all' })) as
+    | Array<Record<string, string | null | undefined>>
+    | null;
+  const client = rows?.[0];
+  if (!client) return false;
+  const field = (name: string) => client[`delivery_${name}`] ?? client[`main_${name}`] ?? '';
+  return isCompleteAddress({
+    zip_code: field('zip_code'),
+    street: field('street'),
+    number: field('number'),
+    city: field('city'),
+    state: field('state'),
+  });
+}
+
+/**
  * Venda manual (paga na hora). Com entrega: registra a venda e agenda a etiqueta, que ao final
  * manda pagamento_aprovado (com rastreio) ou pagamento_aprovado_sem_rastreio ao cliente.
  */
@@ -109,7 +139,7 @@ export async function registerManualSale(
   /** Roda depois de criar a venda e antes de agendar a etiqueta (ex.: gravar a forma de pagamento). */
   afterSale?: (sale: { saleOrderId: string; paymentId: string | null }) => Promise<void>,
 ): Promise<{ saleOrderId: string; paymentId: string | null; labelScheduled: boolean; clientId: string }> {
-  if (input.include_delivery && !isCompleteAddress(input.address) && !input.client_id) {
+  if (input.include_delivery && !isCompleteAddress(input.address) && !(await hasSavedAddress(rpc, input))) {
     throw new ManualSaleError('Informe o endereço completo para a entrega.');
   }
   const clientId = await resolveClient(rpc, input);

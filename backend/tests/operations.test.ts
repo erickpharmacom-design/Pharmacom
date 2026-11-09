@@ -263,3 +263,70 @@ test('envios: recusa estado ou transportadora inválidos', async () => {
   assert.equal((await post(app, '/shipping/save_state_carriers', { items: [{ state: 'SP', carrier: 'fedex' }] })).statusCode, 400);
   assert.equal((await post(app, '/shipping/save_state_carriers', { items: [] })).statusCode, 400);
 });
+
+// Formulário sem endereço: vale o endereço salvo no cadastro (o que a etiqueta lê).
+const saleFromSavedAddress = { ...saleWithDelivery, address: { zip_code: '', street: '', number: '', city: '', state: '' } };
+const SAVED_CLIENT = {
+  id: 1,
+  delivery_street: 'Avenida Vila Ema',
+  delivery_number: '2468',
+  delivery_city: 'São Paulo',
+  delivery_state: 'SP',
+  delivery_zip_code: '03282000',
+};
+
+function setupByFunction(results: Record<string, unknown>) {
+  const calls: string[] = [];
+  const rpc = (async (fn: string) => {
+    calls.push(fn);
+    return results[fn] ?? [{ sale_order_id: 77, payment_id: 5 }];
+  }) as Rpc;
+  const enqueued: unknown[] = [];
+  const app = buildApp({
+    config: { allowedOrigins: [ORIGIN], clientId: CLIENT_ID },
+    repo: makeRepo(),
+    dashboardRepo: makeDashboardRepo().repo,
+    operations: { rpc, queue: { enqueue: async (...args: unknown[]) => (enqueued.push(args), '1') } as never, metaCatalogId: 'cat-1', broadcast: (async () => {}) as never },
+  });
+  return { app, calls, enqueued };
+}
+
+test('venda com frete de cliente cadastrado usa o endereço salvo', async () => {
+  const { app, calls, enqueued } = setupByFunction({ 'contacts.get_clients': [SAVED_CLIENT] });
+  const response = await post(app, '/orders/vendamanual_frete', saleFromSavedAddress);
+  assert.equal(response.statusCode, 200);
+  assert.ok(calls.includes('orders.register_manual_sale1'));
+  assert.equal(enqueued.length, 1);
+});
+
+test('venda com frete: endereço de entrega vazio cai no principal, campo a campo', async () => {
+  const mainOnly = { id: 1, main_street: 'Rua A', main_number: '10', main_city: 'São Paulo', main_state: 'SP', main_zip_code: '01001000' };
+  const { app } = setupByFunction({ 'contacts.get_clients': [mainOnly] });
+  const response = await post(app, '/orders/vendamanual_frete', saleFromSavedAddress);
+  assert.equal(response.statusCode, 200);
+});
+
+test('venda com frete sem endereço no formulário nem no cadastro é recusada sem gravar nada', async () => {
+  const { app, calls } = setupByFunction({ 'contacts.get_clients': [{ id: 1, delivery_street: 'Rua A', delivery_city: 'São Paulo' }] });
+  const response = await post(app, '/orders/vendamanual_frete', saleFromSavedAddress);
+  assert.equal(response.statusCode, 400);
+  assert.equal(response.json().message, 'Informe o endereço completo para a entrega.');
+  assert.deepEqual(calls, ['contacts.get_clients']);
+});
+
+test('venda com frete sem client_id acha o cadastro pelo telefone', async () => {
+  const { app, calls } = setupByFunction({
+    'contacts.get_client_address_by_phone': [{ client_id: 1 }],
+    'contacts.get_clients': [SAVED_CLIENT],
+  });
+  const response = await post(app, '/orders/vendamanual_frete', { ...saleFromSavedAddress, client_id: null });
+  assert.equal(response.statusCode, 200);
+  assert.ok(calls.includes('orders.register_manual_sale1'));
+});
+
+test('venda com frete de cliente novo sem endereço é recusada', async () => {
+  const { app, calls } = setupByFunction({ 'contacts.get_client_address_by_phone': [] });
+  const response = await post(app, '/orders/vendamanual_frete', { ...saleFromSavedAddress, client_id: null, client_name: 'Novo' });
+  assert.equal(response.statusCode, 400);
+  assert.deepEqual(calls, ['contacts.get_client_address_by_phone']);
+});
