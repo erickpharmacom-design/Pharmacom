@@ -345,6 +345,10 @@ export const registerManualSaleWithFreight = async (
     idempotency_key: options.idempotencyKey,
   };
 
+  // Cliente já cadastrado: o backend usa o endereço salvo dele quando o formulário vem vazio.
+  if (options.clientId && options.clientId > 0) {
+    body.client_id = options.clientId;
+  }
   if (options.saleOrderId != null) {
     body.sale_order_id = options.saleOrderId;
   }
