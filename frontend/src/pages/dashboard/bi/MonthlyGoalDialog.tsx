@@ -11,6 +11,7 @@ import { dashboardKeys, errorMessage, useMonthlyGoals } from '../dashboardQuerie
 import { brl, capitalize, monthName, pct } from './format';
 import { readGoalChange, type GoalChangeReading } from './goalChanges';
 import { Chip, ErrorState, SkeletonBlock, segmentCls } from './ui';
+import Select from '@/components/ui/Select';
 
 // ─── Meses e valores ──────────────────────────────────────────────────────────
 
@@ -243,7 +244,7 @@ const MonthlyGoalDialog = ({ open, onClose }: { open: boolean; onClose: () => vo
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <label className="block">
               <span className="mb-1.5 block text-[12.5px] text-text-muted">Mês</span>
-              <select
+              <Select
                 value={month}
                 onChange={(event) => setMonth(event.target.value)}
                 className={clsx('h-10 w-full px-3 text-[14px] text-text-primary sm:w-56', GLASS_INPUT)}
@@ -254,7 +255,7 @@ const MonthlyGoalDialog = ({ open, onClose }: { open: boolean; onClose: () => vo
                     {option === thisMonth ? ' (atual)' : ''}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <div className="sm:text-right">
               <p className="text-[12.5px] text-text-muted">Meta atual</p>

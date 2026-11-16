@@ -46,6 +46,7 @@ import {
   type ExpenseCategory,
   type RecurrenceKind
 } from './expenses';
+import Select from '@/components/ui/Select';
 
 const brl = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const br = (iso: string) => iso.split('-').reverse().join('/');
@@ -109,7 +110,7 @@ export interface CategoryChoice {
 
 /** Cada grupo (Marketing, Operacional…) e, abaixo dele, as categorias cadastradas. */
 const CategorySelect = ({ value, customs, onChange }: { value: CategoryChoice; customs: CustomCategory[]; onChange: (value: CategoryChoice) => void }) => (
-  <select value={choiceValue(value.category, value.subcategoryId)} onChange={(event) => onChange(parseChoice(event.target.value, customs))} className={inputCls}>
+  <Select value={choiceValue(value.category, value.subcategoryId)} onChange={(event) => onChange(parseChoice(event.target.value, customs))} className={inputCls}>
     {categoryOptions(customs, value.subcategoryId).map(({ group, customs: items }) =>
       items.length ? (
         <optgroup key={group.value} label={group.label}>
@@ -127,7 +128,7 @@ const CategorySelect = ({ value, customs, onChange }: { value: CategoryChoice; c
         </option>
       )
     )}
-  </select>
+  </Select>
 );
 
 const AccountSelect = ({
@@ -141,7 +142,7 @@ const AccountSelect = ({
   onChange: (value: number | null) => void;
   emptyLabel?: string;
 }) => (
-  <select value={value ?? ''} onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)} className={inputCls}>
+  <Select value={value ?? ''} onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)} className={inputCls}>
     {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
     {accounts
       .filter((item) => item.isActive || item.id === value)
@@ -150,7 +151,7 @@ const AccountSelect = ({
           {item.name}
         </option>
       ))}
-  </select>
+  </Select>
 );
 
 const CostFields = ({

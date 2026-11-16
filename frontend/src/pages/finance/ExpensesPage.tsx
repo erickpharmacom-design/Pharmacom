@@ -28,6 +28,7 @@ import {
   STATUS_LABELS,
   type PayablesTab
 } from './expenses';
+import Select from '@/components/ui/Select';
 
 const expenseKeys = {
   all: ['finance'] as const,
@@ -91,7 +92,7 @@ const Payables = () => {
           <div className="w-36">
             <DateField value={range.end} onChange={(value) => setRange((current) => ({ start: value < current.start ? value : current.start, end: value }))} />
           </div>
-          <select value={category} onChange={(event) => setCategory(event.target.value)} className={clsx('h-10 px-3 text-[14px] text-text-primary', GLASS_INPUT)} aria-label="Categoria">
+          <Select value={category} onChange={(event) => setCategory(event.target.value)} className={clsx('h-10 px-3 text-[14px] text-text-primary', GLASS_INPUT)} aria-label="Categoria">
             <option value="">Todas as categorias</option>
             {categoryOptions(customs).map(({ group, customs: items }) =>
               items.length ? (
@@ -109,7 +110,7 @@ const Payables = () => {
                 </option>
               )
             )}
-          </select>
+          </Select>
         </div>
         {can('expenses', 'create') && (
           <Button variant="primary" onClick={() => setDialog({ kind: 'expense', expense: null })}>

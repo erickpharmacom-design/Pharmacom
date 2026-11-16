@@ -14,6 +14,7 @@ import { brl, capitalize, monthName, pct, share } from './format';
 import { periodLabel, type Period } from './period';
 import { ErrorState, InfoTip, Panel, PanelHeader, SkeletonBlock } from './ui';
 import { INFO } from './glossary';
+import Select from '@/components/ui/Select';
 
 /**
  * base: linha de partida · deduction: (−) · group: categoria com itens abaixo ·
@@ -237,7 +238,7 @@ const TaxRateEditor = ({ statement }: { statement: IncomeStatement }) => {
             void handleSave();
           }}
         >
-          <select
+          <Select
             aria-label="Mês"
             value={month}
             onChange={(event) => setMonth(event.target.value)}
@@ -248,7 +249,7 @@ const TaxRateEditor = ({ statement }: { statement: IncomeStatement }) => {
                 {monthLong(item.month)}
               </option>
             ))}
-          </select>
+          </Select>
           <label className="relative min-w-0 flex-1 sm:flex-none">
             <span className="sr-only">Alíquota em %</span>
             <input

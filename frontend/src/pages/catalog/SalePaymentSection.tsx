@@ -11,6 +11,7 @@ import {
   type SaleMethod,
   type SalePaymentDraft
 } from '@/pages/finance/salePayment';
+import Select from '@/components/ui/Select';
 
 const brl = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const pctText = (value: number) => `${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
@@ -78,7 +79,7 @@ const SalePaymentSection = ({
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1.5 block text-[13px] text-text-secondary">Conta que recebeu</span>
-              <select
+              <Select
                 value={draft.accountId ?? ''}
                 onChange={(event) => onChange({ ...draft, accountId: event.target.value ? Number(event.target.value) : null })}
                 className={selectCls}
@@ -89,12 +90,12 @@ const SalePaymentSection = ({
                     {account.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             {draft.method === 'credit_card' && (
               <label className="block">
                 <span className="mb-1.5 block text-[13px] text-text-secondary">Parcelas</span>
-                <select value={draft.installments} onChange={(event) => onChange({ ...draft, installments: Number(event.target.value) })} className={selectCls}>
+                <Select value={draft.installments} onChange={(event) => onChange({ ...draft, installments: Number(event.target.value) })} className={selectCls}>
                   {Array.from({ length: 12 }, (_, index) => index + 1).map((count) => {
                     const rate = feePctFor(fees, { ...draft, installments: count });
                     return (
@@ -103,7 +104,7 @@ const SalePaymentSection = ({
                       </option>
                     );
                   })}
-                </select>
+                </Select>
               </label>
             )}
           </div>
