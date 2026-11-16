@@ -14,7 +14,7 @@ const transpiled = ts.transpileModule(await fs.readFile(sourceFile, 'utf8'), {
 const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'expenses-test-'));
 const modulePath = path.join(tempDir, 'expenses.mjs');
 await fs.writeFile(modulePath, transpiled.outputText, 'utf8');
-const { inTab, payablesSummary, remaining, addMonths, monthShort, lastDayOf, dueDateIn, lastInstallmentDate, installmentTag, categoryLabel } = await import(
+const { inTab, payablesSummary, remaining, addMonths, monthShort, lastDayOf, dueDateIn, lastInstallmentDate, installmentTag, categoryLabel, choiceValue, parseChoice, categoryOptions, expenseCategoryName, matchesCategoryFilter } = await import(
   pathToFileURL(modulePath).href
 );
 
@@ -67,4 +67,28 @@ test('meses: virada de ano, último dia e parcelas', () => {
   assert.equal(installmentTag(3, 12), '3/12');
   assert.equal(installmentTag(3, null), '');
   assert.equal(categoryLabel('owner_withdrawal'), 'Retirada de sócios');
+});
+
+test('categorias cadastradas: escolha, rótulo e filtro seguem o grupo', () => {
+  const customs = [
+    { id: 7, name: 'Combustível', group: 'operational', isActive: true, usageCount: 2 },
+    { id: 8, name: 'Antiga', group: 'operational', isActive: false, usageCount: 0 },
+    { id: 9, name: 'Brindes', group: 'marketing', isActive: true, usageCount: 0 }
+  ];
+  assert.equal(choiceValue('operational', null), 'g:operational');
+  assert.equal(choiceValue('operational', 7), 'c:7');
+  assert.deepEqual(parseChoice('c:7', customs), { category: 'operational', subcategoryId: 7 });
+  assert.deepEqual(parseChoice('g:taxes', customs), { category: 'taxes', subcategoryId: null });
+  // Categoria que sumiu da lista cai no padrão, sem quebrar o formulário.
+  assert.deepEqual(parseChoice('c:99', customs), { category: 'administrative', subcategoryId: null });
+  // Desativada só aparece quando é a escolhida (despesa antiga).
+  const operational = (selected) => categoryOptions(customs, selected).find((entry) => entry.group.value === 'operational').customs.map((entry) => entry.id);
+  assert.deepEqual(operational(null), [7]);
+  assert.deepEqual(operational(8), [7, 8]);
+  assert.equal(expenseCategoryName({ category: 'operational', subcategoryId: 7 }, customs), 'Combustível');
+  assert.equal(expenseCategoryName({ category: 'operational', subcategoryId: null }, customs), 'Operacional');
+  assert.equal(expenseCategoryName({ category: 'operational', subcategoryId: 99 }, customs), 'Operacional');
+  const gas = { category: 'operational', subcategoryId: 7 };
+  const generic = { category: 'operational', subcategoryId: null };
+  assert.deepEqual([matchesCategoryFilter(gas, ''), matchesCategoryFilter(gas, 'g:operational'), matchesCategoryFilter(gas, 'c:7'), matchesCategoryFilter(generic, 'c:7'), matchesCategoryFilter(gas, 'g:marketing')], [true, true, true, false, false]);
 });

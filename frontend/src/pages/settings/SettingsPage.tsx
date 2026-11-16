@@ -6,11 +6,16 @@ import { ChevronRight } from 'lucide-react';
 import { useAccess } from '@/hooks/useAccess';
 
 const SettingsPage = () => {
-  const { isOwner } = useAccess();
+  const { isOwner, can } = useAccess();
   const items = [
     {
       title: 'Preferências gerais',
       description: 'Idioma, fuso horário, aparência'
+    },
+    {
+      title: 'Despesas: categorias',
+      description: 'Cadastre as categorias usadas ao lançar despesas e recorrências',
+      to: can('expense_categories', 'view') ? '/settings/expense-categories' : undefined
     },
     {
       title: 'Usuários e permissões',
@@ -47,7 +52,7 @@ const SettingsPage = () => {
                   Abrir <ChevronRight className="h-3.5 w-3.5" />
                 </Link>
               ) : (
-                <StatusBadge label={item.title === 'Usuários e permissões' ? 'Só o proprietário' : 'Em breve'} tone="info" subtle />
+                <StatusBadge label={item.title === 'Usuários e permissões' ? 'Só o proprietário' : item.title === 'Despesas: categorias' ? 'Sem acesso' : 'Em breve'} tone="info" subtle />
               )}
             </li>
           ))}

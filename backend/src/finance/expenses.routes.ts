@@ -7,6 +7,9 @@ import { date, READ_RATE_LIMIT, WRITE_RATE_LIMIT } from '../http/route-schemas.j
 import { buildBudget, EXPENSE_CATEGORIES, expenseStatus, RECURRENCE_KINDS, type ExpenseCategory } from './expenses.js';
 import type { ExpenseInput, ExpensesRepository, RecurrenceInput } from './expenses.repository.js';
 
+/** Nomes das categorias fixas: uma categoria cadastrada não pode repetir nenhum. */
+const FIXED_CATEGORY_NAMES = ['marketing', 'comercial', 'operacional', 'administrativo', 'impostos', 'financeiro', 'compra de estoque', 'retirada de sócios'];
+
 export interface ExpensesRoutesOptions {
   repo: ExpensesRepository;
   clientId: string;
@@ -30,6 +33,8 @@ const money = { type: 'number', exclusiveMinimum: 0, maximum: 1_000_000_000 };
 const month = { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$' };
 const optionalMonth = { anyOf: [{ type: 'null' }, month] };
 const category = { type: 'string', enum: [...EXPENSE_CATEGORIES] };
+/** Categoria cadastrada (opcional): define o grupo da despesa. */
+const subcategoryId = optionalId;
 const costType = { type: 'string', enum: ['fixed', 'variable'] };
 const trimOrNull = (value: string | null | undefined) => value?.trim() || null;
 
@@ -41,6 +46,7 @@ const ATTACHMENT_TYPES = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif|gif
 const expenseProperties = {
   description: text(120),
   category,
+  subcategory_id: subcategoryId,
   amount: money,
   competence_month: month,
   due_date: date,
@@ -52,14 +58,16 @@ const expenseProperties = {
 };
 const expenseRequired = ['description', 'category', 'amount', 'competence_month', 'due_date', 'cost_type'];
 
-type ExpenseBody = Omit<ExpenseInput, 'counterparty' | 'account_id' | 'notes' | 'is_acquisition_cost'> & {
+type ExpenseBody = Omit<ExpenseInput, 'counterparty' | 'account_id' | 'notes' | 'is_acquisition_cost' | 'subcategory_id'> & {
+  subcategory_id?: number | null;
   counterparty?: string | null;
   account_id?: number | null;
   notes?: string | null;
   is_acquisition_cost?: boolean;
 };
 
-type RecurrenceBody = Omit<RecurrenceInput, 'counterparty' | 'account_id' | 'notes' | 'is_acquisition_cost' | 'installments' | 'end_month' | 'interval_months'> & {
+type RecurrenceBody = Omit<RecurrenceInput, 'counterparty' | 'account_id' | 'notes' | 'is_acquisition_cost' | 'installments' | 'end_month' | 'interval_months' | 'subcategory_id'> & {
+  subcategory_id?: number | null;
   counterparty?: string | null;
   account_id?: number | null;
   notes?: string | null;
@@ -87,23 +95,25 @@ export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
   /** Recorrências sem fim renovam o horizonte a cada consulta. */
   const refreshRecurrences = () => repo.ensureRecurrences(today().slice(0, 7));
 
-  // Custo de aquisição só existe em Marketing (RN-42).
+  // Custo de aquisição só existe em Marketing (RN-42): resolveCategory confere depois de definir o grupo.
   const toExpense = (body: ExpenseBody): ExpenseInput => ({
     description: body.description.trim(),
     category: body.category,
+    subcategory_id: body.subcategory_id ?? null,
     amount: cents(body.amount),
     competence_month: body.competence_month,
     due_date: body.due_date,
     counterparty: trimOrNull(body.counterparty),
     account_id: body.account_id ?? null,
     cost_type: body.cost_type,
-    is_acquisition_cost: body.category === 'marketing' && (body.is_acquisition_cost ?? false),
+    is_acquisition_cost: body.is_acquisition_cost ?? false,
     notes: trimOrNull(body.notes),
   });
 
   const toRecurrence = (body: RecurrenceBody): RecurrenceInput => ({
     description: body.description.trim(),
     category: body.category,
+    subcategory_id: body.subcategory_id ?? null,
     kind: body.kind,
     amount: cents(body.amount),
     due_day: body.due_day,
@@ -114,9 +124,27 @@ export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
     counterparty: trimOrNull(body.counterparty),
     account_id: body.account_id ?? null,
     cost_type: body.cost_type,
-    is_acquisition_cost: body.category === 'marketing' && (body.is_acquisition_cost ?? false),
+    is_acquisition_cost: body.is_acquisition_cost ?? false,
     notes: trimOrNull(body.notes),
   });
+
+  /**
+   * Categoria cadastrada manda no grupo: a despesa cai no grupo (DRE) da categoria escolhida.
+   * Desativada só vale ao editar (despesa antiga continua podendo ser salva); devolve a mensagem do problema.
+   */
+  const resolveCategory = async (
+    input: { category: ExpenseCategory; subcategory_id: number | null; is_acquisition_cost: boolean },
+    allowInactive: boolean,
+  ) => {
+    if (input.subcategory_id !== null) {
+      const found = (await repo.listCategories()).find((item) => item.id === input.subcategory_id);
+      if (!found) return 'Categoria não encontrada.';
+      if (!found.is_active && !allowInactive) return `A categoria ${found.name} está desativada.`;
+      input.category = found.group_key;
+    }
+    input.is_acquisition_cost = input.category === 'marketing' && input.is_acquisition_cost;
+    return null;
+  };
 
   /** Conta ativa e já aberta na data do pagamento; senão a mensagem do problema. */
   const checkPaymentAccount = async (accountId: number, day: string) => {
@@ -190,6 +218,8 @@ export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
       const input = toExpense(request.body);
       const payment = request.body.payment ?? null;
       try {
+        const categoryProblem = await resolveCategory(input, false);
+        if (categoryProblem) return bad(reply, categoryProblem);
         if (payment) {
           if (payment.date > today()) return bad(reply, 'Pagamento com data futura ainda não é aceito.');
           const problem = await checkPaymentAccount(payment.account_id, payment.date);
@@ -214,7 +244,10 @@ export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
     },
     async (request, reply) => {
       try {
-        const result = await repo.updateExpense(request.body.id, toExpense(request.body), request.sessionUserId!);
+        const input = toExpense(request.body);
+        const categoryProblem = await resolveCategory(input, true);
+        if (categoryProblem) return bad(reply, categoryProblem);
+        const result = await repo.updateExpense(request.body.id, input, request.sessionUserId!);
         if (result === 'not_found') return reply.code(404).send({ success: false, message: 'Despesa não encontrada.' });
         if (result === 'below_paid') return bad(reply, 'O valor não pode ficar menor que o já pago. Desfaça um pagamento antes.');
         if (result === 'from_purchase') return bad(reply, 'Esta saída foi gerada por uma compra. Altere ou desfaça pela tela de Compras.');
@@ -363,6 +396,7 @@ export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
   const recurrenceProperties = {
     description: text(120),
     category,
+    subcategory_id: subcategoryId,
     kind: { type: 'string', enum: [...RECURRENCE_KINDS] },
     amount: money,
     due_day: { type: 'integer', minimum: 1, maximum: 31 },
@@ -402,6 +436,8 @@ export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
       const problem = recurrenceProblem(input);
       if (problem) return bad(reply, problem);
       try {
+        const categoryProblem = await resolveCategory(input, false);
+        if (categoryProblem) return bad(reply, categoryProblem);
         const recurrenceId = await repo.createRecurrence(input, request.sessionUserId!);
         const created = await refreshRecurrences();
         return { success: true, id: recurrenceId, created };
@@ -422,6 +458,8 @@ export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
       const problem = recurrenceProblem(input);
       if (problem) return bad(reply, problem);
       try {
+        const categoryProblem = await resolveCategory(input, true);
+        if (categoryProblem) return bad(reply, categoryProblem);
         const result = await repo.updateRecurrence(request.body.id, input, request.sessionUserId!, today());
         if (result === 'not_found') return reply.code(404).send({ success: false, message: 'Recorrência não encontrada.' });
         if (result === 'below_paid') return bad(reply, 'O novo fim corta lançamentos já pagos. Escolha um fim depois do último pago.');
@@ -441,6 +479,89 @@ export const expensesRoutes: FastifyPluginAsync<ExpensesRoutesOptions> = async (
         const removed = await repo.endRecurrence(request.body.id, request.sessionUserId!, today());
         if (removed === null) return reply.code(404).send({ success: false, message: 'Recorrência não encontrada.' });
         return { success: true, removed };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
+
+  // ── Categorias cadastradas (Parâmetros > Despesas > Categorias) ─────────────────
+
+  const categoryName = { type: 'string', minLength: 1, maxLength: 60 };
+  const categoryNameProblem = (name: string) =>
+    FIXED_CATEGORY_NAMES.includes(name.toLowerCase()) ? 'Já existe uma categoria fixa com esse nome.' : null;
+
+  app.post('/finance/list_expense_categories', { config: READ_RATE_LIMIT }, async (_request, reply) => {
+    try {
+      return { success: true, categories: await repo.listCategories() };
+    } catch (error) {
+      return sendDbError(reply, error);
+    }
+  });
+
+  app.post<{ Body: { name: string; group_key: ExpenseCategory } }>(
+    '/finance/create_expense_category',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: { body: { type: 'object', required: ['name', 'group_key'], properties: { name: categoryName, group_key: category } } },
+    },
+    async (request, reply) => {
+      const name = request.body.name.trim();
+      if (!name) return bad(reply, 'Informe o nome da categoria.');
+      const problem = categoryNameProblem(name);
+      if (problem) return bad(reply, problem);
+      try {
+        const result = await repo.createCategory({ name, group_key: request.body.group_key }, request.sessionUserId!);
+        if (result === 'duplicate') return bad(reply, 'Já existe uma categoria com esse nome.');
+        return { success: true, id: result.id };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Body: { id: number; name: string; group_key: ExpenseCategory; is_active: boolean } }>(
+    '/finance/update_expense_category',
+    {
+      config: WRITE_RATE_LIMIT,
+      schema: {
+        body: {
+          type: 'object',
+          required: ['id', 'name', 'group_key', 'is_active'],
+          properties: { id, name: categoryName, group_key: category, is_active: { type: 'boolean' } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const name = request.body.name.trim();
+      if (!name) return bad(reply, 'Informe o nome da categoria.');
+      const problem = categoryNameProblem(name);
+      if (problem) return bad(reply, problem);
+      try {
+        const result = await repo.updateCategory(
+          request.body.id,
+          { name, group_key: request.body.group_key, is_active: request.body.is_active },
+          request.sessionUserId!,
+        );
+        if (result === 'not_found') return reply.code(404).send({ success: false, message: 'Categoria não encontrada.' });
+        if (result === 'duplicate') return bad(reply, 'Já existe uma categoria com esse nome.');
+        if (result === 'in_use') return bad(reply, 'Esta categoria já tem despesas lançadas, então o grupo não pode mudar (isso alteraria a DRE). Desative-a e crie outra no grupo certo.');
+        return { success: true, id: request.body.id };
+      } catch (error) {
+        return sendDbError(reply, error);
+      }
+    },
+  );
+
+  app.post<{ Body: { id: number } }>(
+    '/finance/delete_expense_category',
+    { config: WRITE_RATE_LIMIT, schema: { body: { type: 'object', required: ['id'], properties: { id } } } },
+    async (request, reply) => {
+      try {
+        const result = await repo.deleteCategory(request.body.id, request.sessionUserId!);
+        if (result === 'not_found') return reply.code(404).send({ success: false, message: 'Categoria não encontrada.' });
+        if (result === 'in_use') return bad(reply, 'Esta categoria tem despesas ou recorrências. Desative em vez de excluir.');
+        return { success: true };
       } catch (error) {
         return sendDbError(reply, error);
       }

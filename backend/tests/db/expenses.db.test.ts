@@ -32,7 +32,7 @@ test('despesas: pagamento parcial no caixa, recorrências, anexo e orçamento', 
       user,
     );
     const base = {
-      counterparty: null, account_id: account, cost_type: 'variable' as const, is_acquisition_cost: false, notes: null,
+      counterparty: null, account_id: account, cost_type: 'variable' as const, is_acquisition_cost: false, notes: null, subcategory_id: null,
     };
 
     // Lançar e pagar em duas vezes: a saída aparece no extrato e baixa o saldo.
@@ -139,6 +139,83 @@ test('despesas: pagamento parcial no caixa, recorrências, anexo e orçamento', 
     );
     assert.ok(audit.some((row) => row.entity === 'expense_payment' && row.action === 'create'));
     assert.ok(audit.some((row) => row.entity === 'budget'));
+  } finally {
+    await db.query('rollback');
+    db.release();
+  }
+});
+
+test('categorias cadastradas: vínculo na despesa e na recorrência, grupo travado em uso, exclusão só sem uso', { skip }, async () => {
+  const db = await pool.connect();
+  try {
+    await db.query('begin');
+    await db.query('delete from finance.expenses; delete from finance.expense_recurrences; delete from finance.expense_categories');
+    const repo = createPgExpensesRepository(db);
+    const { rows: users } = await db.query<{ id: string }>(
+      `insert into sessions_hub.users (email, password_hash) values ('categorias@teste.local', 'x') returning id`,
+    );
+    const user = users[0].id;
+    const base = { counterparty: null, account_id: null, cost_type: 'variable' as const, is_acquisition_cost: false, notes: null };
+
+    const created = await repo.createCategory({ name: 'Combustível', group_key: 'operational' }, user);
+    assert.ok(typeof created === 'object');
+    const fuel = (created as { id: number }).id;
+    // Nome repetido, sem diferenciar maiúsculas nem espaços nas pontas.
+    assert.equal(await repo.createCategory({ name: '  combustível ', group_key: 'marketing' }, user), 'duplicate');
+    const extra = (await repo.createCategory({ name: 'Brindes', group_key: 'marketing' }, user)) as { id: number };
+
+    // A despesa guarda o grupo e a categoria; a lista devolve os dois.
+    const expenseId = await repo.createExpense(
+      { ...base, description: 'Gasolina', category: 'operational', subcategory_id: fuel, amount: 120, competence_month: '2026-11', due_date: '2026-11-10' },
+      user,
+    );
+    const listed = await repo.listExpenses({ startDate: '2026-11-01', endDate: '2026-11-30', today: '2026-11-08' });
+    assert.deepEqual(
+      listed.filter((row) => row.id === expenseId).map((row) => [row.category, row.subcategory_id]),
+      [['operational', fuel]],
+    );
+
+    // Recorrência: as despesas geradas herdam a categoria; editar a recorrência propaga para as futuras.
+    const recurrenceId = await repo.createRecurrence(
+      { ...base, description: 'Combustível fixo', category: 'operational', subcategory_id: fuel, kind: 'monthly', amount: 200, due_day: 15,
+        interval_months: 1, start_month: '2026-11', installments: null, end_month: null },
+      user,
+    );
+    await repo.ensureRecurrences('2026-11');
+    const generated = await db.query('select subcategory_id::int as sub from finance.expenses where recurrence_id = $1', [recurrenceId]);
+    assert.ok(generated.rows.length > 0);
+    assert.ok(generated.rows.every((row) => row.sub === fuel));
+    assert.equal(
+      await repo.updateRecurrence(
+        recurrenceId,
+        { ...base, description: 'Combustível fixo', category: 'marketing', subcategory_id: extra.id, kind: 'monthly', amount: 200, due_day: 15,
+          interval_months: 1, start_month: '2026-11', installments: null, end_month: null },
+        user,
+        '2026-11-08',
+      ),
+      'updated',
+    );
+    const moved = await db.query('select category, subcategory_id::int as sub from finance.expenses where recurrence_id = $1 and due_date >= $2', [recurrenceId, '2026-11-08']);
+    assert.ok(moved.rows.length > 0);
+    assert.ok(moved.rows.every((row) => row.category === 'marketing' && row.sub === extra.id));
+
+    // Em uso: renomear e desativar pode; mudar de grupo e excluir não.
+    assert.equal(await repo.updateCategory(fuel, { name: 'Combustível e pedágio', group_key: 'operational', is_active: false }, user), 'updated');
+    assert.equal(await repo.updateCategory(fuel, { name: 'Combustível e pedágio', group_key: 'marketing', is_active: true }, user), 'in_use');
+    assert.equal(await repo.updateCategory(fuel, { name: 'Brindes', group_key: 'operational', is_active: true }, user), 'duplicate');
+    assert.equal(await repo.updateCategory(999999, { name: 'X', group_key: 'operational', is_active: true }, user), 'not_found');
+    assert.equal(await repo.deleteCategory(fuel, user), 'in_use');
+    const list = await repo.listCategories();
+    assert.deepEqual(list.map((row) => [row.name, row.is_active, row.usage_count]), [['Brindes', true, 1 + generated.rows.length], ['Combustível e pedágio', false, 1]]);
+
+    // Sem uso, exclui de verdade.
+    const unused = (await repo.createCategory({ name: 'Teste', group_key: 'financial' }, user)) as { id: number };
+    assert.equal(await repo.deleteCategory(unused.id, user), 'deleted');
+    assert.equal(await repo.deleteCategory(unused.id, user), 'not_found');
+    const { rows: audit } = await db.query<{ action: string }>(
+      `select action from hub.audit_log where user_id = $1 and area = 'expense_categories' order by id`, [user],
+    );
+    assert.deepEqual(audit.map((row) => row.action).slice(-2), ['create', 'delete']);
   } finally {
     await db.query('rollback');
     db.release();

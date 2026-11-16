@@ -1,5 +1,5 @@
 import { financePost as post } from './finance-accounts.service';
-import type { ExpenseCategory, ExpenseStatus, RecurrenceKind } from '@/pages/finance/expenses';
+import type { CustomCategory, ExpenseCategory, ExpenseStatus, RecurrenceKind } from '@/pages/finance/expenses';
 
 export interface PaymentAccount {
   id: number;
@@ -15,6 +15,8 @@ export interface Expense {
   id: number;
   description: string;
   category: ExpenseCategory;
+  /** Categoria cadastrada em Parâmetros (o grupo fica em category). */
+  subcategoryId: number | null;
   amount: number;
   /** "2026-11" */
   competenceMonth: string;
@@ -61,6 +63,7 @@ export interface ExpenseInput {
   id?: number;
   description: string;
   category: ExpenseCategory;
+  subcategoryId: number | null;
   amount: number;
   competenceMonth: string;
   dueDate: string;
@@ -75,6 +78,7 @@ export interface Recurrence {
   id: number;
   description: string;
   category: ExpenseCategory;
+  subcategoryId: number | null;
   kind: RecurrenceKind;
   amount: number;
   dueDay: number;
@@ -133,6 +137,7 @@ const toExpense = (row: Record<string, unknown>): Expense => ({
   id: n(row.id),
   description: String(row.description ?? ''),
   category: String(row.category ?? 'administrative') as ExpenseCategory,
+  subcategoryId: nOrNull(row.subcategory_id),
   amount: n(row.amount),
   competenceMonth: String(row.competence_month ?? ''),
   dueDate: String(row.due_date ?? ''),
@@ -195,6 +200,7 @@ const expenseBody = (input: ExpenseInput) => ({
   ...(input.id ? { id: input.id } : {}),
   description: input.description,
   category: input.category,
+  subcategory_id: input.subcategoryId,
   amount: input.amount,
   competence_month: input.competenceMonth,
   due_date: input.dueDate,
@@ -281,6 +287,7 @@ export const getRecurrences = async () => {
         id: n(row.id),
         description: String(row.description ?? ''),
         category: String(row.category ?? 'administrative') as ExpenseCategory,
+        subcategoryId: nOrNull(row.subcategory_id),
         kind: String(row.kind ?? 'monthly') as RecurrenceKind,
         amount: n(row.amount),
         dueDay: n(row.due_day),
@@ -310,6 +317,7 @@ export const saveRecurrence = async (input: RecurrenceInput) => {
       ...(input.id ? { id: input.id } : {}),
       description: input.description,
       category: input.category,
+      subcategory_id: input.subcategoryId,
       kind: input.kind,
       amount: input.amount,
       due_day: input.dueDay,
@@ -361,4 +369,31 @@ export const getExpenseAlerts = async () => {
   const data = await post('/finance/get_expense_alerts', {}, 'Falha ao carregar as despesas vencidas.');
   const overdue = (data?.overdue ?? {}) as Record<string, unknown>;
   return { overdue: { count: n(overdue.count), total: n(overdue.total) } };
+};
+
+// ─── Categorias cadastradas (Parâmetros > Despesas > Categorias) ──────────────
+
+export const getExpenseCategories = async (): Promise<CustomCategory[]> => {
+  const data = await post('/finance/list_expense_categories', {}, 'Falha ao carregar as categorias.');
+  return rows(data?.categories).map((row) => ({
+    id: n(row.id),
+    name: String(row.name ?? ''),
+    group: String(row.group_key ?? 'administrative') as ExpenseCategory,
+    isActive: row.is_active !== false,
+    usageCount: n(row.usage_count)
+  }));
+};
+
+export const saveExpenseCategory = async (input: { id?: number; name: string; group: ExpenseCategory; isActive: boolean }) => {
+  await post(
+    input.id ? '/finance/update_expense_category' : '/finance/create_expense_category',
+    input.id
+      ? { id: input.id, name: input.name, group_key: input.group, is_active: input.isActive }
+      : { name: input.name, group_key: input.group },
+    'Falha ao salvar a categoria.'
+  );
+};
+
+export const deleteExpenseCategory = async (id: number) => {
+  await post('/finance/delete_expense_category', { id }, 'Falha ao excluir a categoria.');
 };

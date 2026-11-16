@@ -38,6 +38,8 @@ export const AREAS: AreaDefinition[] = [
   { key: 'purchases', label: 'Compras', group: 'Financeiro', defaults: none() },
   { key: 'budget', label: 'Orçamento', group: 'Financeiro', defaults: none() },
   { key: 'accounting_export', label: 'Exportação para o contador', group: 'Financeiro', defaults: none() },
+  // Parâmetros: aberto a todos os usuários por padrão (o proprietário pode fechar em Permissões).
+  { key: 'expense_categories', label: 'Categorias de despesa (Parâmetros)', group: 'Financeiro', defaults: all() },
 ];
 
 export type AreaKey = string;
@@ -197,6 +199,11 @@ export const ROUTE_REQUIREMENTS: Record<string, RouteRequirement> = {
   '/finance/upload_expense_attachment': any('create', 'expenses').concat(any('edit', 'expenses')),
   '/finance/download_expense_attachment': any('view', 'expenses'),
   '/finance/delete_expense_attachment': any('delete', 'expenses'),
+  // A lista alimenta o seletor da despesa: quem lança despesa também lê.
+  '/finance/list_expense_categories': any('view', 'expenses', 'expense_categories'),
+  '/finance/create_expense_category': any('create', 'expense_categories'),
+  '/finance/update_expense_category': any('edit', 'expense_categories'),
+  '/finance/delete_expense_category': any('delete', 'expense_categories'),
   '/finance/list_recurrences': any('view', 'expenses'),
   '/finance/create_recurrence': any('create', 'expenses'),
   '/finance/update_recurrence': any('edit', 'expenses'),

@@ -82,6 +82,7 @@ const expense = (overrides: Partial<ExpenseRow>): ExpenseRow => ({
   id: 5,
   description: 'Aluguel',
   category: 'administrative',
+  subcategory_id: null,
   amount: 3000,
   competence_month: '2026-11',
   due_date: '2026-11-05',
@@ -135,6 +136,13 @@ function makeExpensesRepo() {
     budget: track('budget', { rows: [{ category: 'marketing', budgeted: 100, realized: 150, committed: 0 }], previous: { marketing: 90 } }),
     saveBudget: track('saveBudget', undefined),
     overdueSummary: track('overdueSummary', { count: 2, total: 450 }),
+    listCategories: track('listCategories', [
+      { id: 7, name: 'Combustível', group_key: 'operational' as const, is_active: true, usage_count: 3 },
+      { id: 8, name: 'Antiga', group_key: 'marketing' as const, is_active: false, usage_count: 0 },
+    ]),
+    createCategory: track('createCategory', { id: 11 }),
+    updateCategory: track('updateCategory', 'updated' as const),
+    deleteCategory: track('deleteCategory', 'deleted' as const),
   };
   return { repo, calls };
 }
@@ -251,5 +259,38 @@ test('orçamento: monta linhas e recusa categoria repetida', async () => {
   const items = [{ category: 'marketing', amount: 10 }, { category: 'marketing', amount: null }];
   assert.equal((await post('save_budget', { month: '2026-11', items })).statusCode, 400);
   assert.equal((await post('save_budget', { month: '2026-11', items: items.slice(0, 1) })).statusCode, 200);
+  await app.close();
+});
+
+test('categoria cadastrada define o grupo da despesa e o custo de aquisição acompanha', async () => {
+  const { app, post, calls } = await setup();
+  // Categoria 7 é do grupo Operacional: vale o grupo dela, não o que veio no corpo.
+  assert.equal((await post('create_expense', { ...base, category: 'marketing', subcategory_id: 7 })).statusCode, 200);
+  const created = calls.filter(([name]) => name === 'createExpense').map(([, [input]]) => input as Record<string, unknown>);
+  assert.equal(created[0].category, 'operational');
+  assert.equal(created[0].subcategory_id, 7);
+  assert.equal(created[0].is_acquisition_cost, false);
+  // Inexistente e desativada (só ao lançar; ao editar, a despesa antiga segue salvando).
+  assert.equal((await post('create_expense', { ...base, subcategory_id: 99 })).statusCode, 400);
+  assert.equal((await post('create_expense', { ...base, subcategory_id: 8 })).statusCode, 400);
+  assert.equal((await post('update_expense', { ...base, id: 5, subcategory_id: 8 })).statusCode, 200);
+  // Sem categoria cadastrada: segue o grupo enviado, como antes.
+  assert.equal((await post('create_expense', base)).statusCode, 200);
+  const last = calls.filter(([name]) => name === 'createExpense').map(([, [input]]) => input as Record<string, unknown>).at(-1)!;
+  assert.deepEqual([last.category, last.subcategory_id, last.is_acquisition_cost], ['marketing', null, true]);
+  await app.close();
+});
+
+test('cadastro de categorias: nome vazio, nome de categoria fixa e resultados do repositório', async () => {
+  const { app, post, calls } = await setup();
+  assert.equal((await post('list_expense_categories')).statusCode, 200);
+  assert.equal((await post('create_expense_category', { name: '   ', group_key: 'operational' })).statusCode, 400);
+  assert.equal((await post('create_expense_category', { name: 'Marketing', group_key: 'operational' })).statusCode, 400);
+  assert.equal((await post('create_expense_category', { name: 'x', group_key: 'inventário' })).statusCode, 400);
+  const ok = await post('create_expense_category', { name: '  Combustível 2  ', group_key: 'operational' });
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual(calls.find(([name]) => name === 'createCategory')![1][0], { name: 'Combustível 2', group_key: 'operational' });
+  assert.equal((await post('update_expense_category', { id: 7, name: 'Gasolina', group_key: 'operational', is_active: false })).statusCode, 200);
+  assert.equal((await post('delete_expense_category', { id: 7 })).statusCode, 200);
   await app.close();
 });

@@ -27,6 +27,8 @@ export interface ExpenseRow {
   id: number;
   description: string;
   category: ExpenseCategory;
+  /** Categoria cadastrada (Parâmetros), dentro do grupo em category. */
+  subcategory_id: number | null;
   amount: number;
   /** "2026-11" */
   competence_month: string;
@@ -79,6 +81,7 @@ export interface ExpenseDetail {
 export interface ExpenseInput {
   description: string;
   category: ExpenseCategory;
+  subcategory_id: number | null;
   amount: number;
   competence_month: string;
   due_date: string;
@@ -99,6 +102,7 @@ export interface PaymentInput {
 export interface RecurrenceInput {
   description: string;
   category: ExpenseCategory;
+  subcategory_id: number | null;
   kind: RecurrenceKind;
   amount: number;
   due_day: number;
@@ -129,6 +133,15 @@ export interface PaymentAccount {
   is_active: boolean;
   is_central: boolean;
   opening_date: string;
+}
+
+export interface ExpenseCategoryRow {
+  id: number;
+  name: string;
+  group_key: ExpenseCategory;
+  is_active: boolean;
+  /** Despesas e recorrências que usam a categoria. */
+  usage_count: number;
 }
 
 export interface BudgetData {
@@ -162,10 +175,20 @@ export interface ExpensesRepository {
   budget(month: string, today: string): Promise<BudgetData>;
   saveBudget(month: string, items: Array<{ category: ExpenseCategory; amount: number | null }>, userId: string): Promise<void>;
   overdueSummary(today: string): Promise<{ count: number; total: number }>;
+  listCategories(): Promise<ExpenseCategoryRow[]>;
+  /** duplicate: já existe categoria com o nome; in_use: o grupo não muda com a categoria em uso. */
+  createCategory(input: { name: string; group_key: ExpenseCategory }, userId: string): Promise<{ id: number } | 'duplicate'>;
+  updateCategory(
+    id: number,
+    input: { name: string; group_key: ExpenseCategory; is_active: boolean },
+    userId: string,
+  ): Promise<'updated' | 'not_found' | 'duplicate' | 'in_use'>;
+  /** in_use: tem despesa ou recorrência; para essas, só desativar. */
+  deleteCategory(id: number, userId: string): Promise<'deleted' | 'not_found' | 'in_use'>;
 }
 
 const EXPENSE_SELECT = `
-  select 'expense' as source, e.id::int, e.description, e.category, e.amount::float8 as amount,
+  select 'expense' as source, e.id::int, e.description, e.category, e.subcategory_id::int, e.amount::float8 as amount,
          to_char(e.competence_month, 'YYYY-MM') as competence_month, to_char(e.due_date, 'YYYY-MM-DD') as due_date,
          e.counterparty, e.account_id::int, a.name as account_name, e.cost_type, e.is_acquisition_cost, e.notes,
          e.recurrence_id::int, e.recurrence_seq, r.kind as recurrence_kind, r.installments::int as recurrence_total,
@@ -181,7 +204,7 @@ const EXPENSE_SELECT = `
         from finance.transactions t where t.reference_type = 'expense' and t.reference_id = e.id
     ) p on true`;
 
-const RECURRENCE_COLUMNS = `r.id::int, r.description, r.category, r.kind, r.amount::float8 as amount, r.due_day::int,
+const RECURRENCE_COLUMNS = `r.id::int, r.description, r.category, r.subcategory_id::int, r.kind, r.amount::float8 as amount, r.due_day::int,
   r.interval_months::int, to_char(r.start_month, 'YYYY-MM') as start_month, r.installments::int,
   to_char(r.end_month, 'YYYY-MM') as end_month, r.counterparty, r.account_id::int, r.cost_type,
   r.is_acquisition_cost, r.notes, r.is_active`;
@@ -204,9 +227,9 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
         const pending = pendingOccurrences(recurrence, recurrence.generated_through, currentMonth);
         if (!pending.length) continue;
         const { rowCount } = await db.query(
-          `insert into finance.expenses (description, category, amount, competence_month, due_date, counterparty, account_id,
+          `insert into finance.expenses (description, category, subcategory_id, amount, competence_month, due_date, counterparty, account_id,
                                          cost_type, is_acquisition_cost, notes, recurrence_id, recurrence_seq, is_estimate, created_by)
-           select r.description, r.category, r.amount, (x.month || '-01')::date, x.due_date, r.counterparty, r.account_id,
+           select r.description, r.category, r.subcategory_id, r.amount, (x.month || '-01')::date, x.due_date, r.counterparty, r.account_id,
                   r.cost_type, r.is_acquisition_cost, r.notes, r.id, x.seq, r.kind = 'variable', r.created_by
              from finance.expense_recurrences r,
                   jsonb_to_recordset($2::jsonb) as x(seq int, month text, due_date date)
@@ -231,7 +254,7 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
              or (x.paid_amount < x.amount and x.due_date::date < $3::date)
              or (x.last_paid_on::date between $1::date and $2::date)
          union all
-         select 'partner', pp.id::int, 'Pagamento a ' || coalesce(ath.name, 'parceiro'), 'marketing', pp.amount::float8,
+         select 'partner', pp.id::int, 'Pagamento a ' || coalesce(ath.name, 'parceiro'), 'marketing', null, pp.amount::float8,
                 to_char(${SP_DAY('pp.created_at')}, 'YYYY-MM'), to_char(${SP_DAY('pp.created_at')}, 'YYYY-MM-DD'),
                 ath.name, pp.cash_account_id::int, a.name, 'variable', true, pp.notes,
                 null, null, null, null, false, pp.amount::float8, to_char(${SP_DAY('pp.created_at')}, 'YYYY-MM-DD'),
@@ -276,15 +299,15 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
       const { rows } = await db.query<{ id: number }>(
         `with created as (
            insert into finance.expenses (description, category, amount, competence_month, due_date, counterparty, account_id,
-                                         cost_type, is_acquisition_cost, notes, created_by, updated_by)
-           values ($2, $3, $4, $5::date, $6::date, $7, $8, $9, $10, $11, $1::uuid, $1::uuid)
+                                         cost_type, is_acquisition_cost, notes, subcategory_id, created_by, updated_by)
+           values ($2, $3, $4, $5::date, $6::date, $7, $8, $9, $10, $11, $12, $1::uuid, $1::uuid)
            returning *
          ), logged as (
            ${AUDIT} select $1::uuid, 'expenses', 'create', 'expense', id::text, to_jsonb(created) from created
          )
          select id::int from created`,
         [userId, input.description, input.category, input.amount, monthDate(input.competence_month), input.due_date,
-         input.counterparty, input.account_id, input.cost_type, input.is_acquisition_cost, input.notes],
+         input.counterparty, input.account_id, input.cost_type, input.is_acquisition_cost, input.notes, input.subcategory_id],
       );
       return rows[0].id;
     },
@@ -303,7 +326,7 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
          ), updated as (
            update finance.expenses
               set description = $3, category = $4, amount = $5, competence_month = $6::date, due_date = $7::date,
-                  counterparty = $8, account_id = $9, cost_type = $10, is_acquisition_cost = $11, notes = $12,
+                  counterparty = $8, account_id = $9, cost_type = $10, is_acquisition_cost = $11, notes = $12, subcategory_id = $13,
                   is_estimate = false, is_custom = recurrence_id is not null, updated_by = $1::uuid, updated_at = now()
             where id = $2
            returning *
@@ -312,7 +335,7 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
                 jsonb_build_object('before', (select to_jsonb(b) from before b), 'after', to_jsonb(u))
            from updated u`,
         [userId, id, input.description, input.category, input.amount, monthDate(input.competence_month), input.due_date,
-         input.counterparty, input.account_id, input.cost_type, input.is_acquisition_cost, input.notes],
+         input.counterparty, input.account_id, input.cost_type, input.is_acquisition_cost, input.notes, input.subcategory_id],
       );
       return 'updated';
     },
@@ -444,8 +467,8 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
         `with created as (
            insert into finance.expense_recurrences (description, category, kind, amount, due_day, interval_months, start_month,
                                                     installments, end_month, counterparty, account_id, cost_type,
-                                                    is_acquisition_cost, notes, created_by, updated_by)
-           values ($2, $3, $4, $5, $6, $7, $8::date, $9, $10::date, $11, $12, $13, $14, $15, $1::uuid, $1::uuid)
+                                                    is_acquisition_cost, notes, subcategory_id, created_by, updated_by)
+           values ($2, $3, $4, $5, $6, $7, $8::date, $9, $10::date, $11, $12, $13, $14, $15, $16, $1::uuid, $1::uuid)
            returning *
          ), logged as (
            ${AUDIT} select $1::uuid, 'expenses', 'create', 'expense_recurrence', id::text, to_jsonb(created) from created
@@ -453,7 +476,7 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
          select id::int from created`,
         [userId, input.description, input.category, input.kind, input.amount, input.due_day, input.interval_months,
          monthDate(input.start_month), input.installments, monthDate(input.end_month), input.counterparty, input.account_id,
-         input.cost_type, input.is_acquisition_cost, input.notes],
+         input.cost_type, input.is_acquisition_cost, input.notes, input.subcategory_id],
       );
       return rows[0].id;
     },
@@ -484,7 +507,7 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
          ), updated as (
            update finance.expense_recurrences
               set description = $3, category = $4, amount = $5, due_day = $6, installments = $7, end_month = $8::date,
-                  counterparty = $9, account_id = $10, cost_type = $11, is_acquisition_cost = $12, notes = $13,
+                  counterparty = $9, account_id = $10, cost_type = $11, is_acquisition_cost = $12, notes = $13, subcategory_id = $15,
                   generated_through = case when $14::int is null then generated_through else least(generated_through, $14::int) end,
                   updated_by = $1::uuid, updated_at = now()
             where id = $2
@@ -495,7 +518,7 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
            from updated u`,
         [userId, id, input.description, input.category, input.amount, input.due_day, schedule.installments,
          monthDate(schedule.end_month), input.counterparty, input.account_id, input.cost_type, input.is_acquisition_cost,
-         input.notes, last],
+         input.notes, last, input.subcategory_id],
       );
 
       // Novo fim antes do antigo: saem as parcelas que sobraram (nenhuma delas tem baixa).
@@ -513,7 +536,7 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
       // RN-46: só os lançamentos futuros sem baixa e não editados à mão.
       await db.query(
         `update finance.expenses e
-            set description = r.description, category = r.category, amount = r.amount,
+            set description = r.description, category = r.category, subcategory_id = r.subcategory_id, amount = r.amount,
                 due_date = ${DUE_IN_MONTH('e.competence_month', 'r.due_day')},
                 counterparty = r.counterparty, account_id = r.account_id, cost_type = r.cost_type,
                 is_acquisition_cost = r.is_acquisition_cost, notes = r.notes, is_estimate = r.kind = 'variable',
@@ -620,6 +643,99 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
         [today],
       );
       return rows[0];
+    },
+
+    async listCategories() {
+      const { rows } = await db.query<ExpenseCategoryRow>(
+        `select c.id::int, c.name, c.group_key, c.is_active,
+                ((select count(*) from finance.expenses e where e.subcategory_id = c.id)
+                 + (select count(*) from finance.expense_recurrences r where r.subcategory_id = c.id))::int as usage_count
+           from finance.expense_categories c
+          order by c.is_active desc, lower(c.name)`,
+      );
+      return rows;
+    },
+
+    async createCategory(input, userId) {
+      const { rows: same } = await db.query(
+        'select 1 from finance.expense_categories where lower(btrim(name)) = lower(btrim($1))',
+        [input.name],
+      );
+      if (same.length) return 'duplicate';
+      try {
+        const { rows } = await db.query<{ id: number }>(
+          `with created as (
+             insert into finance.expense_categories (name, group_key, created_by, updated_by)
+             values (btrim($2), $3, $1::uuid, $1::uuid)
+             returning *
+           ), logged as (
+             ${AUDIT} select $1::uuid, 'expense_categories', 'create', 'expense_category', id::text, to_jsonb(created) from created
+           )
+           select id::int from created`,
+          [userId, input.name, input.group_key],
+        );
+        return { id: rows[0].id };
+      } catch (error) {
+        if ((error as { code?: string }).code === '23505') return 'duplicate';
+        throw error;
+      }
+    },
+
+    async updateCategory(id, input, userId) {
+      const { rows: found } = await db.query<{ group_key: ExpenseCategory; usage: number }>(
+        `select c.group_key,
+                ((select count(*) from finance.expenses e where e.subcategory_id = c.id)
+                 + (select count(*) from finance.expense_recurrences r where r.subcategory_id = c.id))::int as usage
+           from finance.expense_categories c where c.id = $1`,
+        [id],
+      );
+      if (!found[0]) return 'not_found';
+      // O grupo define onde a despesa cai na DRE: mudar com despesas lançadas reescreveria o resultado.
+      if (found[0].group_key !== input.group_key && found[0].usage > 0) return 'in_use';
+      const { rows: same } = await db.query(
+        'select 1 from finance.expense_categories where lower(btrim(name)) = lower(btrim($1)) and id <> $2',
+        [input.name, id],
+      );
+      if (same.length) return 'duplicate';
+      try {
+        await db.query(
+          `with before as (
+             select * from finance.expense_categories where id = $2
+           ), updated as (
+             update finance.expense_categories
+                set name = btrim($3), group_key = $4, is_active = $5, updated_by = $1::uuid, updated_at = now()
+              where id = $2
+             returning *
+           )
+           ${AUDIT} select $1::uuid, 'expense_categories', 'edit', 'expense_category', u.id::text,
+                  jsonb_build_object('before', (select to_jsonb(b) from before b), 'after', to_jsonb(u))
+             from updated u`,
+          [userId, id, input.name, input.group_key, input.is_active],
+        );
+        return 'updated';
+      } catch (error) {
+        if ((error as { code?: string }).code === '23505') return 'duplicate';
+        throw error;
+      }
+    },
+
+    async deleteCategory(id, userId) {
+      const { rows: found } = await db.query<{ usage: number }>(
+        `select ((select count(*) from finance.expenses e where e.subcategory_id = c.id)
+                 + (select count(*) from finance.expense_recurrences r where r.subcategory_id = c.id))::int as usage
+           from finance.expense_categories c where c.id = $1`,
+        [id],
+      );
+      if (!found[0]) return 'not_found';
+      if (found[0].usage > 0) return 'in_use';
+      await db.query(
+        `with removed as (
+           delete from finance.expense_categories where id = $2 returning *
+         )
+         ${AUDIT} select $1::uuid, 'expense_categories', 'delete', 'expense_category', r.id::text, to_jsonb(r) from removed r`,
+        [userId, id],
+      );
+      return 'deleted';
     },
   };
 }
