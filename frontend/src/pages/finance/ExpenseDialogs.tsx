@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { toast } from 'sonner';
 import { ChevronLeft, ChevronRight, Download, Paperclip, Trash2, Undo2 } from 'lucide-react';
@@ -13,6 +14,7 @@ import {
   deleteExpense,
   downloadAttachment,
   getExpense,
+  getExpenseCategories,
   MAX_ATTACHMENT_MB,
   payExpense,
   saveExpense,
@@ -30,12 +32,17 @@ import {
   addMonths,
   CATEGORIES,
   categoryLabel,
+  categoryOptions,
+  choiceValue,
+  expenseCategoryName,
   installmentTag,
   KIND_OPTIONS,
   lastInstallmentDate,
   monthShort,
+  parseChoice,
   remaining,
   STATUS_LABELS,
+  type CustomCategory,
   type ExpenseCategory,
   type RecurrenceKind
 } from './expenses';
@@ -89,13 +96,37 @@ const Segmented = <T extends string>({ value, options, onChange }: { value: T; o
   </div>
 );
 
-const CategorySelect = ({ value, onChange }: { value: ExpenseCategory; onChange: (value: ExpenseCategory) => void }) => (
-  <select value={value} onChange={(event) => onChange(event.target.value as ExpenseCategory)} className={inputCls}>
-    {CATEGORIES.map((item) => (
-      <option key={item.value} value={item.value}>
-        {item.label}
-      </option>
-    ))}
+/** Categorias cadastradas em Parâmetros (mesma consulta da lista de despesas e da tela de cadastro). */
+export const useExpenseCategories = () => {
+  const query = useQuery({ queryKey: ['finance', 'expense-categories'], queryFn: getExpenseCategories, staleTime: 60_000 });
+  return query.data ?? [];
+};
+
+export interface CategoryChoice {
+  category: ExpenseCategory;
+  subcategoryId: number | null;
+}
+
+/** Cada grupo (Marketing, Operacional…) e, abaixo dele, as categorias cadastradas. */
+const CategorySelect = ({ value, customs, onChange }: { value: CategoryChoice; customs: CustomCategory[]; onChange: (value: CategoryChoice) => void }) => (
+  <select value={choiceValue(value.category, value.subcategoryId)} onChange={(event) => onChange(parseChoice(event.target.value, customs))} className={inputCls}>
+    {categoryOptions(customs, value.subcategoryId).map(({ group, customs: items }) =>
+      items.length ? (
+        <optgroup key={group.value} label={group.label}>
+          <option value={`g:${group.value}`}>{group.label} (geral)</option>
+          {items.map((item) => (
+            <option key={item.id} value={`c:${item.id}`}>
+              {item.name}
+              {item.isActive ? '' : ' (desativada)'}
+            </option>
+          ))}
+        </optgroup>
+      ) : (
+        <option key={group.value} value={`g:${group.value}`}>
+          {group.label}
+        </option>
+      )
+    )}
   </select>
 );
 
@@ -190,8 +221,10 @@ export const ExpenseDialog = ({
   onClose: () => void;
   onSaved: () => void;
 }) => {
+  const customs = useExpenseCategories();
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<ExpenseCategory>('administrative');
+  const [choice, setChoice] = useState<CategoryChoice>({ category: 'administrative', subcategoryId: null });
+  const category = choice.category;
   const [amount, setAmount] = useState<number | null>(null);
   const [competence, setCompetence] = useState(today.slice(0, 7));
   const [dueDate, setDueDate] = useState(today);
@@ -208,7 +241,7 @@ export const ExpenseDialog = ({
   useEffect(() => {
     if (!open) return;
     setDescription(expense?.description ?? '');
-    setCategory(expense?.category ?? 'administrative');
+    setChoice({ category: expense?.category ?? 'administrative', subcategoryId: expense?.subcategoryId ?? null });
     setAmount(expense?.amount ?? null);
     setCompetence(expense?.competenceMonth ?? today.slice(0, 7));
     setDueDate(expense?.dueDate ?? today);
@@ -238,6 +271,7 @@ export const ExpenseDialog = ({
           id: expense?.id,
           description: description.trim(),
           category,
+          subcategoryId: choice.subcategoryId,
           amount,
           competenceMonth: competence,
           dueDate,
@@ -269,7 +303,7 @@ export const ExpenseDialog = ({
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Categoria" hint={categoryHint}>
-            <CategorySelect value={category} onChange={setCategory} />
+            <CategorySelect value={choice} customs={customs} onChange={setChoice} />
           </Field>
           <Field label="Valor" hint={category === 'taxes' ? 'Lance o valor real da guia do mês.' : undefined}>
             <MoneyInput value={amount} onChange={setAmount} />
@@ -360,6 +394,7 @@ export const PayDialog = ({
   onClose: () => void;
   onSaved: () => void;
 }) => {
+  const customs = useExpenseCategories();
   const left = expense ? remaining(expense) : 0;
   const [accountId, setAccountId] = useState<number | null>(null);
   const [amount, setAmount] = useState<number | null>(null);
@@ -391,7 +426,7 @@ export const PayDialog = ({
           <div className={clsx('p-3', GLASS_CARD)}>
             <span className="block text-[14px] font-medium text-text-primary">{expense.description}</span>
             <span className="block text-[12.5px] text-text-muted">
-              {categoryLabel(expense.category)} · vence {br(expense.dueDate)} · {brl(expense.amount)}
+              {expenseCategoryName(expense, customs)} · vence {br(expense.dueDate)} · {brl(expense.amount)}
               {expense.paidAmount > 0 && ` · já pago ${brl(expense.paidAmount)}`}
             </span>
           </div>
@@ -441,6 +476,7 @@ export const ExpenseDrawer = ({
   onPay: (expense: Expense) => void;
   onChanged: () => void;
 }) => {
+  const customs = useExpenseCategories();
   const [detail, setDetail] = useState<null | { expense: Expense; payments: ExpensePayment[]; attachments: ExpenseAttachment[] }>(null);
   const [loading, setLoading] = useState(false);
   const [confirm, setConfirm] = useState<null | 'delete' | { undo: number } | { attachment: number }>(null);
@@ -490,7 +526,7 @@ export const ExpenseDrawer = ({
           <div>
             <span className="block text-[17px] font-semibold text-text-primary">{expense.description}</span>
             <span className="mt-0.5 block text-[13px] text-text-secondary">
-              {categoryLabel(expense.category)}
+              {expenseCategoryName(expense, customs)}
               {expense.isAcquisitionCost && ' · custo de aquisição'} · {expense.costType === 'fixed' ? 'fixa' : 'variável'}
               {expense.recurrenceKind && ` · ${KIND_OPTIONS.find((item) => item.value === expense.recurrenceKind)?.label.toLowerCase()}`}
               {installmentTag(expense.recurrenceSeq, expense.recurrenceTotal) && ` ${installmentTag(expense.recurrenceSeq, expense.recurrenceTotal)}`}
@@ -670,8 +706,10 @@ export const RecurrenceDialog = ({
 }) => {
   const currentMonth = today.slice(0, 7);
   const [kind, setKind] = useState<RecurrenceKind>('monthly');
+  const customs = useExpenseCategories();
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<ExpenseCategory>('administrative');
+  const [choice, setChoice] = useState<CategoryChoice>({ category: 'administrative', subcategoryId: null });
+  const category = choice.category;
   const [amount, setAmount] = useState<number | null>(null);
   const [dueDay, setDueDay] = useState(10);
   const [intervalMonths, setIntervalMonths] = useState(12);
@@ -689,7 +727,7 @@ export const RecurrenceDialog = ({
     if (!open) return;
     setKind(recurrence?.kind ?? 'monthly');
     setDescription(recurrence?.description ?? '');
-    setCategory(recurrence?.category ?? 'administrative');
+    setChoice({ category: recurrence?.category ?? 'administrative', subcategoryId: recurrence?.subcategoryId ?? null });
     setAmount(recurrence?.amount ?? null);
     setDueDay(recurrence?.dueDay ?? 10);
     setIntervalMonths(recurrence?.kind === 'periodic' ? recurrence.intervalMonths : 12);
@@ -712,6 +750,7 @@ export const RecurrenceDialog = ({
         id: recurrence?.id,
         description: description.trim(),
         category,
+        subcategoryId: choice.subcategoryId,
         kind,
         amount,
         dueDay,
@@ -767,7 +806,7 @@ export const RecurrenceDialog = ({
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Categoria">
-            <CategorySelect value={category} onChange={setCategory} />
+            <CategorySelect value={choice} customs={customs} onChange={setChoice} />
           </Field>
           <Field label={kind === 'variable' ? 'Valor estimado' : kind === 'installments' ? 'Valor da parcela' : 'Valor'}>
             <MoneyInput value={amount} onChange={setAmount} />

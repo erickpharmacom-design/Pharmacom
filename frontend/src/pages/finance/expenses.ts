@@ -28,6 +28,44 @@ export const CATEGORIES: { value: ExpenseCategory; label: string; hint: string }
 
 export const categoryLabel = (value: string) => CATEGORIES.find((item) => item.value === value)?.label ?? value;
 
+/** Categoria cadastrada em Parâmetros: pertence a um dos grupos acima (é o grupo que manda na DRE). */
+export interface CustomCategory {
+  id: number;
+  name: string;
+  group: ExpenseCategory;
+  isActive: boolean;
+  usageCount: number;
+}
+
+/** Valor do <select> de categoria: "g:operational" (grupo) ou "c:7" (categoria cadastrada). */
+export const choiceValue = (category: ExpenseCategory, subcategoryId: number | null) => (subcategoryId ? `c:${subcategoryId}` : `g:${category}`);
+
+export const parseChoice = (value: string, customs: CustomCategory[]): { category: ExpenseCategory; subcategoryId: number | null } => {
+  if (value.startsWith('c:')) {
+    const found = customs.find((item) => item.id === Number(value.slice(2)));
+    if (found) return { category: found.group, subcategoryId: found.id };
+  }
+  return { category: (value.startsWith('g:') ? value.slice(2) : 'administrative') as ExpenseCategory, subcategoryId: null };
+};
+
+/** Cada grupo com as categorias cadastradas dentro dele; desativada só aparece se for a escolhida. */
+export const categoryOptions = (customs: CustomCategory[], selectedId: number | null = null) =>
+  CATEGORIES.map((group) => ({
+    group,
+    customs: customs.filter((item) => item.group === group.value && (item.isActive || item.id === selectedId))
+  }));
+
+/** Nome que aparece na lista: a categoria cadastrada, ou o grupo quando não tem. */
+export const expenseCategoryName = (item: { category: string; subcategoryId: number | null }, customs: CustomCategory[]) =>
+  (item.subcategoryId ? customs.find((entry) => entry.id === item.subcategoryId)?.name : null) ?? categoryLabel(item.category);
+
+/** Filtro da lista: "g:" pega o grupo inteiro (com as categorias dele); "c:" só aquela categoria. */
+export const matchesCategoryFilter = (item: { category: string; subcategoryId: number | null }, filter: string) => {
+  if (!filter) return true;
+  if (filter.startsWith('c:')) return item.subcategoryId === Number(filter.slice(2));
+  return item.category === filter.slice(2);
+};
+
 export const KIND_OPTIONS: { value: RecurrenceKind; label: string; hint: string }[] = [
   { value: 'monthly', label: 'Fixa mensal', hint: 'Mesmo valor todo mês (ex.: aluguel)' },
   { value: 'variable', label: 'Valor variável', hint: 'Valor estimado, ajustado quando a conta chega (ex.: energia)' },

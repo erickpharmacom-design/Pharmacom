@@ -17,6 +17,7 @@ import ShippingPage from '@/pages/shipping/ShippingPage';
 import AppLayout from '@/layouts/AppLayout';
 import LoginPage from '@/pages/auth/LoginPage';
 import PermissionsPage from '@/pages/settings/PermissionsPage';
+import ExpenseCategoriesPage from '@/pages/settings/ExpenseCategoriesPage';
 import AccountsPage from '@/pages/finance/AccountsPage';
 import ExpensesPage from '@/pages/finance/ExpensesPage';
 import BudgetPage from '@/pages/finance/BudgetPage';
@@ -46,6 +47,7 @@ const Router = () => {
         { path: '/contacts/clients', element: <RequireArea area="clients"><ClientsPage /></RequireArea> },
         { path: '/contacts/suppliers', element: <RequireArea area="suppliers"><SuppliersPage /></RequireArea> },
         { path: '/settings', element: <SettingsPage /> },
+        { path: '/settings/expense-categories', element: <RequireArea area="expense_categories"><ExpenseCategoriesPage /></RequireArea> },
         { path: '/settings/permissions', element: <RequireOwner><PermissionsPage /></RequireOwner> },
         { path: '/catalog/send', element: <RequireArea area="catalog_send"><CatalogSendPage /></RequireArea> },
         { path: '/finance/accounts', element: <RequireArea area="accounts"><AccountsPage /></RequireArea> },

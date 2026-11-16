@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Paperclip, Pencil, Plus, Repeat } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import PageHeader from '@/components/ui/PageHeader';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
@@ -12,15 +12,16 @@ import { DateField } from '@/components/ui/DateRangePicker';
 import { GLASS_CARD, GLASS_INPUT } from '@/styles/glass';
 import { useAccess } from '@/hooks/useAccess';
 import { endRecurrence, getExpenses, getRecurrences, type Expense, type Recurrence } from '@/services/expenses.service';
-import { ExpenseDialog, ExpenseDrawer, PayDialog, RecurrenceDialog } from './ExpenseDialogs';
+import { ExpenseDialog, ExpenseDrawer, PayDialog, RecurrenceDialog, useExpenseCategories } from './ExpenseDialogs';
 import {
-  CATEGORIES,
-  categoryLabel,
+  categoryOptions,
+  expenseCategoryName,
   inTab,
   installmentTag,
   kindLabel,
   lastDayOf,
   lastInstallmentDate,
+  matchesCategoryFilter,
   monthShort,
   payablesSummary,
   remaining,
@@ -59,6 +60,7 @@ const Payables = () => {
   const [range, setRange] = useState({ start: `${initialToday.slice(0, 7)}-01`, end: lastDayOf(initialToday.slice(0, 7)) });
   const [tab, setTab] = useState<PayablesTab>('all');
   const [category, setCategory] = useState('');
+  const customs = useExpenseCategories();
   const query = useQuery({
     queryKey: expenseKeys.list(range.start, range.end),
     queryFn: () => getExpenses(range.start, range.end),
@@ -71,7 +73,7 @@ const Payables = () => {
   const [paying, setPaying] = useState<Expense | null>(null);
   const [opened, setOpened] = useState<number | null>(null);
 
-  const items = useMemo(() => (query.data?.expenses ?? []).filter((item) => !category || item.category === category), [query.data, category]);
+  const items = useMemo(() => (query.data?.expenses ?? []).filter((item) => matchesCategoryFilter(item, category)), [query.data, category]);
   const summary = useMemo(() => payablesSummary(items, range.start, range.end), [items, range]);
   const visible = useMemo(() => items.filter((item) => inTab(item, tab, range.start, range.end)), [items, tab, range]);
 
@@ -91,11 +93,22 @@ const Payables = () => {
           </div>
           <select value={category} onChange={(event) => setCategory(event.target.value)} className={clsx('h-10 px-3 text-[14px] text-text-primary', GLASS_INPUT)} aria-label="Categoria">
             <option value="">Todas as categorias</option>
-            {CATEGORIES.map((item) => (
-              <option key={item.value} value={item.value}>
-                {item.label}
-              </option>
-            ))}
+            {categoryOptions(customs).map(({ group, customs: items }) =>
+              items.length ? (
+                <optgroup key={group.value} label={group.label}>
+                  <option value={`g:${group.value}`}>{group.label} (todas)</option>
+                  {items.map((item) => (
+                    <option key={item.id} value={`c:${item.id}`}>
+                      {item.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : (
+                <option key={group.value} value={`g:${group.value}`}>
+                  {group.label}
+                </option>
+              )
+            )}
           </select>
         </div>
         {can('expenses', 'create') && (
@@ -153,7 +166,7 @@ const Payables = () => {
                     </span>
                     <span className="block truncate text-[12px] text-text-muted">
                       {[
-                        categoryLabel(item.category),
+                        expenseCategoryName(item, customs),
                         partner ? 'pagamento a parceiro' : null,
                         item.purchaseOrderId ? `compra #${item.purchaseOrderId}` : null,
                         item.competenceMonth !== item.dueDate.slice(0, 7) ? `competência ${monthShort(item.competenceMonth)}` : null,
@@ -247,6 +260,7 @@ const recurrenceSchedule = (item: Recurrence) => {
 const Recurrences = () => {
   const queryClient = useQueryClient();
   const { can } = useAccess();
+  const customs = useExpenseCategories();
   const query = useQuery({ queryKey: expenseKeys.recurrences, queryFn: getRecurrences });
   const [dialog, setDialog] = useState<null | { recurrence: Recurrence | null }>(null);
   const [confirmEnd, setConfirmEnd] = useState<number | null>(null);
@@ -294,7 +308,7 @@ const Recurrences = () => {
                     {!item.isActive && <span className="shrink-0 text-[12px] text-text-muted">encerrada</span>}
                   </span>
                   <span className="block truncate text-[12px] text-text-muted">
-                    {[categoryLabel(item.category), recurrenceSchedule(item), item.accountName].filter(Boolean).join(' · ')}
+                    {[expenseCategoryName(item, customs), recurrenceSchedule(item), item.accountName].filter(Boolean).join(' · ')}
                   </span>
                   {item.isActive && (
                     <span className="block text-[12px] text-text-muted">
@@ -359,11 +373,22 @@ const Recurrences = () => {
 };
 
 const ExpensesPage = () => {
+  const { can } = useAccess();
   const [params, setParams] = useSearchParams();
   const tab = params.get('aba') === 'recorrencias' ? 'recurrences' : 'payables';
   return (
     <div className="space-y-6">
-      <PageHeader title="Despesas" description="Contas a pagar, pagamentos, anexos e despesas recorrentes" />
+      <PageHeader
+        title="Despesas"
+        description="Contas a pagar, pagamentos, anexos e despesas recorrentes"
+        action={
+          can('expense_categories', 'view') ? (
+            <Link to="/settings/expense-categories" className="text-[13px] font-medium text-primary hover:underline">
+              Gerenciar categorias
+            </Link>
+          ) : undefined
+        }
+      />
       <Tabs
         items={[
           { value: 'payables', label: 'Contas a pagar' },
