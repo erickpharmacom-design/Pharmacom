@@ -1,4 +1,4 @@
-import { LucideIcon, ShoppingCart, Wallet, FileDown, Landmark, Receipt, ListChecks, PiggyBank, HandCoins, Box, Boxes, Users, Building2, Tags, ShoppingBasket, LayoutDashboard, ReceiptText, Trophy, Truck } from 'lucide-react';
+import { LucideIcon, ShoppingCart, Wallet, FileDown, Landmark, Receipt, ListChecks, PiggyBank, HandCoins, Box, Boxes, Users, Building2, Tags, ShoppingBasket, LayoutDashboard, ReceiptText, Trophy, Truck, FolderTree } from 'lucide-react';
 
 export type NavItem = {
   label: string;
@@ -29,5 +29,6 @@ export const navItems: NavItem[] = [
   { label: 'Despesas', path: '/finance/expenses', icon: Receipt, group: 'Financeiro', area: 'expenses' },
   { label: 'A receber', path: '/finance/receivables', icon: HandCoins, group: 'Financeiro', area: 'receivables' },
   { label: 'Orçamento', path: '/finance/budget', icon: PiggyBank, group: 'Financeiro', area: 'budget' },
-  { label: 'Para o contador', path: '/finance/export', icon: FileDown, group: 'Financeiro', area: 'accounting_export' }
+  { label: 'Para o contador', path: '/finance/export', icon: FileDown, group: 'Financeiro', area: 'accounting_export' },
+  { label: 'Categorias de despesa', path: '/settings/expense-categories', icon: FolderTree, group: 'Parâmetros', area: 'expense_categories' }
 ];
