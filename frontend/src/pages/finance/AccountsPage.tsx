@@ -12,6 +12,7 @@ import { useAccess } from '@/hooks/useAccess';
 import { deleteTransaction, getAccounts, getStatement, type FinanceAccount } from '@/services/finance-accounts.service';
 import { AccountDialog, FeesDialog, MovementDialog, TransferDialog } from './AccountDialogs';
 import { isManual, lineTitle, periodTotals, runningBalances } from './statement';
+import Select from '@/components/ui/Select';
 
 const financeKeys = {
   all: ['finance'] as const,
@@ -228,7 +229,7 @@ const AccountsPage = () => {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <select
+                <Select
                   value={selected ?? ''}
                   onChange={(event) => setSelected(event.target.value ? Number(event.target.value) : null)}
                   className={clsx('h-10 px-3 text-[14px] text-text-primary', GLASS_INPUT)}
@@ -240,7 +241,7 @@ const AccountsPage = () => {
                       {account.name}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <div className="w-36">
                   <DateField value={start} onChange={(value) => setRange({ start: value, end: value > end ? value : end })} max={today} />
                 </div>

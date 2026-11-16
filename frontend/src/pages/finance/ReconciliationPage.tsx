@@ -38,6 +38,7 @@ import {
   type Decision,
   type LineAction
 } from './reconciliation';
+import Select from '@/components/ui/Select';
 
 const brl = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const br = (iso: string) => iso.split('-').reverse().join('/');
@@ -94,7 +95,7 @@ const ImportDialog = ({ open, accounts, onClose, onDone }: { open: boolean; acco
     <ModalShell open={open} title="Importar extrato" onClose={onClose} panelClassName={MODAL_BG}>
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <Field label="Conta">
-          <select value={accountId} onChange={(event) => setAccountId(Number(event.target.value))} className={clsx('h-10 w-full px-3 text-[14px] text-text-primary', GLASS_INPUT)}>
+          <Select value={accountId} onChange={(event) => setAccountId(Number(event.target.value))} className={clsx('h-10 w-full px-3 text-[14px] text-text-primary', GLASS_INPUT)}>
             <option value={0}>Escolha a conta</option>
             {accounts
               .filter((account) => account.isActive)
@@ -103,7 +104,7 @@ const ImportDialog = ({ open, accounts, onClose, onDone }: { open: boolean; acco
                   {account.name}
                 </option>
               ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Arquivos" hint="OFX do banco (InfinitePay e outros) ou CSV do extrato do Mercado Pago. Pode mandar vários de uma vez.">
           <input
@@ -371,7 +372,7 @@ const LineRow = ({
           <span className={clsx('shrink-0 text-[14px] font-semibold tabular-nums sm:hidden', line.amount < 0 ? 'text-danger' : 'text-success')}>{brl(line.amount)}</span>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <select
+          <Select
             value={decision.action}
             disabled={disabled}
             onChange={(event) => onChange(withAction(decision, event.target.value as LineAction, line.amount))}
@@ -383,9 +384,9 @@ const LineRow = ({
                 {ACTION_LABELS[action]}
               </option>
             ))}
-          </select>
+          </Select>
           {decision.action === 'other' && (
-            <select
+            <Select
               value={decision.category ?? ''}
               disabled={disabled}
               onChange={(event) => onChange({ ...decision, category: event.target.value })}
@@ -397,7 +398,7 @@ const LineRow = ({
                   {category}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
           {needsPick && (
             <button
@@ -614,7 +615,7 @@ const ReconciliationPage = () => {
           ]}
         />
         <div className="flex flex-col gap-2 sm:flex-row">
-          <select
+          <Select
             value={accountId ?? ''}
             onChange={(event) => setAccountId(event.target.value ? Number(event.target.value) : null)}
             className={clsx('h-10 px-3 text-[14px] text-text-primary', GLASS_INPUT)}
@@ -626,7 +627,7 @@ const ReconciliationPage = () => {
                 {item.name}
               </option>
             ))}
-          </select>
+          </Select>
           <SearchInput value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar descrição ou valor" />
         </div>
       </div>

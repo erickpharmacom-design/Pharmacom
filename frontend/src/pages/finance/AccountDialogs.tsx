@@ -17,6 +17,7 @@ import {
 import { IN_CATEGORIES, OUT_CATEGORIES } from './statement';
 import { getSalePaymentOptions, savePaymentFees } from '@/services/receivables.service';
 import type { FeeRow } from './salePayment';
+import Select from '@/components/ui/Select';
 
 export const inputCls = clsx('h-10 w-full px-3 text-[14px] text-text-primary placeholder:text-text-muted', GLASS_INPUT);
 
@@ -119,13 +120,13 @@ export const AccountDialog = ({
           <input required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} className={inputCls} autoFocus />
         </Field>
         <Field label="Tipo">
-          <select value={type} onChange={(event) => setType(event.target.value as AccountType)} className={inputCls}>
+          <Select value={type} onChange={(event) => setType(event.target.value as AccountType)} className={inputCls}>
             {(Object.keys(ACCOUNT_TYPE_LABELS) as AccountType[]).map((key) => (
               <option key={key} value={key}>
                 {ACCOUNT_TYPE_LABELS[key]}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Saldo inicial" hint="Saldo no início do dia de abertura.">
@@ -231,13 +232,13 @@ export const MovementDialog = ({
           ))}
         </div>
         <Field label="Conta" hint={account ? `Aberta em ${br(account.openingDate)}` : undefined}>
-          <select value={accountId} onChange={(event) => setAccountId(Number(event.target.value))} className={inputCls}>
+          <Select value={accountId} onChange={(event) => setAccountId(Number(event.target.value))} className={inputCls}>
             {accounts.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Valor">
@@ -326,14 +327,14 @@ export const TransferDialog = ({
   );
 
   const select = (value: number, onChange: (value: number) => void) => (
-    <select value={value} onChange={(event) => onChange(Number(event.target.value))} className={inputCls}>
+    <Select value={value} onChange={(event) => onChange(Number(event.target.value))} className={inputCls}>
       {accounts.map((item) => (
         <option key={item.id} value={item.id}>
           {item.name}
           {item.balance !== null ? ` · ${brl(item.balance)}` : ''}
         </option>
       ))}
-    </select>
+    </Select>
   );
 
   return (
@@ -414,13 +415,13 @@ export const FeesDialog = ({ open, accounts, onClose }: { open: boolean; account
           Percentual que o cliente paga a mais em cada forma de pagamento. A venda manual soma a taxa ao valor cobrado; o faturamento fica com o valor do pedido.
         </p>
         <Field label="Conta">
-          <select value={accountId} onChange={(event) => setAccountId(Number(event.target.value))} className={inputCls}>
+          <Select value={accountId} onChange={(event) => setAccountId(Number(event.target.value))} className={inputCls}>
             {active.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         {loading ? (
           <div className="h-40 animate-pulse rounded-xl bg-white/[0.03]" />

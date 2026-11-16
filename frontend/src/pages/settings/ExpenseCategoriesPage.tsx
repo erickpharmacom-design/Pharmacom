@@ -15,6 +15,7 @@ import { useAccess } from '@/hooks/useAccess';
 import { deleteExpenseCategory, getExpenseCategories, saveExpenseCategory } from '@/services/expenses.service';
 import { Field, Footer, inputCls, useSubmit } from '@/pages/finance/AccountDialogs';
 import { CATEGORIES, type CustomCategory, type ExpenseCategory } from '@/pages/finance/expenses';
+import Select from '@/components/ui/Select';
 
 const QUERY_KEY = ['finance', 'expense-categories'] as const;
 
@@ -75,13 +76,13 @@ const CategoryDialog = ({
               : `Define onde as despesas entram na DRE e no orçamento. ${groupHint ?? ''}`
           }
         >
-          <select value={group} disabled={groupLocked} onChange={(event) => setGroup(event.target.value as ExpenseCategory)} className={inputCls}>
+          <Select value={group} disabled={groupLocked} onChange={(event) => setGroup(event.target.value as ExpenseCategory)} className={inputCls}>
             {CATEGORIES.map((item) => (
               <option key={item.value} value={item.value}>
                 {item.label}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Footer onCancel={onClose} busy={busy} submitLabel={category ? 'Salvar' : 'Criar categoria'} />
       </form>

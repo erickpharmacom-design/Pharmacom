@@ -44,6 +44,7 @@ import { suggestCarrier, type Carrier } from '@/utils/carrier';
 import { computeCartQuote, INSURANCE_PERCENT } from '@/utils/cartQuote';
 import { getShippingRate } from '@/services/shipping.service';
 import { GLASS_CARD, GLASS_DIVIDER, GLASS_FIELD } from '@/styles/glass';
+import Select from '@/components/ui/Select';
 
 const parsePriceBRL = (price: string): string => {
   const num = parseFloat(price);
@@ -886,7 +887,7 @@ const CatalogSendPage = () => {
                 />
                 <div className="flex gap-2">
                   <label className={`flex h-11 w-24 shrink-0 items-center px-2 ${GLASS_FIELD}`}>
-                    <select
+                    <Select
                       className="w-full bg-transparent text-sm text-text-primary outline-none"
                       aria-label="Estado do cliente"
                       value={manualUf}
@@ -896,7 +897,7 @@ const CatalogSendPage = () => {
                       {UFS.map((uf) => (
                         <option key={uf} value={uf} className="bg-background">{uf}</option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                   <label className={`flex h-11 min-w-0 flex-1 items-center px-3.5 ${GLASS_FIELD}`}>
                     <input

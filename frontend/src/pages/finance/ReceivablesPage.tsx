@@ -26,6 +26,7 @@ import {
 } from '@/services/receivables.service';
 import { Field, Footer, inputCls, useSubmit } from './AccountDialogs';
 import { dueText, RECEIVABLE_STATUS_LABELS, receivablesSummary } from './salePayment';
+import Select from '@/components/ui/Select';
 
 const brl = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const br = (iso: string) => iso.split('-').reverse().join('/');
@@ -86,13 +87,13 @@ const ReceiveDialog = ({
             </span>
           </div>
           <Field label="Conta que recebeu" hint={account ? `Aberta em ${br(account.openingDate)}` : undefined}>
-            <select value={accountId} onChange={(event) => setAccountId(Number(event.target.value))} className={inputCls}>
+            <Select value={accountId} onChange={(event) => setAccountId(Number(event.target.value))} className={inputCls}>
               {active.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Valor recebido" hint={`Falta ${brl(receivable.openAmount)}. Parcial é permitido.`}>

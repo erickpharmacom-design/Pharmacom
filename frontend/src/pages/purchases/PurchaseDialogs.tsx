@@ -20,6 +20,7 @@ import {
   type SupplierOption
 } from '@/services/purchases.service';
 import { addDays, money, pricePurchase, qty, type Currency, type FreightMode } from './purchaseMath';
+import Select from '@/components/ui/Select';
 
 const br = (iso: string) => iso.split('-').reverse().join('/');
 
@@ -282,14 +283,14 @@ export const PurchaseDialog = ({
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="sm:col-span-2">
             <Field label="Fornecedor" hint={supplier ? (supplier.leadTimeDays != null ? `Prazo de entrega: ${supplier.leadTimeDays} dias` : 'Sem prazo de entrega no cadastro') : undefined}>
-              <select value={supplierId} onChange={(event) => setSupplierId(Number(event.target.value))} className={inputCls}>
+              <Select value={supplierId} onChange={(event) => setSupplierId(Number(event.target.value))} className={inputCls}>
                 <option value={0}>Escolher fornecedor</option>
                 {productSuppliers.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           </div>
           <Field label="Data da compra">
@@ -387,14 +388,14 @@ export const PurchaseDialog = ({
 
         <section className="grid gap-4 sm:grid-cols-3">
           <Field label="Freteiro (opcional)">
-            <select value={freightSupplierId ?? ''} onChange={(event) => setFreightSupplierId(event.target.value ? Number(event.target.value) : null)} className={inputCls}>
+            <Select value={freightSupplierId ?? ''} onChange={(event) => setFreightSupplierId(event.target.value ? Number(event.target.value) : null)} className={inputCls}>
               <option value="">Sem freteiro</option>
               {freighters.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           {freightSupplierId ? (
             <>
@@ -520,13 +521,13 @@ export const PayPurchaseDialog = ({
           </div>
         </div>
         <Field label="Conta que pagou" hint={account ? `Aberta em ${br(account.openingDate)}` : undefined}>
-          <select value={accountId} onChange={(event) => setAccountId(Number(event.target.value))} className={inputCls}>
+          <Select value={accountId} onChange={(event) => setAccountId(Number(event.target.value))} className={inputCls}>
             {active.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Data do pagamento">
           <DateField value={date} onChange={setDate} min={account?.openingDate} max={today} />
@@ -662,14 +663,14 @@ export const SupplierTermsDialog = ({
             return (
               <li key={item.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
                 <span className="min-w-0 flex-1 truncate text-[13.5px] text-text-primary">{item.name}</span>
-                <select
+                <Select
                   value={current.kind}
                   onChange={(event) => setDraft((all) => ({ ...all, [item.id]: { ...current, kind: event.target.value as 'supplier' | 'freight' } }))}
                   className={clsx(inputCls, 'h-9 w-32')}
                 >
                   <option value="supplier">Fornecedor</option>
                   <option value="freight">Freteiro</option>
-                </select>
+                </Select>
                 <span className="flex w-36 items-center gap-2">
                   <DecimalInput value={current.lead} onChange={(value) => setDraft((all) => ({ ...all, [item.id]: { ...current, lead: value } }))} placeholder="Prazo" className="h-9" />
                   <span className="text-[12px] text-text-muted">dias</span>
