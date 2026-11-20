@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { ChevronRight } from 'lucide-react';
+import ModalShell from '@/components/ui/ModalShell';
 import Tabs from '@/components/ui/Tabs';
+import { MODAL_BG } from '@/styles/glass';
 import { getProfitability, type ProfitLine } from '@/services/finance-reports.service';
 import { errorMessage } from '../dashboardQueries';
 import { brl, pct } from './format';
@@ -89,10 +92,58 @@ const profitabilitySheets = (data: Awaited<ReturnType<typeof getProfitability>>)
   }
 ];
 
+/** Produtos de uma marca, com a rentabilidade de cada um. */
+const BrandProductsModal = ({ brand, products, onClose }: { brand: ProfitLine | null; products: ProfitLine[]; onClose: () => void }) => (
+  <ModalShell open={brand !== null} onClose={onClose} title={brand?.label ?? ''} panelClassName={`w-[min(880px,96vw)] ${MODAL_BG}`}>
+    {brand && (
+      <div className="space-y-4">
+        <p className="-mt-2 text-[13px] text-text-secondary">
+          {products.length} {products.length === 1 ? 'produto' : 'produtos'} · {brand.orders} {brand.orders === 1 ? 'pedido' : 'pedidos'} · receita {brl(brand.revenue)} · contribuição{' '}
+          {brl(brand.contribution)}
+          {brand.marginPct !== null ? ` (${pct(brand.marginPct, 1)})` : ''}
+        </p>
+        <div className="-mx-1 max-h-[60vh] overflow-auto px-1">
+          <table className="w-full min-w-[680px] text-[13px]">
+            <thead className="sticky top-0 bg-background text-left text-[12px] text-text-muted">
+              <tr>
+                <th className="py-2 pr-3 font-medium">Produto</th>
+                <th className="px-2 py-2 text-right font-medium">Qtd.</th>
+                <th className="px-2 py-2 text-right font-medium">Receita</th>
+                <th className="px-2 py-2 text-right font-medium">CMV</th>
+                <th className="px-2 py-2 text-right font-medium">Custo unit.</th>
+                <th className="px-2 py-2 text-right font-medium">Contribuição</th>
+                <th className="py-2 pl-2 text-right font-medium">Margem</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.06]">
+              {products.map((line) => (
+                <tr key={line.key}>
+                  <td className="max-w-[300px] truncate py-2 pr-3 text-text-primary" title={line.label}>
+                    {line.label}
+                  </td>
+                  <td className="px-2 py-2 text-right tabular-nums text-text-secondary">{qty(line.quantity)}</td>
+                  <td className="px-2 py-2 text-right tabular-nums text-text-primary">{brl(line.revenue)}</td>
+                  <td className="px-2 py-2 text-right tabular-nums text-text-secondary">{brl(line.cmv)}</td>
+                  <td className="px-2 py-2 text-right tabular-nums text-text-secondary">{line.unitCost == null ? '—' : brl(line.unitCost)}</td>
+                  <td className={clsx('px-2 py-2 text-right font-medium tabular-nums', line.contribution < 0 ? 'text-danger' : 'text-text-primary')}>{brl(line.contribution)}</td>
+                  <td className={clsx('py-2 pl-2 text-right tabular-nums', line.marginPct !== null && line.marginPct < 0 ? 'text-danger' : 'text-text-secondary')}>
+                    {line.marginPct === null ? '—' : pct(line.marginPct, 1)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )}
+  </ModalShell>
+);
+
 /** Rentabilidade por produto, marca, pedido e forma de pagamento (RN-100, RN-101). */
 const ProfitabilityPanel = ({ period }: { period: Period }) => {
   const [view, setView] = useState<View>('products');
   const [showAll, setShowAll] = useState(false);
+  const [openBrand, setOpenBrand] = useState<ProfitLine | null>(null);
   const query = useQuery({
     queryKey: ['finance', 'profitability', period.startDate, period.endDate],
     queryFn: () => getProfitability(period.startDate, period.endDate),
@@ -104,6 +155,10 @@ const ProfitabilityPanel = ({ period }: { period: Period }) => {
   const shown = showAll ? lines : lines.slice(0, 15);
   const withResult = view === 'orders' || view === 'payments';
   const mismatch = data && Math.abs(data.totals.revenue - data.dreGrossRevenue) > 0.05;
+  const brandProducts = useMemo(
+    () => (data && openBrand ? data.products.filter((line) => (line.brand ?? 'Sem marca') === openBrand.key) : []),
+    [data, openBrand]
+  );
   useExportSheets('finance.profitability', useMemo(() => (data ? profitabilitySheets(data) : null), [data]));
 
   return (
@@ -167,13 +222,25 @@ const ProfitabilityPanel = ({ period }: { period: Period }) => {
                     return (
                       <tr key={line.key}>
                         <td className="max-w-[280px] py-2 pr-3">
-                          <span className="block truncate text-text-primary">{view === 'orders' ? `#${line.key} · ${line.label}` : line.label}</span>
+                          {view === 'brands' ? (
+                            <button
+                              type="button"
+                              onClick={() => setOpenBrand(line)}
+                              className="inline-flex max-w-full items-center gap-1 text-left text-text-primary hover:text-primary"
+                              title="Ver os produtos da marca"
+                            >
+                              <span className="truncate">{line.label}</span>
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted" aria-hidden="true" />
+                            </button>
+                          ) : (
+                            <span className="block truncate text-text-primary">{view === 'orders' ? `#${line.key} · ${line.label}` : line.label}</span>
+                          )}
                           {view === 'orders' && (
                             <span className="block text-[11.5px] text-text-muted">
                               {br(line.soldOn)} · {line.paymentLabel}
                             </span>
                           )}
-                          {line.products && line.products.length > 0 && (
+                          {view === 'orders' && line.products && line.products.length > 0 && (
                             <span className="block truncate text-[11.5px] text-text-muted" title={productList(line.products)}>
                               {productList(line.products)}
                             </span>
@@ -207,6 +274,7 @@ const ProfitabilityPanel = ({ period }: { period: Period }) => {
           )}
         </div>
       )}
+      <BrandProductsModal brand={openBrand} products={brandProducts} onClose={() => setOpenBrand(null)} />
     </Panel>
   );
 };
