@@ -9,6 +9,7 @@ import { periodLabel, type Period } from './period';
 import { EmptyState, ErrorState, Panel, PanelHeader, SkeletonBlock } from './ui';
 import { INFO } from './glossary';
 import { hasActivity, summarizePartnerResults } from './partnerResults';
+import { useExportSheets } from './excelExport';
 
 const signedTone = (value: number) => (value < 0 ? 'text-danger' : value > 0 ? 'text-ok' : 'text-text-secondary');
 const returnLabel = (value: number | null) => (value === null ? '—' : `${value > 0 ? '+' : ''}${pct(value, 0)}`);
@@ -44,6 +45,51 @@ const PartnerResultsPanel = ({
     [data, type]
   );
   const totals = useMemo(() => summarizePartnerResults(rows), [rows]);
+  useExportSheets(
+    'partners.results',
+    useMemo(
+      () =>
+        data
+          ? [
+              {
+                name: 'Resultado por parceiro',
+                columns: [
+                  { label: 'Parceiro', width: 28 },
+                  { label: 'Tipo', width: 16 },
+                  { label: 'Vendas', kind: 'int' as const, width: 10 },
+                  { label: 'Receita', kind: 'money' as const },
+                  { label: 'CMV', kind: 'money' as const },
+                  { label: 'Custo em dinheiro', kind: 'money' as const, width: 17 },
+                  { label: 'Custo em produtos', kind: 'money' as const, width: 17 },
+                  { label: 'Custo total', kind: 'money' as const },
+                  { label: 'Resultado', kind: 'money' as const },
+                  { label: 'Retorno', kind: 'pct' as const, width: 12 },
+                  { label: 'Clientes novos', kind: 'int' as const, width: 14 },
+                  { label: 'CAC', kind: 'money' as const }
+                ],
+                rows: [
+                  ...rows.map((row) => [
+                    row.name,
+                    PARTNER_TYPE_LABELS[row.profileType].label,
+                    row.sales,
+                    row.revenue,
+                    row.cmv,
+                    row.costCash,
+                    row.costProducts,
+                    row.cost,
+                    row.result,
+                    row.returnPct,
+                    row.newClients,
+                    row.cac
+                  ]),
+                  ['Total', '', rows.reduce((sum, row) => sum + row.sales, 0), totals.revenue, totals.cmv, null, null, totals.cost, totals.result, totals.returnPct, totals.newClients, totals.cac]
+                ]
+              }
+            ]
+          : null,
+      [data, rows, totals]
+    )
+  );
 
   return (
     <Panel>

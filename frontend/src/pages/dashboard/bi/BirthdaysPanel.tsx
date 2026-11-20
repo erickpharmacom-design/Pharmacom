@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { useQuery } from '@tanstack/react-query';
 import { Cake, ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react';
@@ -7,6 +7,7 @@ import { formatPhoneBR } from '@/utils/format';
 import { errorMessage } from '../dashboardQueries';
 import { capitalize, MONTH_LONG } from './format';
 import { EmptyState, ErrorState, Panel, PanelHeader, SkeletonBlock } from './ui';
+import { useExportSheets } from './excelExport';
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
@@ -24,6 +25,33 @@ const BirthdaysPanel = () => {
   const shift = (delta: number) => setMonth((value) => ((value - 1 + delta + 12) % 12) + 1);
   const isToday = (day: number) => month === currentMonth && day === today.getDate();
   const isPast = (day: number) => month === currentMonth && day < today.getDate();
+  const birthdays = query.data;
+  useExportSheets(
+    'clients.birthdays',
+    useMemo(
+      () =>
+        birthdays
+          ? [
+              {
+                name: `Aniversariantes ${capitalize(MONTH_LONG[month - 1])}`,
+                columns: [
+                  { label: 'Dia', width: 8 },
+                  { label: 'Cliente', width: 32 },
+                  { label: 'Idade', kind: 'int' as const, width: 8 },
+                  { label: 'Telefone', width: 16 }
+                ],
+                rows: birthdays.clients.map((client) => [
+                  `${pad(client.day)}/${pad(month)}`,
+                  client.name || 'Cliente sem nome',
+                  client.age !== null && client.age > 0 && client.age < 120 ? client.age : null,
+                  client.phone ? formatPhoneBR(client.phone.replace(/\D/g, '')) : ''
+                ])
+              }
+            ]
+          : null,
+      [birthdays, month]
+    )
+  );
 
   return (
     <Panel>

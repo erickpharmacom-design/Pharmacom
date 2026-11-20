@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Landmark, Star } from 'lucide-react';
 import { getAccounts } from '@/services/finance-accounts.service';
 import { errorMessage } from '../dashboardQueries';
 import { brl } from './format';
 import { ErrorState, Panel, PanelHeader, SkeletonBlock } from './ui';
+import { useExportSheets } from './excelExport';
 
 /** Saldo de hoje em cada conta, com atalho para a tela Contas (mesmo cache da tela). */
 const AccountsSummaryPanel = () => {
@@ -15,6 +17,22 @@ const AccountsSummaryPanel = () => {
     refetchInterval: 120_000
   });
   const accounts = (data?.accounts ?? []).filter((item) => item.isActive);
+  useExportSheets(
+    'finance.accounts',
+    useMemo(
+      () =>
+        data
+          ? [
+              {
+                name: 'Saldo nas contas',
+                columns: [{ label: 'Conta', width: 28 }, { label: 'Saldo hoje', kind: 'money' as const }],
+                rows: [...data.accounts.filter((item) => item.isActive).map((account) => [account.name, account.balance]), ['Total', data.total]]
+              }
+            ]
+          : null,
+      [data]
+    )
+  );
 
   return (
     <Panel>

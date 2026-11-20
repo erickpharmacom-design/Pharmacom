@@ -41,8 +41,28 @@ export interface ProfitLine {
   margin_pct: number | null;
 }
 
+/** Produto dentro de um pedido ou de uma marca. */
+export interface ProfitProduct {
+  label: string;
+  quantity: number;
+}
+
+/** Item de um pedido, com marca, valor e custo. */
+export interface ProfitOrderItem extends ProfitProduct {
+  brand: string | null;
+  value: number;
+  cmv: number;
+}
+
+export interface ProductProfitLine extends ProfitLine {
+  brand: string | null;
+  /** CMV ÷ quantidade vendida (sem estornos); null sem venda. */
+  unit_cost: number | null;
+}
+
 export interface OrderProfitLine extends ProfitLine {
   sold_on: string;
+  products: ProfitOrderItem[];
   payment_label: string;
   label_cost: number;
   /** Contribuição − etiqueta. */
@@ -110,6 +130,8 @@ export function buildProfitability(orders: ProfitOrder[], items: ProfitItem[], t
     map.set(key, acc);
   };
 
+  const brandProducts = new Map<string, Map<number, ProfitProduct>>();
+  const productInfo = new Map<string, { brand: string | null; costQty: number }>();
   const orderLines: OrderProfitLine[] = [];
   for (const order of orders) {
     const rate = taxRates[order.month] ?? 0;
@@ -132,6 +154,16 @@ export function buildProfitability(orders: ProfitOrder[], items: ProfitItem[], t
       const productKey = item ? String(item.product_id) : 'none';
       add(groups.product, productKey, item?.product_name ?? 'Pedido sem itens', order.sale_order_id, part);
       add(groups.brand, item?.brand_name ?? 'Sem marca', item?.brand_name ?? 'Sem marca', order.sale_order_id, part);
+      if (item) {
+        const info = productInfo.get(productKey) ?? { brand: item.brand_name, costQty: 0 };
+        if (!order.refunded) info.costQty += item.quantity;
+        productInfo.set(productKey, info);
+        const brand = brandProducts.get(item.brand_name ?? 'Sem marca') ?? new Map<number, ProfitProduct>();
+        const product = brand.get(item.product_id) ?? { label: item.product_name, quantity: 0 };
+        product.quantity += item.quantity;
+        brand.set(item.product_id, product);
+        brandProducts.set(item.brand_name ?? 'Sem marca', brand);
+      }
       add(groups.payment, payment, payment, order.sale_order_id, part);
       orderAcc.quantity += part.quantity;
       orderAcc.revenue += revenue;
@@ -141,7 +173,14 @@ export function buildProfitability(orders: ProfitOrder[], items: ProfitItem[], t
       orderAcc.cmv += cmv;
     }
     const line = finish(orderAcc);
-    orderLines.push({ ...line, sold_on: order.sold_on, payment_label: payment, label_cost: round2(order.label_cost), result: round2(line.contribution - order.label_cost) });
+    const products = lines.map((item) => ({
+      label: item.product_name,
+      brand: item.brand_name,
+      quantity: round2(item.quantity),
+      value: round2(item.value),
+      cmv: round2(item.cmv),
+    }));
+    orderLines.push({ ...line, sold_on: order.sold_on, products, payment_label: payment, label_cost: round2(order.label_cost), result: round2(line.contribution - order.label_cost) });
   }
 
   const sorted = (map: Map<string, Accumulator>) => [...map.values()].map(finish).sort((a, b) => b.revenue - a.revenue);
@@ -160,8 +199,16 @@ export function buildProfitability(orders: ProfitOrder[], items: ProfitItem[], t
   }
   return {
     totals: { ...finish(all), label_cost: round2(orderLines.reduce((sum, line) => sum + line.label_cost, 0)) },
-    products: sorted(groups.product),
-    brands: sorted(groups.brand),
+    products: sorted(groups.product).map((line): ProductProfitLine => {
+      const info = productInfo.get(line.key);
+      return { ...line, brand: info?.brand ?? null, unit_cost: info && info.costQty > 0 ? round2(line.cmv / info.costQty) : null };
+    }),
+    brands: sorted(groups.brand).map((line) => ({
+      ...line,
+      products: [...(brandProducts.get(line.key)?.values() ?? [])]
+        .map((product) => ({ ...product, quantity: round2(product.quantity) }))
+        .sort((a, b) => b.quantity - a.quantity),
+    })),
     payments,
     orders: orderLines.sort((a, b) => b.sold_on.localeCompare(a.sold_on) || Number(b.key) - Number(a.key)),
   };

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAccess } from '@/hooks/useAccess';
 import clsx from 'clsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,6 +15,7 @@ import { periodLabel, type Period } from './period';
 import { ErrorState, InfoTip, Panel, PanelHeader, SkeletonBlock } from './ui';
 import { INFO } from './glossary';
 import Select from '@/components/ui/Select';
+import { useExportSheets, type ExportSheet } from './excelExport';
 
 /**
  * base: linha de partida · deduction: (−) · group: categoria com itens abaixo ·
@@ -326,6 +327,60 @@ const Indicators = ({ totals, goals }: { totals: IncomeStatement['totals']; goal
 };
 
 /** DRE gerencial do período em dois visores: até a receita líquida e até o resultado (RN-70 a RN-73). */
+const EXPORT_LINES: Array<{ key: keyof IncomeStatementLines; label: string; sign: 1 | -1 }> = [
+  { key: 'grossRevenue', label: 'Receita bruta', sign: 1 },
+  { key: 'refunds', label: '(-) Devoluções', sign: -1 },
+  { key: 'discounts', label: '(-) Descontos incondicionais', sign: -1 },
+  { key: 'taxes', label: '(-) Impostos sobre vendas', sign: -1 },
+  { key: 'netRevenue', label: 'Receita líquida', sign: 1 },
+  { key: 'cmv', label: '(-) CMV', sign: -1 },
+  { key: 'cmvExtra', label: '(-) Perdas de estoque', sign: -1 },
+  { key: 'grossProfit', label: 'Lucro bruto', sign: 1 },
+  { key: 'marketing', label: '   (-) Marketing (com parceiros)', sign: -1 },
+  { key: 'commercial', label: '   (-) Comercial', sign: -1 },
+  { key: 'operational', label: '   (-) Operacional (com etiquetas)', sign: -1 },
+  { key: 'administrative', label: '   (-) Administrativo', sign: -1 },
+  { key: 'opex', label: '(-) Despesas operacionais', sign: -1 },
+  { key: 'ebitda', label: 'EBITDA', sign: 1 },
+  { key: 'financial', label: '(-) Despesas financeiras', sign: -1 },
+  { key: 'result', label: 'Resultado gerencial', sign: 1 }
+];
+
+/** DRE com uma coluna por mês e o total, mais os indicadores do período. */
+const statementSheets = (statement: IncomeStatement): ExportSheet[] => {
+  const monthLabel = (yyyyMm: string) => `${capitalize(monthName(yyyyMm))}/${yyyyMm.slice(2, 4)}`;
+  const indicators: Array<{ label: string; key: keyof IncomeStatement['totals']; kind: 'pct' | 'money' | 'number' }> = [
+    { label: 'Margem bruta', key: 'grossMarginPct', kind: 'pct' },
+    { label: 'Margem EBITDA', key: 'ebitdaMarginPct', kind: 'pct' },
+    { label: 'Margem de resultado', key: 'resultMarginPct', kind: 'pct' },
+    { label: 'Margem de contribuição', key: 'contributionMarginPct', kind: 'pct' },
+    { label: 'Ponto de equilíbrio', key: 'breakEven', kind: 'money' },
+    { label: 'MER', key: 'mer', kind: 'number' },
+    { label: 'CAC', key: 'cac', kind: 'money' },
+    { label: 'Ticket médio', key: 'avgTicket', kind: 'money' }
+  ];
+  return [
+    {
+      name: 'DRE',
+      columns: [{ label: 'Linha', width: 36 }, ...statement.months.map((month) => ({ label: monthLabel(month.month), kind: 'money' as const })), { label: 'Total', kind: 'money' }, { label: '% receita bruta', kind: 'pct', width: 14 }],
+      rows: EXPORT_LINES.map((line) => [
+        line.label,
+        ...statement.months.map((month) => line.sign * month[line.key]),
+        line.sign * statement.totals[line.key],
+        share(statement.totals[line.key], statement.totals.grossRevenue)
+      ])
+    },
+    {
+      name: 'Indicadores DRE',
+      columns: [{ label: 'Indicador', width: 26 }, { label: 'Valor (R$)', kind: 'money' }, { label: 'Percentual', kind: 'pct' }, { label: 'Número', kind: 'number' }],
+      rows: indicators.map((item) => {
+        const value = statement.totals[item.key] as number | null;
+        return [item.label, item.kind === 'money' ? value : null, item.kind === 'pct' ? value : null, item.kind === 'number' ? value : null];
+      })
+    }
+  ];
+};
+
 const IncomeStatementPanel = ({ period }: { period: Period }) => {
   const { can } = useAccess();
   const canEditRate = can('dre', 'edit');
@@ -335,6 +390,7 @@ const IncomeStatementPanel = ({ period }: { period: Period }) => {
   const estimatedMonths = data?.months.filter((month) => month.taxSource !== 'das') ?? [];
   const missingRate = estimatedMonths.some((month) => month.taxRateSource === 'missing');
   const estimatedRate = estimatedMonths.some((month) => month.taxRateSource === 'previous');
+  useExportSheets('finance.dre', useMemo(() => (data ? statementSheets(data) : null), [data]));
 
   return (
     <Panel>

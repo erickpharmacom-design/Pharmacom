@@ -13,6 +13,7 @@ import { useCrmData } from './useCrmData';
 import { INFO } from './glossary';
 import TopProductsStockPanel from './TopProductsStockPanel';
 import AbcCurvePanel from './AbcCurvePanel';
+import { kpiSheet, useExportSheets, type ExportSheet } from './excelExport';
 
 // Saldo em destaque, com o mesmo tamanho dos outros indicadores. Abaixo de R$ 100 fica vermelho.
 const BalanceKpi = () => {
@@ -73,6 +74,84 @@ const OperationTab = ({ period }: { period: Period }) => {
       return (left.coverage_days ?? Number.POSITIVE_INFINITY) - (right.coverage_days ?? Number.POSITIVE_INFINITY) || right.units_30d - left.units_30d;
     });
   }, [data]);
+
+  const balance = useMelhorEnvioBalance().data;
+  useExportSheets(
+    'operation.overview',
+    useMemo((): ExportSheet[] | null => {
+      if (!data) return null;
+      const { logistics, payments_quality: payments, geo, totals } = data;
+      return [
+        kpiSheet('KPIs operação', [
+          { label: 'Prazo médio de entrega (dias)', count: logistics.avg_delivery_days, detail: `${logistics.delivered_orders} entregues de ${logistics.shipped_orders} enviados` },
+          { label: 'Pedidos enviados', count: logistics.shipped_orders },
+          { label: 'Pedidos entregues', count: logistics.delivered_orders },
+          { label: 'Frete por pedido', money: totals.orders > 0 ? totals.shipping_total / totals.orders : null },
+          { label: 'Fretes no período', money: totals.shipping_total },
+          { label: 'Taxa de chargeback', pct: payments.chargeback_rate_pct },
+          { label: 'Disputas', count: payments.disputed },
+          { label: 'Reembolsos', count: payments.refunded },
+          { label: 'Transações', count: payments.total_transactions },
+          { label: 'Saldo Melhor Envio', money: balance?.balance ?? null, detail: balance ? undefined : 'Saldo indisponível' },
+          { label: 'Saldo Melhor Envio reservado', money: balance?.reserved ?? null },
+          { label: 'Saldo Melhor Envio em débito', money: balance?.debts ?? null }
+        ]),
+        {
+          name: 'Vendas por estado',
+          columns: [
+            { label: 'UF', width: 6 },
+            { label: 'Faturamento', kind: 'money' },
+            { label: 'Pedidos', kind: 'int', width: 10 },
+            { label: 'Clientes', kind: 'int', width: 10 },
+            { label: 'Ticket médio', kind: 'money' }
+          ],
+          rows: geo.by_state.map((state) => [state.uf, state.revenue, state.orders, state.clients, state.avg_ticket])
+        },
+        {
+          name: 'Vendas por cidade',
+          columns: [
+            { label: 'Cidade', width: 28 },
+            { label: 'UF', width: 6 },
+            { label: 'Faturamento', kind: 'money' },
+            { label: 'Pedidos', kind: 'int', width: 10 },
+            { label: 'Clientes', kind: 'int', width: 10 },
+            { label: 'Ticket médio', kind: 'money' }
+          ],
+          rows: geo.by_city.map((city) => [city.city, city.uf, city.revenue, city.orders, city.clients, city.avg_ticket])
+        },
+        {
+          name: 'Prazo de entrega por UF',
+          columns: [{ label: 'UF', width: 6 }, { label: 'Prazo médio (dias)', kind: 'number', width: 18 }, { label: 'Entregas', kind: 'int', width: 10 }],
+          rows: [...logistics.by_state]
+            .sort((left, right) => right.avg_delivery_days - left.avg_delivery_days)
+            .map((state) => [state.uf, state.avg_delivery_days, state.delivered_orders])
+        },
+        {
+          name: 'Estoque em risco',
+          columns: [
+            { label: 'Produto', width: 40 },
+            { label: 'Marca', width: 20 },
+            { label: 'Estoque', kind: 'int', width: 10 },
+            { label: 'Mínimo', kind: 'int', width: 10 },
+            { label: 'Vendas 30d', kind: 'int', width: 11 },
+            { label: 'Média por dia', kind: 'number', width: 13 },
+            { label: 'Cobertura (dias)', kind: 'number', width: 16 },
+            { label: 'Situação', width: 12 }
+          ],
+          rows: stockRisk.map((item) => [
+            item.name,
+            item.brand ?? '',
+            item.stock,
+            item.minimum_stock,
+            item.units_30d,
+            item.daily_avg,
+            item.stock <= 0 ? null : item.coverage_days,
+            item.stock <= 0 ? 'Esgotado' : ''
+          ])
+        }
+      ];
+    }, [data, stockRisk, balance])
+  );
 
   if (current.isPending) {
     return (

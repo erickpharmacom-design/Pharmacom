@@ -15,6 +15,7 @@ import { summarizePartners, usePartnerStats, type PartnerPeriodStats } from './u
 import { INFO } from './glossary';
 import { bucketPartnerResults, defaultGranularity, type Granularity } from './partnerBuckets';
 import PartnerResultsPanel from './PartnerResultsPanel';
+import { kpiSheet, useExportSheets, type ExportSheet } from './excelExport';
 
 type TypeFilter = 'all' | PartnerProfileType;
 
@@ -140,6 +141,37 @@ const PeriodBreakdown = ({ partners, partner, period }: { partners: PartnerPerio
     );
   }, [partners, partner, period.startDate, period.endDate, granularity]);
   const chronological = useMemo(() => [...rows].reverse(), [rows]);
+  useExportSheets(
+    'partners.breakdown',
+    useMemo(
+      () => [
+        {
+          name: 'Resultado por período',
+          columns: [
+            { label: 'Período', width: 16 },
+            { label: 'Início', kind: 'date' as const, width: 12 },
+            { label: 'Fim', kind: 'date' as const, width: 12 },
+            { label: 'Receita', kind: 'money' as const },
+            { label: 'Aquisições', kind: 'int' as const, width: 12 },
+            { label: 'Leads', kind: 'int' as const, width: 10 },
+            { label: 'Conversão', kind: 'pct' as const, width: 12 },
+            { label: 'Parceiro', width: 28 }
+          ],
+          rows: chronological.map((row) => [
+            row.label,
+            row.startDate,
+            row.endDate,
+            row.revenue,
+            row.acquisitions,
+            row.leads,
+            row.leads > 0 ? (row.acquisitions / row.leads) * 100 : null,
+            partner ? partner.name : 'Todos os parceiros do filtro'
+          ])
+        }
+      ],
+      [chronological, partner]
+    )
+  );
   // Faixa que termina hoje ainda está em andamento (semana/mês corrente).
   const today = localIso(new Date());
   const lastRow = chronological[chronological.length - 1];
@@ -250,6 +282,65 @@ const PartnersTab = ({ period }: { period: Period }) => {
   }, [selected]);
 
   const selectedPartner = visible.find((item) => item.id === selected) ?? null;
+
+  // Exporta as compras de todos os parceiros do filtro, não só do selecionado.
+  useExportSheets(
+    'partners.list',
+    useMemo(
+      (): ExportSheet[] | null =>
+        loading || error
+          ? null
+          : [
+              kpiSheet('KPIs parceiros', [
+                { label: 'Receita atribuída', money: totals.revenue },
+                { label: 'Parceiros com resultado', count: totals.active },
+                { label: 'Leads recebidos', count: totals.leads },
+                { label: 'Aquisições', count: totals.acquisitions },
+                { label: 'Conversão', pct: totals.conversion },
+                { label: 'Receita por lead', money: totals.leads > 0 ? totals.revenue / totals.leads : null },
+                { label: 'Filtro', detail: type === 'all' ? 'Todos' : PARTNER_TYPE_LABELS[type].plural }
+              ]),
+              {
+                name: 'Parceiros',
+                columns: [
+                  { label: 'Parceiro', width: 28 },
+                  { label: 'Tipo', width: 16 },
+                  { label: 'Receita', kind: 'money' },
+                  { label: 'Leads', kind: 'int', width: 10 },
+                  { label: 'Aquisições', kind: 'int', width: 12 },
+                  { label: 'Conversão', kind: 'pct', width: 12 }
+                ],
+                rows: visible.map((item) => [item.name, PARTNER_TYPE_LABELS[item.profileType].label, item.revenue, item.leads, item.acquisitions, item.conversion])
+              },
+              {
+                name: 'Compras por parceiro',
+                columns: [
+                  { label: 'Parceiro', width: 28 },
+                  { label: 'Tipo', width: 16 },
+                  { label: 'Data', kind: 'date', width: 12 },
+                  { label: 'Pedido', width: 10 },
+                  { label: 'Cliente', width: 28 },
+                  { label: 'Telefone', width: 16 },
+                  { label: 'Valor', kind: 'money' },
+                  { label: 'Produtos', width: 60 }
+                ],
+                rows: visible.flatMap((item) =>
+                  item.sales.map((sale) => [
+                    item.name,
+                    PARTNER_TYPE_LABELS[item.profileType].label,
+                    (sale.saleDate ?? sale.soldAt ?? '').slice(0, 10),
+                    sale.saleOrderId,
+                    sale.clientName || 'Cliente sem nome',
+                    formatPhoneBR(sale.clientPhone),
+                    sale.saleAmount,
+                    sale.products.map((product) => `${product.quantity}× ${product.productName}`).join(', ')
+                  ])
+                )
+              }
+            ],
+      [loading, error, totals, visible, type]
+    )
+  );
 
   if (loading) {
     return (

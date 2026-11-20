@@ -14,6 +14,7 @@ import { summarizePartners, usePartnerStats } from './usePartnerStats';
 import { useAlertReads, useAttentionAlerts } from './alerts';
 import { INFO } from './glossary';
 import MonthlyGoalDialog from './MonthlyGoalDialog';
+import { kpiSheet, monthCell, useExportSheets } from './excelExport';
 import { useAccess } from '@/hooks/useAccess';
 
 // ─── Indicadores do mês ───────────────────────────────────────────────────────
@@ -40,6 +41,35 @@ const ExecutiveKpis = ({
     monthPoint?.gross_margin_pct != null && previousToDate?.gross_margin_pct != null
       ? monthPoint.gross_margin_pct - previousToDate.gross_margin_pct
       : null;
+  // Primitivos: o objeto do período anterior é recriado a cada render da aba.
+  const previousTicket = previousToDate?.avg_ticket;
+  const previousNet = previousToDate?.net_revenue;
+  useExportSheets(
+    'executive.kpis',
+    useMemo(
+      () => [
+        kpiSheet('KPIs do mês', [
+          { label: 'Faturamento', money: board.current_month.revenue, detail: `Até o dia ${board.reference.day_of_month}` },
+          { label: `Faturamento ${vsLabel}`, pct: board.comparison.same_day_revenue_change_pct },
+          { label: 'Meta do mês', money: goal > 0 ? goal : null, detail: goal > 0 ? (beaten ? 'Meta batida' : undefined) : 'Nenhuma meta cadastrada para o mês' },
+          { label: 'Meta atingida', pct: goalPct },
+          { label: 'Falta para a meta', money: remaining },
+          { label: 'Margem bruta', pct: monthPoint?.gross_margin_pct ?? null },
+          { label: `Margem bruta ${vsLabel} (pp)`, count: marginDelta },
+          { label: 'Pedidos pagos', count: board.current_month.orders },
+          { label: `Pedidos pagos ${vsLabel}`, pct: board.comparison.same_day_orders_change_pct },
+          { label: 'Ticket médio', money: board.current_month.avg_ticket },
+          { label: `Ticket médio ${vsLabel}`, pct: changePct(board.current_month.avg_ticket, previousTicket) },
+          { label: 'Receita líquida', money: monthPoint?.net_revenue ?? null },
+          { label: `Receita líquida ${vsLabel}`, pct: monthPoint ? changePct(monthPoint.net_revenue, previousNet) : null },
+          { label: 'Projeção do mês', money: board.projection.run_rate_revenue, detail: 'No ritmo atual de vendas' },
+          { label: 'Clientes novos', count: board.current_month.new_clients },
+          { label: 'Clientes que compraram no mês', count: board.current_month.unique_clients }
+        ])
+      ],
+      [board, monthPoint, previousTicket, previousNet, vsLabel, goal, goalPct, remaining, beaten, marginDelta]
+    )
+  );
 
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -173,6 +203,54 @@ const SalesEvolution = ({ board, months }: { board: SalesScoreboardData; months:
     return { labels, realized, projected, lastIndex };
   }, [months, board]);
 
+  // Exporta as duas visões do gráfico, qualquer que seja a aberta.
+  useExportSheets(
+    'executive.evolution',
+    useMemo(
+      () => [
+        {
+          name: 'Acumulado diário',
+          columns: [
+            { label: 'Dia', kind: 'int' as const, width: 8 },
+            { label: `${currentLabel} (acumulado)`, kind: 'money' as const, width: 20 },
+            { label: `${previousLabel} (acumulado)`, kind: 'money' as const, width: 20 },
+            { label: 'Projeção', kind: 'money' as const }
+          ],
+          rows: daily.current.map((value, index) => [index + 1, value, daily.previous[index], daily.current[index] === null ? daily.projection[index] : null])
+        },
+        {
+          name: 'Faturamento mensal',
+          columns: [
+            { label: 'Mês', width: 12 },
+            { label: 'Faturamento', kind: 'money' as const },
+            { label: 'Pedidos', kind: 'int' as const, width: 10 },
+            { label: 'Ticket médio', kind: 'money' as const },
+            { label: 'Receita líquida', kind: 'money' as const },
+            { label: 'Margem bruta', kind: 'pct' as const, width: 12 },
+            { label: 'vs mês anterior', kind: 'pct' as const, width: 14 },
+            { label: 'Projeção de fechamento', kind: 'money' as const, width: 20 },
+            { label: 'Situação', width: 14 }
+          ],
+          rows: months.map((point, index) => {
+            const isCurrent = index === months.length - 1;
+            return [
+              monthCell(point.month),
+              point.revenue,
+              point.orders,
+              point.avg_ticket,
+              point.net_revenue,
+              point.gross_margin_pct,
+              isCurrent ? null : point.growth_pct,
+              isCurrent ? board.projection.run_rate_revenue : null,
+              isCurrent ? 'Em andamento' : 'Fechado'
+            ];
+          })
+        }
+      ],
+      [daily, months, board, currentLabel, previousLabel]
+    )
+  );
+
   return (
     <Panel>
       <PanelHeader
@@ -298,6 +376,27 @@ const SellersSummary = ({ startDate, endDate, onOpen }: { startDate: string; end
   const { data, isPending, error, refetch } = useSellersReport(startDate, endDate);
   const sellers = data?.sellers ?? [];
   const total = sellers.reduce((sum, seller) => sum + seller.revenue, 0);
+  useExportSheets(
+    'executive.sellers',
+    useMemo(
+      () =>
+        data
+          ? [
+              {
+                name: 'Vendedores do mês',
+                columns: [
+                  { label: 'Vendedor', width: 28 },
+                  { label: 'Faturamento', kind: 'money' as const },
+                  { label: 'Participação', kind: 'pct' as const, width: 12 },
+                  { label: 'Vendas', kind: 'int' as const, width: 10 }
+                ],
+                rows: data.sellers.map((seller) => [seller.sellerName, seller.revenue, share(seller.revenue, total), seller.sales])
+              }
+            ]
+          : null,
+      [data, total]
+    )
+  );
 
   return (
     <Panel>
@@ -332,8 +431,28 @@ const SellersSummary = ({ startDate, endDate, onOpen }: { startDate: string; end
 
 const PartnersSummary = ({ startDate, endDate, onOpen }: { startDate: string; endDate: string; onOpen: () => void }) => {
   const { partners, loading, error, refetch } = usePartnerStats(startDate, endDate);
-  const totals = summarizePartners(partners);
+  const totals = useMemo(() => summarizePartners(partners), [partners]);
   const top = partners.find((item) => item.revenue > 0) ?? null;
+  useExportSheets(
+    'executive.partners',
+    useMemo(
+      () =>
+        loading || error
+          ? null
+          : [
+              kpiSheet('Parceiros do mês', [
+                { label: 'Receita atribuída', money: totals.revenue },
+                { label: 'Parceiros com resultado', count: totals.active },
+                { label: 'Leads', count: totals.leads },
+                { label: 'Aquisições', count: totals.acquisitions },
+                { label: 'Conversão', pct: totals.conversion },
+                { label: 'Receita por lead', money: totals.leads > 0 ? totals.revenue / totals.leads : null },
+                { label: 'Maior receita', money: top?.revenue ?? null, detail: top?.name }
+              ])
+            ],
+      [loading, error, totals, top]
+    )
+  );
 
   return (
     <Panel>
@@ -390,6 +509,22 @@ const Alerts = () => {
   const { isRead, clear, history } = useAlertReads(alerts, settled);
   const [showHistory, setShowHistory] = useState(false);
   const pending = alerts.filter((alert) => !isRead(alert));
+  useExportSheets(
+    'executive.alerts',
+    useMemo(
+      () =>
+        settled
+          ? [
+              {
+                name: 'Pontos de atenção',
+                columns: [{ label: 'Ponto de atenção', width: 36 }, { label: 'Detalhe', width: 50 }, { label: 'Valor', width: 16 }],
+                rows: alerts.filter((alert) => !isRead(alert)).map((alert) => [alert.label, alert.detail, alert.value])
+              }
+            ]
+          : null,
+      [settled, alerts, isRead]
+    )
+  );
 
   return (
     <Panel className={!showHistory && pending.some((alert) => alert.tone === 'danger') ? 'border-danger/25 bg-danger/[0.03]' : undefined}>

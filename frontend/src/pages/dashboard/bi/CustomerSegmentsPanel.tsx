@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import clsx from 'clsx';
 import { GLASS_DIVIDER } from '@/styles/glass';
 import type { RfmSegment } from '@/services/analytics.service';
@@ -6,6 +7,7 @@ import { errorMessage, useCustomerSegments } from '../dashboardQueries';
 import { brl, brlCompact, num, pct, share } from './format';
 import { EmptyState, ErrorState, Panel, PanelHeader, SkeletonBlock } from './ui';
 import { INFO } from './glossary';
+import { useExportSheets, type ExportSheet } from './excelExport';
 
 /** "2026-10-15" → "15/10/26". */
 const shortDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
@@ -21,6 +23,59 @@ export const SEGMENT_LABEL: Record<RfmSegment, { label: string; hint: string; do
 /** Clientes por recência, frequência e valor (RN-103), com a lista de quem está em risco. */
 const CustomerSegmentsPanel = () => {
   const { data, error, isPending, refetch } = useCustomerSegments();
+  useExportSheets(
+    'clients.segments',
+    useMemo((): ExportSheet[] | null => {
+      if (!data) return null;
+      const revenue = data.segments.reduce((sum, row) => sum + row.revenue, 0);
+      return [
+        {
+          name: 'Segmentos de clientes',
+          columns: [
+            { label: 'Segmento', width: 16 },
+            { label: 'Critério', width: 40 },
+            { label: 'Clientes', kind: 'int', width: 10 },
+            { label: '% dos clientes', kind: 'pct', width: 14 },
+            { label: 'Receita', kind: 'money' },
+            { label: '% da receita', kind: 'pct', width: 12 },
+            { label: 'Lucro', kind: 'money' }
+          ],
+          rows: data.segments.map((row) => [
+            SEGMENT_LABEL[row.segment].label,
+            SEGMENT_LABEL[row.segment].hint,
+            row.clients,
+            share(row.clients, data.clients),
+            row.revenue,
+            share(row.revenue, revenue),
+            row.profit
+          ])
+        },
+        {
+          name: 'Clientes em risco',
+          columns: [
+            { label: 'Cliente', width: 32 },
+            { label: 'Telefone', width: 16 },
+            { label: 'Primeira compra', kind: 'date', width: 15 },
+            { label: 'Última compra', kind: 'date', width: 14 },
+            { label: 'Dias sem comprar', kind: 'int', width: 16 },
+            { label: 'Pedidos', kind: 'int', width: 10 },
+            { label: 'Gastou', kind: 'money' },
+            { label: 'Lucro', kind: 'money' }
+          ],
+          rows: data.atRisk.map((client) => [
+            client.name,
+            client.phone ? formatPhoneBR(client.phone) : '',
+            client.firstPurchase,
+            client.lastPurchase,
+            client.daysSinceLast,
+            client.orders,
+            client.revenue,
+            client.profit
+          ])
+        }
+      ];
+    }, [data])
+  );
 
   if (isPending) return <SkeletonBlock height={320} />;
   if (error && !data) {

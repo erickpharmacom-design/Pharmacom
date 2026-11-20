@@ -8,6 +8,7 @@ import { useCrmData } from './useCrmData';
 import { INFO } from './glossary';
 import BirthdaysPanel from './BirthdaysPanel';
 import CustomerSegmentsPanel from './CustomerSegmentsPanel';
+import { kpiSheet, monthCell, useExportSheets, type ExportSheet } from './excelExport';
 
 const ClientsTab = ({ period }: { period: Period }) => {
   const { current, monthly } = useCrmData(period);
@@ -24,6 +25,63 @@ const ClientsTab = ({ period }: { period: Period }) => {
       returningRevenue: series.reduce((sum, point) => sum + point.returning_clients_revenue, 0)
     };
   }, [data]);
+
+  const topClientsData = scoreboard.data?.top_clients;
+  useExportSheets(
+    'clients.overview',
+    useMemo((): ExportSheet[] | null => {
+      if (!data) return null;
+      const { crm, totals } = data;
+      const revenueTotal = inPeriod.newRevenue + inPeriod.returningRevenue;
+      return [
+        kpiSheet('KPIs clientes', [
+          { label: 'Clientes que compraram', count: totals.unique_clients },
+          { label: 'Clientes novos', count: inPeriod.newClients },
+          { label: 'Clientes recorrentes', count: inPeriod.returning },
+          { label: 'Receita de novos', money: inPeriod.newRevenue },
+          { label: 'Receita de recorrentes', money: inPeriod.returningRevenue, pct: share(inPeriod.returningRevenue, revenueTotal), detail: 'Percentual = participação na receita' },
+          { label: 'Taxa de recompra', pct: crm.repurchase_rate_pct, detail: `${crm.repeat_clients} de ${crm.clients_with_purchase} clientes` },
+          { label: 'LTV médio', money: crm.avg_ltv },
+          { label: 'Frequência de compra (pedidos por cliente)', count: crm.purchase_frequency },
+          { label: 'Intervalo entre compras (dias)', count: crm.avg_days_between_purchases },
+          { label: 'Ticket médio', money: totals.avg_ticket },
+          { label: 'Faturamento por cliente', money: totals.unique_clients > 0 ? totals.revenue / totals.unique_clients : null }
+        ]),
+        {
+          name: 'Clientes por mês',
+          columns: [
+            { label: 'Mês', width: 12 },
+            { label: 'Clientes', kind: 'int', width: 10 },
+            { label: 'Novos', kind: 'int', width: 10 },
+            { label: 'Recorrentes', kind: 'int', width: 12 },
+            { label: '% recorrentes', kind: 'pct', width: 14 },
+            { label: 'Receita de novos', kind: 'money', width: 17 },
+            { label: 'Receita de recorrentes', kind: 'money', width: 20 },
+            { label: 'Pedidos', kind: 'int', width: 10 },
+            { label: 'Ticket médio', kind: 'money' },
+            { label: 'Situação', width: 14 }
+          ],
+          rows: months.map((point, index) => [
+            monthCell(point.month),
+            point.unique_clients,
+            point.new_clients,
+            point.returning_clients,
+            point.unique_clients > 0 ? share(point.returning_clients, point.unique_clients) : null,
+            point.new_clients_revenue,
+            point.returning_clients_revenue,
+            point.orders,
+            point.avg_ticket,
+            index === months.length - 1 ? 'Em andamento' : 'Fechado'
+          ])
+        },
+        {
+          name: 'Top clientes do mês',
+          columns: [{ label: 'Cliente', width: 32 }, { label: 'Faturamento', kind: 'money' }, { label: 'Pedidos', kind: 'int', width: 10 }],
+          rows: (topClientsData ?? []).map((client) => [client.client_name, client.revenue, client.orders])
+        }
+      ];
+    }, [data, inPeriod, months, topClientsData])
+  );
 
   if (current.isPending) {
     return (

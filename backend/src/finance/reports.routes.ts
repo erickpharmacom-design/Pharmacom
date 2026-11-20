@@ -312,7 +312,7 @@ export const financeReportsRoutes: FastifyPluginAsync<FinanceReportsRoutesOption
           }),
         );
         const result = buildProfitability(rows.orders, rows.items, taxRates);
-        return { success: true, ...result, orders: result.orders.slice(0, 300), orders_count: result.orders.length, dre_gross_revenue: statement.totals.gross_revenue };
+        return { success: true, ...result, orders: result.orders.slice(0, 5000), orders_count: result.orders.length, dre_gross_revenue: statement.totals.gross_revenue };
       } catch (error) {
         return sendDbError(reply, error);
       }
