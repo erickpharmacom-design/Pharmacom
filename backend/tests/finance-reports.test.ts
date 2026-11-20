@@ -111,6 +111,14 @@ test('rentabilidade: soma da receita por produto = receita bruta da DRE no perí
   assert.deepEqual(result.payments.map((line) => line.key).sort(), ['Cartão', 'Fiado', 'Pix']);
   const order1 = result.orders.find((line) => line.key === '1')!;
   assert.equal(order1.result, Math.round((order1.contribution - 30) * 100) / 100);
+  assert.deepEqual(order1.products, [
+    { label: 'Whey', brand: 'X', quantity: 2, value: 800, cmv: 300 },
+    { label: 'Creatina', brand: 'Y', quantity: 1, value: 200, cmv: 50 },
+  ]);
+  // Custo unitário só conta o que foi vendido (o Whey estornado não tem CMV).
+  assert.equal(whey.brand, 'X');
+  assert.equal(whey.unit_cost, 150);
+  assert.deepEqual(result.brands.find((line) => line.key === 'X')!.products, [{ label: 'Whey', quantity: 3 }]);
 });
 
 test('ZIP: arquivo válido com os comprovantes e nomes únicos', () => {

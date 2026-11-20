@@ -7,6 +7,7 @@ import { errorMessage } from '../dashboardQueries';
 import { brl, pct } from './format';
 import { periodLabel, type Period } from './period';
 import { ErrorState, Panel, PanelHeader, SkeletonBlock } from './ui';
+import { useExportSheets, type ExportColumn, type ExportSheet } from './excelExport';
 
 type View = 'products' | 'brands' | 'orders' | 'payments';
 
@@ -15,6 +16,78 @@ const INFO =
 
 const qty = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const br = (iso?: string) => (iso ? iso.split('-').reverse().join('/') : '');
+const productList = (products: NonNullable<ProfitLine['products']>) => products.map((item) => `${qty(item.quantity)}× ${item.label}`).join(', ');
+
+const LINE_COLUMNS: ExportColumn[] = [
+  { label: 'Receita', kind: 'money' },
+  { label: 'Devoluções', kind: 'money' },
+  { label: 'Descontos', kind: 'money' },
+  { label: 'Impostos', kind: 'money' },
+  { label: 'CMV (custo)', kind: 'money' },
+  { label: 'Contribuição', kind: 'money' },
+  { label: 'Margem', kind: 'pct', width: 10 }
+];
+const lineValues = (line: ProfitLine) => [line.revenue, line.refunds, line.discounts, line.taxes, line.cmv, line.contribution, line.marginPct];
+
+/** Planilhas da rentabilidade: produtos, marcas, pedidos, itens dos pedidos e formas de pagamento. */
+const profitabilitySheets = (data: Awaited<ReturnType<typeof getProfitability>>): ExportSheet[] => [
+  {
+    name: 'Rentab. produtos',
+    columns: [{ label: 'Produto', width: 40 }, { label: 'Marca', width: 20 }, { label: 'Qtd.', kind: 'number', width: 10 }, { label: 'Pedidos', kind: 'int', width: 10 }, { label: 'Custo unit.', kind: 'money' }, ...LINE_COLUMNS],
+    rows: data.products.map((line) => [line.label, line.brand ?? '', line.quantity, line.orders, line.unitCost, ...lineValues(line)])
+  },
+  {
+    name: 'Rentab. marcas',
+    columns: [{ label: 'Marca', width: 20 }, { label: 'Pedidos', kind: 'int', width: 10 }, ...LINE_COLUMNS, { label: 'Produtos', width: 60 }],
+    rows: data.brands.map((line) => [line.label, line.orders, ...lineValues(line), line.products ? productList(line.products) : ''])
+  },
+  {
+    name: 'Rentab. pedidos',
+    columns: [
+      { label: 'Pedido', kind: 'int', width: 10 },
+      { label: 'Data', kind: 'date', width: 12 },
+      { label: 'Cliente', width: 28 },
+      { label: 'Forma de pagamento', width: 18 },
+      ...LINE_COLUMNS,
+      { label: 'Etiqueta', kind: 'money' },
+      { label: 'Resultado', kind: 'money' },
+      { label: 'Produtos', width: 60 }
+    ],
+    rows: data.orders.map((line) => [Number(line.key), line.soldOn, line.label, line.paymentLabel, ...lineValues(line), line.labelCost ?? 0, line.result ?? line.contribution, line.products ? productList(line.products) : ''])
+  },
+  {
+    name: 'Itens dos pedidos',
+    columns: [
+      { label: 'Pedido', kind: 'int', width: 10 },
+      { label: 'Data', kind: 'date', width: 12 },
+      { label: 'Cliente', width: 28 },
+      { label: 'Produto', width: 40 },
+      { label: 'Marca', width: 20 },
+      { label: 'Qtd.', kind: 'number', width: 10 },
+      { label: 'Valor', kind: 'money' },
+      { label: 'Custo (CMV)', kind: 'money' },
+      { label: 'Custo unit.', kind: 'money' }
+    ],
+    rows: data.orders.flatMap((line) =>
+      (line.products ?? []).map((item) => [
+        Number(line.key),
+        line.soldOn,
+        line.label,
+        item.label,
+        item.brand ?? '',
+        item.quantity,
+        item.value,
+        item.cmv,
+        item.cmv !== undefined && item.quantity > 0 ? item.cmv / item.quantity : null
+      ])
+    )
+  },
+  {
+    name: 'Rentab. pagamentos',
+    columns: [{ label: 'Forma de pagamento', width: 20 }, { label: 'Pedidos', kind: 'int', width: 10 }, ...LINE_COLUMNS, { label: 'Etiqueta', kind: 'money' }, { label: 'Resultado', kind: 'money' }],
+    rows: data.payments.map((line) => [line.label, line.orders, ...lineValues(line), line.labelCost ?? 0, line.result ?? line.contribution])
+  }
+];
 
 /** Rentabilidade por produto, marca, pedido e forma de pagamento (RN-100, RN-101). */
 const ProfitabilityPanel = ({ period }: { period: Period }) => {
@@ -31,6 +104,7 @@ const ProfitabilityPanel = ({ period }: { period: Period }) => {
   const shown = showAll ? lines : lines.slice(0, 15);
   const withResult = view === 'orders' || view === 'payments';
   const mismatch = data && Math.abs(data.totals.revenue - data.dreGrossRevenue) > 0.05;
+  useExportSheets('finance.profitability', useMemo(() => (data ? profitabilitySheets(data) : null), [data]));
 
   return (
     <Panel>
@@ -75,11 +149,13 @@ const ProfitabilityPanel = ({ period }: { period: Period }) => {
                 <thead className="text-left text-[12px] text-text-muted">
                   <tr>
                     <th className="py-2 pr-3 font-medium">{view === 'orders' ? 'Pedido' : view === 'payments' ? 'Forma' : view === 'brands' ? 'Marca' : 'Produto'}</th>
+                    {view === 'products' && <th className="px-2 py-2 font-medium">Marca</th>}
                     <th className="px-2 py-2 text-right font-medium">{view === 'products' ? 'Qtd.' : 'Pedidos'}</th>
                     <th className="px-2 py-2 text-right font-medium">Receita</th>
                     <th className="px-2 py-2 text-right font-medium">Dev. e desc.</th>
                     <th className="px-2 py-2 text-right font-medium">Impostos</th>
                     <th className="px-2 py-2 text-right font-medium">CMV</th>
+                    {view === 'products' && <th className="px-2 py-2 text-right font-medium">Custo unit.</th>}
                     {withResult && <th className="px-2 py-2 text-right font-medium">Etiqueta</th>}
                     <th className="px-2 py-2 text-right font-medium">{withResult ? 'Resultado' : 'Contribuição'}</th>
                     <th className="py-2 pl-2 text-right font-medium">Margem</th>
@@ -93,16 +169,25 @@ const ProfitabilityPanel = ({ period }: { period: Period }) => {
                         <td className="max-w-[280px] py-2 pr-3">
                           <span className="block truncate text-text-primary">{view === 'orders' ? `#${line.key} · ${line.label}` : line.label}</span>
                           {view === 'orders' && (
-                            <span className="text-[11.5px] text-text-muted">
+                            <span className="block text-[11.5px] text-text-muted">
                               {br(line.soldOn)} · {line.paymentLabel}
                             </span>
                           )}
+                          {line.products && line.products.length > 0 && (
+                            <span className="block truncate text-[11.5px] text-text-muted" title={productList(line.products)}>
+                              {productList(line.products)}
+                            </span>
+                          )}
                         </td>
+                        {view === 'products' && <td className="max-w-[160px] truncate px-2 py-2 text-text-secondary">{line.brand ?? '—'}</td>}
                         <td className="px-2 py-2 text-right tabular-nums text-text-secondary">{view === 'products' ? qty(line.quantity) : line.orders}</td>
                         <td className="px-2 py-2 text-right tabular-nums text-text-primary">{brl(line.revenue)}</td>
                         <td className="px-2 py-2 text-right tabular-nums text-text-secondary">{brl(line.refunds + line.discounts)}</td>
                         <td className="px-2 py-2 text-right tabular-nums text-text-secondary">{brl(line.taxes)}</td>
                         <td className="px-2 py-2 text-right tabular-nums text-text-secondary">{brl(line.cmv)}</td>
+                        {view === 'products' && (
+                          <td className="px-2 py-2 text-right tabular-nums text-text-secondary">{line.unitCost == null ? '—' : brl(line.unitCost)}</td>
+                        )}
                         {withResult && <td className="px-2 py-2 text-right tabular-nums text-text-secondary">{brl(line.labelCost ?? 0)}</td>}
                         <td className={clsx('px-2 py-2 text-right font-medium tabular-nums', value < 0 ? 'text-danger' : 'text-text-primary')}>{brl(value)}</td>
                         <td className={clsx('py-2 pl-2 text-right tabular-nums', line.marginPct !== null && line.marginPct < 0 ? 'text-danger' : 'text-text-secondary')}>

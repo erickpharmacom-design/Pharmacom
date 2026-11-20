@@ -243,6 +243,11 @@ export interface ProfitLine {
   result?: number;
   soldOn?: string;
   paymentLabel?: string;
+  /** Produtos do pedido (com marca, valor e custo) ou da marca. */
+  products?: Array<{ label: string; quantity: number; brand?: string | null; value?: number; cmv?: number }>;
+  /** Só em produtos. */
+  brand?: string | null;
+  unitCost?: number | null;
 }
 
 const toProfit = (row: Record<string, unknown>): ProfitLine => ({
@@ -260,7 +265,18 @@ const toProfit = (row: Record<string, unknown>): ProfitLine => ({
   labelCost: row.label_cost === undefined ? undefined : n(row.label_cost),
   result: row.result === undefined ? undefined : n(row.result),
   soldOn: textOrNull(row.sold_on) ?? undefined,
-  paymentLabel: textOrNull(row.payment_label) ?? undefined
+  paymentLabel: textOrNull(row.payment_label) ?? undefined,
+  products: Array.isArray(row.products)
+    ? rows(row.products).map((item) => ({
+        label: String(item.label ?? ''),
+        quantity: n(item.quantity),
+        brand: textOrNull(item.brand),
+        value: item.value === undefined ? undefined : n(item.value),
+        cmv: item.cmv === undefined ? undefined : n(item.cmv)
+      }))
+    : undefined,
+  brand: row.brand === undefined ? undefined : textOrNull(row.brand),
+  unitCost: row.unit_cost === undefined ? undefined : nOrNull(row.unit_cost)
 });
 
 export const getProfitability = async (startDate: string, endDate: string) => {

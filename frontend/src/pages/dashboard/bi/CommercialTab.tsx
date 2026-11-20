@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
-import type { SellerReportRecord } from '@/services/sellers-report.service';
+import { useQueryClient } from '@tanstack/react-query';
+import type { SellerReportRecord, SellersReportData } from '@/services/sellers-report.service';
 import { GLASS_DIVIDER } from '@/styles/glass';
-import { errorMessage, useSellersReport, useSellersReports } from '../dashboardQueries';
+import { dashboardKeys, errorMessage, useSellersReport, useSellersReports } from '../dashboardQueries';
 import { brl, brlCompact, capitalize, changePct, monthName, num, pct, share } from './format';
 import { monthlyRanges, periodLabel, previousPeriod, type Period } from './period';
 import { BarChart, Legend, TooltipRow } from './charts';
 import { DeltaChip, ErrorState, KpiCard, Panel, PanelHeader, SkeletonBlock, SkeletonGrid } from './ui';
 import { INFO } from './glossary';
+import { kpiSheet, monthCell, useExportSheets, type ExportSheet } from './excelExport';
 
 const MONTHS = 6;
 
@@ -18,6 +20,44 @@ const SellerEvolution = ({ seller }: { seller: SellerReportRecord }) => {
   const reports = useSellersReports(ranges);
   const loading = reports.some((report) => report.isPending);
   const failed = reports.find((report) => report.error && !report.data);
+  const queryClient = useQueryClient();
+  // Os relatórios mensais trazem a equipe toda: exporta a evolução de todos os vendedores.
+  // Lê do cache na hora de exportar (a lista de useQueries muda de identidade a cada render).
+  useExportSheets(
+    'commercial.evolution',
+    useMemo(
+      () =>
+        loading || failed
+          ? null
+          : async (): Promise<ExportSheet[]> => [
+              {
+                name: 'Evolução por vendedor',
+                columns: [
+                  { label: 'Vendedor', width: 28 },
+                  { label: 'Mês', width: 12 },
+                  { label: 'Faturamento', kind: 'money' },
+                  { label: 'Vendas', kind: 'int', width: 10 },
+                  { label: 'Ticket médio', kind: 'money' },
+                  { label: 'Participação na equipe', kind: 'pct', width: 20 },
+                  { label: 'Situação', width: 14 }
+                ],
+                rows: ranges.flatMap((range) => {
+                  const report = queryClient.getQueryData<SellersReportData>(dashboardKeys.sellers(range.startDate, range.endDate));
+                  return (report?.sellers ?? []).map((row) => [
+                    row.sellerName,
+                    monthCell(range.month),
+                    row.revenue,
+                    row.sales,
+                    row.avgTicket,
+                    share(row.revenue, report?.totals.revenue ?? 0),
+                    range.partial ? 'Em andamento' : 'Fechado'
+                  ]);
+                })
+              }
+            ],
+      [loading, failed, ranges, queryClient]
+    )
+  );
 
   const points = ranges.map((range, index) => {
     const report = reports[index]?.data;
@@ -129,6 +169,55 @@ const CommercialTab = ({ period }: { period: Period }) => {
   // undefined = período anterior ainda carregando; null = não vendeu no período anterior.
   const previousOf = (sellerId: string) =>
     previousReport.data ? previousReport.data.sellers.find((item) => item.sellerId === sellerId) ?? null : undefined;
+
+  const previousData = previousReport.data;
+  useExportSheets(
+    'commercial.sellers',
+    useMemo(() => {
+      if (!data) return null;
+      const list = data.sellers;
+      const teamTotal = data.totals.revenue ?? list.reduce((sum, seller) => sum + seller.revenue, 0);
+      const activeCount = list.filter((seller) => seller.sales > 0).length;
+      const top = list[0] ?? null;
+      const before = previousData?.totals.revenue ?? null;
+      return [
+        kpiSheet('KPIs comerciais', [
+          { label: 'Líder do período', money: top?.revenue ?? null, pct: top ? share(top.revenue, teamTotal) : null, detail: top?.sellerName ?? 'Nenhuma venda no período' },
+          { label: 'Faturamento da equipe', money: teamTotal },
+          { label: `Faturamento da equipe em ${periodLabel(prevRange)}`, money: before },
+          { label: 'Equipe vs período anterior', pct: before === null ? null : changePct(teamTotal, before) },
+          { label: 'Média por vendedor', money: activeCount ? teamTotal / activeCount : null },
+          { label: 'Vendedores ativos', count: activeCount, detail: `de ${list.length} no relatório` }
+        ]),
+        {
+          name: 'Vendedores',
+          columns: [
+            { label: 'Posição', kind: 'int', width: 9 },
+            { label: 'Vendedor', width: 28 },
+            { label: 'Faturamento', kind: 'money' },
+            { label: 'Participação', kind: 'pct', width: 12 },
+            { label: 'Vendas', kind: 'int', width: 10 },
+            { label: 'Ticket médio', kind: 'money' },
+            { label: 'Faturamento anterior', kind: 'money', width: 20 },
+            { label: 'Variação', kind: 'pct', width: 12 }
+          ],
+          rows: list.map((seller) => {
+            const previous = previousData ? previousData.sellers.find((item) => item.sellerId === seller.sellerId) ?? null : undefined;
+            return [
+              seller.rank,
+              seller.sellerName,
+              seller.revenue,
+              share(seller.revenue, teamTotal),
+              seller.sales,
+              seller.avgTicket,
+              previous === undefined ? null : previous?.revenue ?? 0,
+              previous === undefined ? null : changePct(seller.revenue, previous?.revenue ?? 0)
+            ];
+          })
+        }
+      ] satisfies ExportSheet[];
+    }, [data, previousData, prevRange])
+  );
 
   if (isPending) {
     return (

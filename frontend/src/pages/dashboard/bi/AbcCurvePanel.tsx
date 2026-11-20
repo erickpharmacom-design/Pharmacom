@@ -5,6 +5,7 @@ import { brlCompact, num, pct } from './format';
 import { HBarList, type SeriesTone } from './charts';
 import { EmptyState, ErrorState, Panel, PanelHeader, SkeletonBlock, segmentCls } from './ui';
 import { INFO } from './glossary';
+import { useExportSheets } from './excelExport';
 
 const TONE: Record<AbcClass, SeriesTone> = { A: 'primary', B: 'warn', C: 'muted' };
 const LIMIT = 30;
@@ -18,6 +19,42 @@ const AbcCurvePanel = () => {
   const [filter, setFilter] = useState<AbcClass>('A');
 
   const products = useMemo(() => (data?.products ?? []).filter((item) => item.abc === filter), [data, filter]);
+  // Todas as classes, todos os produtos (a tela mostra uma classe e no máximo LIMIT).
+  useExportSheets(
+    'operation.abc',
+    useMemo(
+      () =>
+        data
+          ? [
+              {
+                name: 'Curva ABC',
+                columns: [
+                  { label: 'Classe', width: 8 },
+                  { label: 'Produto', width: 40 },
+                  { label: 'Marca', width: 20 },
+                  { label: 'Unidades', kind: 'number' as const, width: 11 },
+                  { label: 'Receita', kind: 'money' as const },
+                  { label: '% da receita', kind: 'pct' as const, width: 12 },
+                  { label: '% acumulado', kind: 'pct' as const, width: 12 }
+                ],
+                rows: data.products.map((item) => [item.abc, item.name, item.brand ?? '', item.units, item.revenue, item.sharePct, item.cumulativePct])
+              },
+              {
+                name: 'Curva ABC - classes',
+                columns: [
+                  { label: 'Classe', width: 8 },
+                  { label: 'Produtos', kind: 'int' as const, width: 10 },
+                  { label: 'Receita', kind: 'money' as const },
+                  { label: '% da receita', kind: 'pct' as const, width: 12 },
+                  { label: 'Período', width: 26 }
+                ],
+                rows: data.classes.map((item) => [item.abc, item.products, item.revenue, item.sharePct, `${dm(data.startDate)} a ${dm(data.endDate)}`])
+              }
+            ]
+          : null,
+      [data]
+    )
+  );
 
   return (
     <Panel>

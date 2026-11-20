@@ -6,6 +6,7 @@ import { brlCompact, num } from './format';
 import { periodLabel, type Period } from './period';
 import { HBarList, type SeriesTone } from './charts';
 import { ErrorState, Panel, PanelHeader, SkeletonBlock, segmentCls } from './ui';
+import { useExportSheets } from './excelExport';
 import { ATTENTION_DAYS, CRITICAL_DAYS, STOCK_STATUS_LABEL, stockStatus, type StockStatus } from './stockStatus';
 
 const TONE: Record<StockStatus, SeriesTone> = { out: 'danger', critical: 'danger', attention: 'warn', ok: 'primary' };
@@ -20,6 +21,41 @@ const TopProductsStockPanel = ({ period }: { period: Period }) => {
 
   const items = useMemo(() => (data ?? []).map((item) => ({ ...item, status: stockStatus(item) })), [data]);
   const needs = items.filter((item) => item.status !== 'ok');
+  // Exporta todos os produtos, qualquer que seja o filtro da tela.
+  useExportSheets(
+    'operation.topProducts',
+    useMemo(
+      () =>
+        data
+          ? [
+              {
+                name: 'Mais vendidos x estoque',
+                columns: [
+                  { label: 'Produto', width: 40 },
+                  { label: 'Marca', width: 20 },
+                  { label: 'Unidades vendidas', kind: 'number' as const, width: 17 },
+                  { label: 'Faturamento', kind: 'money' as const },
+                  { label: 'Estoque atual', kind: 'number' as const, width: 13 },
+                  { label: 'Mínimo', kind: 'number' as const, width: 10 },
+                  { label: 'Cobertura (dias)', kind: 'number' as const, width: 16 },
+                  { label: 'Situação', width: 14 }
+                ],
+                rows: items.map((item) => [
+                  item.name,
+                  item.brand ?? '',
+                  item.units,
+                  item.revenue,
+                  item.stock,
+                  item.minimumStock,
+                  item.stock > 0 ? item.coverageDays : null,
+                  STOCK_STATUS_LABEL[item.status]
+                ])
+              }
+            ]
+          : null,
+      [data, items]
+    )
+  );
   const visible = filter === 'needs' ? needs : items;
 
   return (

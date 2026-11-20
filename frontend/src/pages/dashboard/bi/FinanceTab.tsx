@@ -12,6 +12,7 @@ import IncomeStatementPanel from './IncomeStatementPanel';
 import ProfitabilityPanel from './ProfitabilityPanel';
 import AccountsSummaryPanel from './AccountsSummaryPanel';
 import { useAccess } from '@/hooks/useAccess';
+import { useExportSheets } from './excelExport';
 
 const FinanceTab = ({ period }: { period: Period }) => {
   const { current, monthly } = useCrmData(period);
@@ -21,6 +22,59 @@ const FinanceTab = ({ period }: { period: Period }) => {
   const canSeeAccounts = ready && can('accounts');
   const data = current.data;
   const months = useMemo(() => monthly.data?.monthly_series ?? [], [monthly.data]);
+  useExportSheets(
+    'finance.kpis',
+    useMemo(() => {
+      if (!data) return null;
+      const t = data.totals;
+      return [
+        {
+          name: 'Financeiro - indicadores',
+          columns: [{ label: 'Indicador', width: 26 }, { label: 'Valor (R$)', kind: 'money' as const }, { label: 'Percentual', kind: 'pct' as const }, { label: 'Quantidade', kind: 'int' as const }],
+          rows: [
+            ['Faturamento bruto', t.revenue, null, null],
+            ['Pedidos pagos', null, null, t.orders],
+            ['Receita líquida', t.net_revenue, null, null],
+            ['Receita de produtos', t.product_revenue, null, null],
+            ['Descontos concedidos', t.discounts_total, null, null],
+            ['CMV', t.cmv_total, null, null],
+            ['Lucro bruto', t.gross_margin_value, null, null],
+            ['Margem bruta', null, t.gross_margin_pct, null],
+            ['Ticket médio', t.avg_ticket, null, null],
+            ['Frete', t.shipping_total, null, null],
+            ['Seguro', t.insurance_total, null, null]
+          ]
+        },
+        {
+          name: 'Financeiro - mês a mês',
+          columns: [
+            { label: 'Mês', kind: 'text' as const, width: 12 },
+            { label: 'Faturamento', kind: 'money' as const },
+            { label: 'Pedidos', kind: 'int' as const },
+            { label: 'Ticket', kind: 'money' as const },
+            { label: 'Descontos', kind: 'money' as const },
+            { label: 'Receita líquida', kind: 'money' as const },
+            { label: 'CMV', kind: 'money' as const },
+            { label: 'Lucro bruto', kind: 'money' as const },
+            { label: 'Margem', kind: 'pct' as const },
+            { label: 'Crescimento', kind: 'pct' as const }
+          ],
+          rows: months.map((point, index) => [
+            point.month,
+            point.revenue,
+            point.orders,
+            point.avg_ticket,
+            point.discounts_total,
+            point.net_revenue,
+            point.cmv,
+            point.gross_margin_value,
+            point.gross_margin_pct,
+            index === months.length - 1 ? null : point.growth_pct
+          ])
+        }
+      ];
+    }, [data, months])
+  );
 
   if (current.isPending) {
     return (
