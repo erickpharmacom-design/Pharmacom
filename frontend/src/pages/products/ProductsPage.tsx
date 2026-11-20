@@ -3,7 +3,7 @@ import { ClipboardEvent, FormEvent, KeyboardEvent, useCallback, useEffect, useMe
 import { getCostLayers } from '@/services/purchases.service';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ImagePlus, Pencil, Plus, RefreshCw, X } from 'lucide-react';
+import { FileSpreadsheet, ImagePlus, Pencil, Plus, RefreshCw, X } from 'lucide-react';
 import { uploadProductImage } from '@/services/storage.service';
 import {
   createStockMovement,
@@ -15,6 +15,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import FilterBar from '@/components/ui/FilterBar';
 import Button from '@/components/ui/Button';
 import ProductList from './ProductList';
+import StockExportDialog from '@/pages/dashboard/bi/StockExportDialog';
 import ModalShell from '@/components/ui/ModalShell';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
@@ -193,6 +194,7 @@ const ProductsPage = () => {
   const [hasMoreProducts, setHasMoreProducts] = useState(true);
   const [search, setSearch] = useState('');
   const [searchResults, setSearchResults] = useState<Product[] | null>(null);
+  const [stockExportOpen, setStockExportOpen] = useState(false);
   const [searchingProducts, setSearchingProducts] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [list, setList] = useState<Product[]>(products);
@@ -1050,10 +1052,16 @@ const ProductsPage = () => {
   };
 
   const actionBtn = (
-    <Button variant="primary" onClick={openCreateModal} className="w-full sm:w-auto">
-      <Plus className="h-4 w-4" />
-      Adicionar produto
-    </Button>
+    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+      <Button variant="secondary" onClick={() => setStockExportOpen(true)} className="w-full sm:w-auto" title="Baixar o saldo atual dos produtos em Excel">
+        <FileSpreadsheet className="h-4 w-4" />
+        Saldo em Excel
+      </Button>
+      <Button variant="primary" onClick={openCreateModal} className="w-full sm:w-auto">
+        <Plus className="h-4 w-4" />
+        Adicionar produto
+      </Button>
+    </div>
   );
 
   const resolveBrand = (row: Product) => row.brand?.trim() || (row.brandId ? brandNameById[row.brandId] : '') || '';
@@ -1075,6 +1083,7 @@ const ProductsPage = () => {
   return (
     <div className="products-view space-y-6">
       <PageHeader title="Produtos" description="Catálogo, preços e estoque de cada item." action={actionBtn} />
+      <StockExportDialog open={stockExportOpen} onClose={() => setStockExportOpen(false)} />
 
       <div className="space-y-3">
         <FilterBar
