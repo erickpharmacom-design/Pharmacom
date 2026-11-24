@@ -117,9 +117,7 @@ const OrderPartnerSection = ({ order, clientPhone, onViewOtherOrders }: OrderPar
           ) : (
             <div className="mt-3 space-y-3">
               <p className="text-sm text-text-secondary">
-                {getLinkReasonMessage(context.reason, {
-                  previousAcquisitionSaleOrderId: context.previousAcquisitionSaleOrderId,
-                })}
+                {getLinkReasonMessage(context.reason)}
               </p>
               <Button variant="secondary" size="sm" className="w-full text-warn sm:w-auto" onClick={() => setLinkModalMode('override')}>
                 <ShieldAlert className="h-3.5 w-3.5" />

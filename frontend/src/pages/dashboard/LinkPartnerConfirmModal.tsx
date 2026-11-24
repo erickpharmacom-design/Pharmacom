@@ -106,7 +106,7 @@ const LinkPartnerConfirmModal = ({
         onLinked(result);
         return;
       }
-      setError(getLinkReasonMessage(result.reason, { firstSaleOrderId: result.firstSaleOrderId }));
+      setError(getLinkReasonMessage(result.reason));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Falha ao vincular parceiro a esta venda.');
     } finally {

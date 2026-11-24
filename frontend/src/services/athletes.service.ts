@@ -170,7 +170,6 @@ export interface SalePartnerLinkContext {
   partner: { id: string; name: string; profileType: PartnerProfileType } | null;
   attribution: { id: string; source: string } | null;
   eligiblePartners: EligiblePartner[];
-  previousAcquisitionSaleOrderId: string | null;
 }
 
 export interface LinkSaleToPartnerResult {
@@ -185,7 +184,6 @@ export interface LinkSaleToPartnerResult {
   attributionId: string | null;
   saleAmount: number | null;
   soldAt: string | null;
-  firstSaleOrderId: string | null;
   attributionType: string | null;
 }
 
@@ -819,10 +817,6 @@ const mapSalePartnerLinkContext = (record: Record<string, unknown>): SalePartner
       .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
       .map(mapEligiblePartner)
       .filter((partner) => partner.partnerId),
-    previousAcquisitionSaleOrderId:
-      record.previous_acquisition_sale_order_id != null
-        ? String(record.previous_acquisition_sale_order_id)
-        : null,
   };
 };
 
@@ -887,7 +881,6 @@ export const linkSaleToPartnerManual = async (
     attributionId: record.attribution_id != null ? String(record.attribution_id) : null,
     saleAmount: record.sale_amount != null ? pickNumber(record, ['sale_amount']) : null,
     soldAt: typeof record.sold_at === 'string' ? record.sold_at : null,
-    firstSaleOrderId: record.first_sale_order_id != null ? String(record.first_sale_order_id) : null,
     attributionType: typeof record.attribution_type === 'string' ? record.attribution_type : null,
   };
 };
