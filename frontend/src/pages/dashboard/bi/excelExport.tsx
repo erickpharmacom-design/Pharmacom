@@ -106,7 +106,9 @@ const cell = (value: ExportCell, kind: ExportKind = 'text') => {
     return { value: String(value), type: String };
   }
   if (!Number.isFinite(value)) return null;
-  return { value: kind === 'pct' ? value / 100 : value, type: Number, format: FORMAT[kind] };
+  // '#,##0.##' deixa a vírgula sobrando em inteiros no Excel ("4,"): inteiro usa o formato sem casas.
+  const format = kind === 'number' && Number.isInteger(value) ? FORMAT.int : FORMAT[kind];
+  return { value: kind === 'pct' ? value / 100 : value, type: Number, format };
 };
 
 /** Nome de aba válido no Excel: até 31 caracteres, sem : \ / ? * [ ] e sem repetir. */

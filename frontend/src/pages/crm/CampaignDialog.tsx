@@ -44,6 +44,29 @@ const TEMPLATE_SUGGESTIONS = ['campanha_crm_ouro', 'campanha_crm_prata', 'campan
 const VARIABLES: TemplateVariable[] = ['first_name', 'full_name', 'segment'];
 const SEGMENT_OPTIONS = (['gold', 'silver', 'bronze', 'none'] as const).map((value) => ({ value, label: SEGMENT_INFO[value].label }));
 
+// Situação pela última compra, igual ao painel de clientes do Início: em risco = 61 a 180 dias, perdido = mais de 180.
+type Situation = 'at_risk' | 'lost';
+const SITUATION_OPTIONS: { value: Situation; label: string }[] = [
+  { value: 'at_risk', label: 'Em risco (61 a 180 dias sem comprar)' },
+  { value: 'lost', label: 'Perdido (mais de 180 dias)' }
+];
+const situationsOf = (filters: ClientFilters): Situation[] => {
+  const min = filters.min_days_since ?? null;
+  const max = filters.max_days_since ?? null;
+  if (min === 61 && max === 180) return ['at_risk'];
+  if (min === 181 && max === null) return ['lost'];
+  if (min === 61 && max === null) return ['at_risk', 'lost'];
+  return [];
+};
+const situationRange = (situations: Situation[]): Pick<ClientFilters, 'min_days_since' | 'max_days_since'> => {
+  const atRisk = situations.includes('at_risk');
+  const lost = situations.includes('lost');
+  if (atRisk && lost) return { min_days_since: 61, max_days_since: null };
+  if (atRisk) return { min_days_since: 61, max_days_since: 180 };
+  if (lost) return { min_days_since: 181, max_days_since: null };
+  return { min_days_since: null, max_days_since: null };
+};
+
 /**
  * Monta a campanha a partir do público filtrado: prévia de quem recebe e por que os outros ficam
  * de fora. Criar só salva o rascunho; o envio exige aprovação e o disparo ligado.
@@ -215,6 +238,7 @@ const CampaignDialog = ({ open, filters: initialFilters, onClose, onCreated }: {
         >
           <div className="space-y-3 rounded-xl bg-white/[0.03] p-3">
             <ChipGroup label="Segmento (nenhum marcado = todos)" options={SEGMENT_OPTIONS} value={audience.segments ?? []} onChange={(segments) => updateAudience({ segments })} />
+            <ChipGroup label="Situação" options={SITUATION_OPTIONS} value={situationsOf(audience)} onChange={(situations) => updateAudience(situationRange(situations))} />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <RangeField label="Dias sem comprar" min={audience.min_days_since} max={audience.max_days_since} onChange={(min_days_since, max_days_since) => updateAudience({ min_days_since, max_days_since })} />
               <RangeField label="Faturamento (R$)" prefix="R$" step={50} min={audience.min_revenue} max={audience.max_revenue} onChange={(min_revenue, max_revenue) => updateAudience({ min_revenue, max_revenue })} />
