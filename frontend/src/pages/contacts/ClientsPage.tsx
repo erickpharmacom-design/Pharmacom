@@ -9,6 +9,7 @@ import SearchInput from '@/components/ui/SearchInput';
 import RefreshButton from '@/components/ui/RefreshButton';
 import Button from '@/components/ui/Button';
 import ModalShell from '@/components/ui/ModalShell';
+import ClientSegmentStrip from '@/pages/crm/ClientSegmentStrip';
 import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import SelectDropdown, { type SelectDropdownOption } from '@/components/ui/SelectDropdown';
 import PhoneNumberField, {
@@ -1356,6 +1357,7 @@ const ClientsPage = () => {
               void handleSaveClient();
             }}
           >
+            {editingClientId && <ClientSegmentStrip clientId={editingClientId} />}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <Field label="Tipo de contato">
                 <input

@@ -32,6 +32,8 @@ export interface Config {
   metaCatalogId: string;
   /** Segredo que a Hyperflow envia (header x-hub-secret) ao chamar as rotas /hyperflow/*. */
   hyperflowInboundSecret: string | null;
+  /** Liga o envio das campanhas do CRM (exige a rota broadcasts/campanha_segmento na Hyperflow). */
+  campaignDispatchEnabled: boolean;
 }
 
 const REQUIRED = ['DB_URL', 'CLIENT_ID', 'ALLOWED_ORIGINS'] as const;
@@ -95,6 +97,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         }
       : null,
     hyperflowInboundSecret: optional(env, 'HYPERFLOW_INBOUND_SECRET'),
+    campaignDispatchEnabled: env.CAMPAIGN_DISPATCH_ENABLED?.trim().toLowerCase() === 'true',
     notifyTrackingAvailable: env.NOTIFY_TRACKING_AVAILABLE?.trim().toLowerCase() === 'true',
     fiadoReminderPhones: (env.FIADO_REMINDER_PHONES ?? '')
       .split(',')

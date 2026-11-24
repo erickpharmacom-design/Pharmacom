@@ -16,6 +16,8 @@ export const BROADCAST_REASONS = [
   'link_pagamento',
   // Lembrete de fiado: só para o proprietário (o cliente não recebe nada, RN-36).
   'lembrete_fiado',
+  // Campanha por segmento (CRM): template de Marketing escolhido na campanha.
+  'campanha_segmento',
 ] as const;
 
 export type BroadcastReason = (typeof BROADCAST_REASONS)[number];

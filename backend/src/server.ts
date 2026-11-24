@@ -16,6 +16,7 @@ import { loadConfig } from './config.js';
 import { createPgContactsRepository } from './contacts/contacts.repository.js';
 import { createPgDashboardRepository } from './dashboard/dashboard.repository.js';
 import { createPgCatalogRepository } from './catalog/catalog.repository.js';
+import { createPgCrmRepository } from './crm/crm.repository.js';
 import { createPool } from './db.js';
 import { createRpc } from './db/rpc.js';
 import { createPgJobQueue } from './jobs/job-queue.js';
@@ -89,6 +90,12 @@ const app = await buildApp({
       : null,
   },
   webhooks: { repo: createPgPaymentsRepository(pool), queue },
+  crm: {
+    repo: createPgCrmRepository(pool),
+    // Campanha só envia com a rota na Hyperflow, a chave ligada e o worker rodando.
+    dispatch: { enabled: config.campaignDispatchEnabled && config.hyperflow !== null && config.jobsEnabled, enqueue: queue.enqueue },
+    inboundSecret: config.hyperflowInboundSecret,
+  },
   alertReads: createPgAlertReads(pool),
   log: true,
 });

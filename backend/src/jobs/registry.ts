@@ -1,5 +1,7 @@
 import type { Pool } from 'pg';
-import { BROADCAST_JOB, createBroadcastHandler } from '../broadcasts/broadcasts.js';
+import { BROADCAST_JOB, createBroadcastHandler, createBroadcastSender } from '../broadcasts/broadcasts.js';
+import { createCampaignSendHandler, createSegmentsHandler, CRM_CAMPAIGN_SEND_JOB, CRM_SEGMENTS_CRON, CRM_SEGMENTS_JOB } from '../crm/crm.jobs.js';
+import { createPgCrmRepository } from '../crm/crm.repository.js';
 import type { Config } from '../config.js';
 import { createRpc } from '../db/rpc.js';
 import { createInfinitePayClient } from '../infinitepay/infinitepay.client.js';
@@ -48,6 +50,19 @@ export function buildHandlers({
   };
 
   handlers[REPLENISHMENT_JOB] = createReplenishmentHandler({ rpc });
+  const crmRepo = createPgCrmRepository(db);
+  handlers[CRM_SEGMENTS_JOB] = createSegmentsHandler({ repo: crmRepo });
+  handlers[CRM_CAMPAIGN_SEND_JOB] = createCampaignSendHandler({
+    repo: crmRepo,
+    send:
+      config.campaignDispatchEnabled && config.hyperflow
+        ? createBroadcastSender({
+            baseUrl: config.hyperflow.broadcastUrl,
+            clientId: config.hyperflow.clientId,
+            clientSecret: config.hyperflow.clientSecret,
+          })
+        : null,
+  });
   handlers[FIADO_REMINDER_JOB] = createFiadoReminderHandler({
     dueBy: (date) => listOpenFiadoDueBy(db, date),
     ownerPhones: config.fiadoReminderPhones,
@@ -83,7 +98,11 @@ export function buildHandlers({
 
 /** Rotinas agendadas (horário de São Paulo). */
 export function buildSchedules(config: Config): Schedule[] {
-  const schedules: Schedule[] = [{ kind: REPLENISHMENT_JOB, cron: REPLENISHMENT_CRON }];
+  const schedules: Schedule[] = [
+    { kind: REPLENISHMENT_JOB, cron: REPLENISHMENT_CRON },
+    // Segmentação Ouro/Prata/Bronze do dia (snapshot diário, idempotente por data).
+    { kind: CRM_SEGMENTS_JOB, cron: CRM_SEGMENTS_CRON },
+  ];
   // Lembrete de fiado: só com telefone do proprietário e disparo da Hyperflow configurados.
   if (config.fiadoReminderPhones.length && config.hyperflow) schedules.push({ kind: FIADO_REMINDER_JOB, cron: FIADO_REMINDER_CRON });
   if (config.melhorEnvio) {
