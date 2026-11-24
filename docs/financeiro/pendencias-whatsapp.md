@@ -77,27 +77,29 @@ Estorno e contestação hoje só geram a saída no caixa (gatilho `trg_sale_refu
 
 ## 4. Campanhas por segmento Ouro/Prata/Bronze (CRM)
 
-**Situação:** a tela **CRM → Campanhas** já monta o público, mostra a prévia, registra a aprovação e
-guarda o histórico por cliente. O botão **Enviar** fica bloqueado enquanto `CAMPAIGN_DISPATCH_ENABLED`
-não estiver ligado. Exportar a lista nunca envia mensagem.
+**Situação (24/11/2026):** no ar. A tela **CRM → Campanhas** monta o público, mostra a prévia, registra a
+aprovação e envia. `CAMPAIGN_DISPATCH_ENABLED=true` no Fly. Teste de ponta a ponta feito no número do
+Thalyson: template Ouro recebido e o botão “Quero ver as ofertas” passou para o Agente Geral.
 
 **Como envia:** um job `crm.campaign_send` por destinatário (chave `crm-campaign:<campanha>:<destinatário>`,
 não duplica), só de segunda a sábado das 9h às 20h (fora disso, reagenda para o próximo horário).
 Opt-out é conferido na criação, no envio da campanha e de novo antes de cada mensagem.
 
-- [ ] **Template de Marketing** aprovado na Meta no canal **phc brazil** (ex.: `campanha_ouro`,
-      com `{{1}}` = primeiro nome). Ideal: botão de resposta rápida “Não quero receber”.
-- [x] Fluxos criados em rascunho na Hyperflow (24/11/2026):
-      “[ Disparo ] - Campanha por segmento (rota)” → Activate user → “[ Disparo ] - Campanha por
-      segmento (mensagem)” (Check protocol → abre atendimento → HSM → humano se responder; 24h sem
-      resposta encerra) e “[ Opt-out ] - Descadastro de campanhas”.
-- [ ] Configurar o HSM no fluxo “(mensagem)” com o template aprovado (nota no fluxo) e publicar:
-      primeiro “(mensagem)”, depois “(rota)”, depois “[ Opt-out ]”.
-- [ ] **Rota** POST `broadcasts/campanha_segmento` no API Gateway "prod" (fechada, mesmas credenciais
-      das outras) apontando para “[ Disparo ] - Campanha por segmento (rota)”.
-- [ ] Variável de ambiente secreta `HUB_INBOUND_SECRET` na Hyperflow (o mesmo valor de
-      `HYPERFLOW_INBOUND_SECRET` no Fly), usada pelo fluxo de opt-out.
-- [ ] Ligar o “SAIR”/“PARAR” do fluxo receptivo (e o botão do template) num salto para o fluxo de opt-out.
+- [x] Templates de Marketing aprovados no canal **phc brazil**: `campanha_crm_ouro`, `campanha_crm_prata`,
+      `campanha_crm_bronze` (`{{1}}` = primeiro nome; botões “Quero ver as ofertas” e “Não quero receber”).
+- [x] Fluxos publicados: “[ Disparo ] - Campanha por segmento (rota)” → Activate user → “(mensagem)”
+      (Check protocol → abre atendimento → HSM do segmento → Agente Geral se responder; 24h sem resposta
+      encerra; “Não quero receber” salta para “[ Opt-out ] - Descadastro de campanhas”).
+- [x] Rota POST `broadcasts/campanha_segmento` no API Gateway "prod" apontando para o fluxo (rota).
+- [x] `HUB_INBOUND_SECRET` na Hyperflow = `HYPERFLOW_INBOUND_SECRET` no Fly (testado: 401 errado, 200 certo).
+- [x] Fly: `CAMPAIGN_DISPATCH_ENABLED=true`.
+- [ ] Ligar o “SAIR”/“PARAR” digitado no fluxo receptivo num salto para o fluxo de opt-out
+      (hoje só o botão do template descadastra).
+- [ ] **Opt-in:** registrar o consentimento dos clientes (CRM → Clientes → cliente → “Registrar opt-in”)
+      ou importar de onde ele já existir. Por padrão a campanha só envia para quem tem opt-in.
+- [ ] **Oferta depois do clique (deixado assim por decisão em 24/11/2026):** hoje “Quero ver as ofertas”
+      cai no Agente Geral sem saber qual é a oferta. Ideia: campo “Oferta” na campanha do HUB, enviado
+      no corpo da rota e mandado pelo fluxo após o clique, e então humano ou Agente Geral.
 
       | Campo | Exemplo | O que é |
       |---|---|---|
@@ -106,20 +108,8 @@ Opt-out é conferido na criação, no envio da campanha e de novo antes de cada 
       | `segmento` | `Ouro` | Segmento na classificação usada |
       | `campanha_id` / `campanha` | `7` / `Reativação Prata` | Campanha no HUB |
       | `categoria` | `marketing` | `marketing` ou `utility` |
-      | `template` / `idioma` | `campanha_ouro` / `pt_BR` | Template aprovado e idioma |
+      | `template` / `idioma` | `campanha_crm_ouro` / `pt_BR` | Template aprovado e idioma |
       | `variaveis` | `["Claudia"]` | Valores de `{{1}}`, `{{2}}`… na ordem |
-
-- [ ] **Opt-out (“SAIR”)**: gatilho no chatbot para SAIR/PARAR/“Não quero receber” que chama
-      `POST {API}/webhooks/hyperflow/opt_out` com o header `x-hub-secret: <HYPERFLOW_INBOUND_SECRET>`
-      e o corpo `{"phone": "5511999105888", "message": "SAIR"}`. Grava opt-out em todos os clientes
-      com esse telefone (compara DDD + número).
-- [ ] **Fly:** `HYPERFLOW_INBOUND_SECRET=<segredo>` (o mesmo configurado na Hyperflow) e, por último,
-      `CAMPAIGN_DISPATCH_ENABLED=true`.
-- [ ] **Opt-in:** registrar o consentimento dos clientes (CRM → Clientes → cliente → “Registrar opt-in”)
-      ou importar de onde ele já existir. Por padrão a campanha só envia para quem tem opt-in.
-- [ ] **Teste:** campanha com filtro de um único cliente (o seu telefone), aprovar, enviar dentro da
-      janela e conferir: mensagem recebida, destinatário “Enviada” no HUB; responder SAIR e ver o
-      opt-out no histórico do cliente.
 
 **Atenção (visto em 24/11/2026):** o fluxo “Broadcast” da Hyperflow, usado por 8 rotas de disparo, tem
 um rascunho não publicado que só tem o nó de início e um nó JSON. Se alguém publicar esse rascunho,
