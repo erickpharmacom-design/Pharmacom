@@ -49,6 +49,8 @@ import type { RetryLabel } from './shipping/retry-label.js';
 import type { ShippingRates } from './shipping/shipping-rates.js';
 import type { StateCarriers } from './shipping/state-carriers.js';
 import { webhooksRoutes } from './payments/webhooks.routes.js';
+import { crmRoutes, crmWebhooksRoutes } from './crm/crm.routes.js';
+import type { CrmRepository } from './crm/crm.repository.js';
 import type { PartnersRepository } from './partners/partners.repository.js';
 import { partnersRoutes } from './partners/partners.routes.js';
 
@@ -101,6 +103,13 @@ export interface BuildAppOptions {
   };
   /** Leitura dos pontos de atenção do sino (registrada quando informado). */
   alertReads?: AlertReads;
+  /** Segmentação Ouro/Prata/Bronze, lista, consentimento e campanhas (registradas quando informado). */
+  crm?: {
+    repo: CrmRepository;
+    dispatch: { enabled: boolean; enqueue: JobQueue['enqueue'] | null };
+    /** HYPERFLOW_INBOUND_SECRET da rota de opt-out (/webhooks/hyperflow/opt_out). */
+    inboundSecret: string | null;
+  };
   /** Webhooks de pagamento (registrados quando informado). */
   webhooks?: { repo: PaymentsRepository; queue: Pick<JobQueue, 'enqueue'> };
   /** true = log em stdout; { stream } = log em outro destino (testes); omitido = sem log. */
@@ -143,6 +152,7 @@ export async function buildApp({
   purchases,
   replenishmentRepo,
   financeReportsRepo,
+  crm,
   log,
 }: BuildAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -286,6 +296,12 @@ export async function buildApp({
 
   if (expensesRepo) {
     await app.register(expensesRoutes, { prefix: '/website', repo: expensesRepo, clientId: config.clientId, sessions, cache });
+  }
+
+  if (crm) {
+    await app.register(crmRoutes, { prefix: '/website', repo: crm.repo, dispatch: crm.dispatch, clientId: config.clientId, sessions });
+    // Pública para a Hyperflow, protegida pelo segredo (x-hub-secret).
+    await app.register(crmWebhooksRoutes, { prefix: '/webhooks', repo: crm.repo, secret: crm.inboundSecret });
   }
 
   if (webhooks) {

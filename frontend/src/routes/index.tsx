@@ -10,6 +10,7 @@ import CashPage from '@/pages/finance/CashPage';
 import AccountingExportPage from '@/pages/finance/AccountingExportPage';
 import ReconciliationPage from '@/pages/finance/ReconciliationPage';
 import ClientsPage from '@/pages/contacts/ClientsPage';
+import CrmPage from '@/pages/crm/CrmPage';
 import SuppliersPage from '@/pages/contacts/SuppliersPage';
 import SettingsPage from '@/pages/settings/SettingsPage';
 import CatalogSendPage from '@/pages/catalog/CatalogSendPage';
@@ -45,6 +46,7 @@ const Router = () => {
         { path: '/orders/sales', element: <Navigate to="/orders" replace /> },
         { path: '/orders/purchases', element: <RequireArea area="purchases"><PurchaseOrdersPage /></RequireArea> },
         { path: '/contacts/clients', element: <RequireArea area="clients"><ClientsPage /></RequireArea> },
+        { path: '/crm', element: <RequireArea area="crm"><CrmPage /></RequireArea> },
         { path: '/contacts/suppliers', element: <RequireArea area="suppliers"><SuppliersPage /></RequireArea> },
         { path: '/settings', element: <SettingsPage /> },
         { path: '/settings/expense-categories', element: <RequireArea area="expense_categories"><ExpenseCategoriesPage /></RequireArea> },

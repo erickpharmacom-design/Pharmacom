@@ -37,6 +37,8 @@ services:
       - ./supabase/migrations/20261111000000_bank_statement_import.sql:/docker-entrypoint-initdb.d/200_bank_statement_import.sql:ro
       - ./supabase/migrations/20261111000100_fix_tracking_sync_candidates.sql:/docker-entrypoint-initdb.d/210_fix_tracking_sync_candidates.sql:ro
       - ./supabase/migrations/20261116000000_expense_categories.sql:/docker-entrypoint-initdb.d/220_expense_categories.sql:ro
+      - ./supabase/migrations/20261124000000_partner_attribution_repurchases.sql:/docker-entrypoint-initdb.d/230_partner_attribution_repurchases.sql:ro
+      - ./supabase/migrations/20261125000000_crm_segments.sql:/docker-entrypoint-initdb.d/240_crm_segments.sql:ro
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

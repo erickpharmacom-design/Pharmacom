@@ -21,6 +21,7 @@ test('lê e normaliza as variáveis', () => {
     infinitePayHandle: null,
     hyperflow: null,
     hyperflowInboundSecret: null,
+    campaignDispatchEnabled: false,
     fiadoReminderPhones: [],
     notifyTrackingAvailable: false,
     metaCatalogId: '955507900848313',

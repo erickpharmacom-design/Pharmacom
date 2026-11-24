@@ -29,6 +29,10 @@ export const AREAS: AreaDefinition[] = [
   { key: 'clients', label: 'Clientes', group: 'Operação', defaults: all() },
   { key: 'partners', label: 'Parceiros', group: 'Operação', defaults: all() },
   { key: 'catalog_send', label: 'Enviar catálogo', group: 'Operação', defaults: all() },
+  // Lista com telefone, exportação e campanhas (LGPD): fechada; o proprietário libera em Permissões.
+  // Ver = painel e lista · Criar = exportar e montar campanha · Editar = consentimento, recálculo e
+  // cancelar campanha · Administrar = aprovar e enviar campanha.
+  { key: 'crm', label: 'CRM: segmentação e campanhas', group: 'Operação', defaults: none() },
   { key: 'dre', label: 'DRE e impostos', group: 'Financeiro', defaults: all() },
   { key: 'goals', label: 'Metas e configurações financeiras', group: 'Financeiro', defaults: all() },
   { key: 'cash', label: 'Caixa', group: 'Financeiro', defaults: none() },
@@ -96,6 +100,24 @@ export const ROUTE_REQUIREMENTS: Record<string, RouteRequirement> = {
   '/dashboard/get_customer_segments': any('view', 'dashboard'),
   '/dashboard/get_abc_curve': any('view', 'dashboard'),
   '/reports/vendedores': any('view', 'dashboard'),
+  // CRM (Ouro/Prata/Bronze): o painel só tem números agregados, a lista tem dados pessoais.
+  '/crm/get_overview': any('view', 'crm', 'dashboard'),
+  '/crm/get_history': any('view', 'crm', 'dashboard'),
+  '/crm/get_transitions': any('view', 'crm', 'dashboard'),
+  '/crm/list_runs': any('view', 'crm'),
+  '/crm/recompute_segments': any('edit', 'crm'),
+  '/crm/list_clients': any('view', 'crm'),
+  '/crm/export_clients': any('create', 'crm'),
+  '/crm/get_client_timeline': any('view', 'crm'),
+  '/crm/save_client_consent': any('edit', 'crm'),
+  '/crm/get_settings': any('view', 'crm'),
+  '/crm/preview_audience': any('create', 'crm'),
+  '/crm/create_campaign': any('create', 'crm'),
+  '/crm/list_campaigns': any('view', 'crm'),
+  '/crm/get_campaign': any('view', 'crm'),
+  '/crm/approve_campaign': any('admin', 'crm'),
+  '/crm/launch_campaign': any('admin', 'crm'),
+  '/crm/cancel_campaign': any('edit', 'crm'),
   '/melhor_envio/get_balance': any('view', 'dashboard', 'shipping'),
   // DRE e metas
   '/dashboard/get_income_statement': any('view', 'dre'),
