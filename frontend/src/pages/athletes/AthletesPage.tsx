@@ -23,6 +23,7 @@ import { getPartnerTypeLabel } from '@/components/ui/PartnerTypeBadge';
 import AthleteLeadsModal from '@/pages/athletes/AthleteLeadsModal';
 import PartnerFinancialDrawer from '@/pages/athletes/PartnerFinancialDrawer';
 import PartnerCyclesPanel from '@/pages/athletes/PartnerCyclesPanel';
+import PartnerInfoTip from '@/pages/athletes/PartnerInfoTip';
 import { useQueryClient } from '@tanstack/react-query';
 import { DateField } from '@/components/ui/DateRangePicker';
 import { getCurrentUserId } from '@/lib/api';
@@ -56,7 +57,8 @@ import { GLASS_CARD, GLASS_CARD_INTERACTIVE, GLASS_FIELD, GLASS_INPUT, GLASS_POP
 
 type SponsorshipStatus = 'expired' | 'expiring' | 'active' | 'none' | 'organic';
 
-const EXPIRING_SOON_DAYS = 30;
+// O ciclo é mensal: "vence em breve" é a última semana do ciclo.
+const EXPIRING_SOON_DAYS = 7;
 const MAX_VISIBLE_BRANDS = 2;
 
 // Status como texto colorido com ponto (sem borda, sem fundo).
@@ -68,12 +70,21 @@ const SPONSORSHIP_STATUS_META: Record<SponsorshipStatus, { label: string; classN
   organic: { label: 'Sem permuta', className: 'text-text-secondary', dotClassName: 'bg-text-muted' }
 };
 
+const SPONSORSHIP_STATUS_HELP: Record<SponsorshipStatus, string> = {
+  expired: 'Passou do vencimento e o ciclo seguinte ainda não abriu. A virada do ciclo acontece toda madrugada.',
+  expiring: `O ciclo atual vence nos próximos ${EXPIRING_SOON_DAYS} dias. No vencimento abre o ciclo seguinte, com o mesmo valor e nada entregue.`,
+  active: `O ciclo atual está no prazo: vence em mais de ${EXPIRING_SOON_DAYS} dias.`,
+  none: 'Parceiro sem data de vencimento cadastrada: não abre ciclos mensais.',
+  organic: 'Site, anúncios ou afiliado que não recebe produtos: só acompanhamos as vendas que ele traz.'
+};
+
 const SponsorshipStatusText = ({ status }: { status: SponsorshipStatus }) => {
   const meta = SPONSORSHIP_STATUS_META[status];
   return (
     <span className={clsx('inline-flex items-center gap-1.5 whitespace-nowrap text-[13px]', meta.className)}>
       <span className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', meta.dotClassName)} aria-hidden="true" />
       {meta.label}
+      <PartnerInfoTip text={SPONSORSHIP_STATUS_HELP[status]} />
     </span>
   );
 };
@@ -1176,7 +1187,10 @@ const AthletesPage = () => {
         <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{athleteLeads.length}</dd>
       </div>
       <div className={`col-span-2 min-w-0 px-5 py-4 sm:col-span-1 ${GLASS_CARD}`}>
-        <dt className="text-[13px] text-text-secondary">Permutas no ciclo atual</dt>
+        <dt className="flex items-center gap-1.5 text-[13px] text-text-secondary">
+          Permutas no ciclo atual
+          <PartnerInfoTip text="Quanto já foi entregue (produtos + dinheiro) nos ciclos atuais de todos os parceiros, e o total combinado para esses ciclos." />
+        </dt>
         <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{formatCurrency(cycleTotals.paid)}</dd>
         <dd className="text-[12.5px] tabular-nums text-text-muted">entregue de {formatCurrency(cycleTotals.total)} combinado</dd>
       </div>
@@ -1289,10 +1303,22 @@ const AthletesPage = () => {
             >
               <span>Parceiro</span>
               <span>Vencimento</span>
-              <span className="text-right">Permuta do ciclo</span>
-              <span className="text-right">Vendas no ciclo</span>
-              <span className="text-right">Pedidos</span>
-              <span className="text-right">Retorno</span>
+              <span className="inline-flex items-center justify-end gap-1">
+                Permuta do ciclo
+                <PartnerInfoTip text="Quanto já foi entregue ao parceiro (produtos + dinheiro) no ciclo atual, do valor combinado por mês." />
+              </span>
+              <span className="inline-flex items-center justify-end gap-1">
+                Vendas no ciclo
+                <PartnerInfoTip text="Vendas pagas dos clientes trazidos pelo parceiro entre o início e o vencimento do ciclo atual, contando recompras. Embaixo, o total desde o início." />
+              </span>
+              <span className="inline-flex items-center justify-end gap-1">
+                Pedidos
+                <PartnerInfoTip text="Quantidade de vendas pagas do parceiro no ciclo atual." />
+              </span>
+              <span className="inline-flex items-center justify-end gap-1">
+                Retorno
+                <PartnerInfoTip text="Resultado ÷ permuta entregue no ciclo. Resultado = vendas do ciclo − custo dos produtos vendidos − permuta entregue. Verde: o parceiro se paga; vermelho: prejuízo. Aparece depois de registrar a entrega." />
+              </span>
               <span className="text-right">Leads</span>
               <span />
             </div>

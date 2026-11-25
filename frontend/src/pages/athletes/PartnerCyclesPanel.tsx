@@ -8,6 +8,7 @@ import { DateField } from '@/components/ui/DateRangePicker';
 import { GLASS_CARD } from '@/styles/glass';
 import { PARTNER_TYPE_LABELS, listPartnerCyclesByPeriod, type PartnerPeriodCycle } from '@/services/athletes.service';
 import { lastDayOf } from '@/pages/finance/expenses';
+import PartnerInfoTip from './PartnerInfoTip';
 
 type CycleStatus = 'open' | 'overdue' | 'paid';
 type CycleTab = 'all' | CycleStatus;
@@ -29,9 +30,12 @@ const signedTone = (value: number) => (value >= 0 ? 'text-ok' : 'text-danger');
 
 const statusOf = (cycle: PartnerPeriodCycle, today: string): CycleStatus => (missing(cycle) === 0 ? 'paid' : cycle.endsAt < today ? 'overdue' : 'open');
 
-const SummaryCard = ({ label, count, total, tone, onClick, active }: { label: string; count: number; total: number; tone: string; onClick: () => void; active: boolean }) => (
+const SummaryCard = ({ label, help, count, total, tone, onClick, active }: { label: string; help: string; count: number; total: number; tone: string; onClick: () => void; active: boolean }) => (
   <button type="button" onClick={onClick} aria-pressed={active} className={clsx('p-4 text-left', GLASS_CARD, active && 'border-primary/30')}>
-    <span className="block text-[13px] text-text-secondary">{label}</span>
+    <span className="flex items-center gap-1.5 text-[13px] text-text-secondary">
+      {label}
+      <PartnerInfoTip text={help} />
+    </span>
     <span className={clsx('mt-1 block text-[22px] font-semibold tabular-nums', tone)}>{brl(total)}</span>
     <span className="mt-0.5 block text-[12px] text-text-muted">
       {count} parceiro{count !== 1 ? 's' : ''}
@@ -74,7 +78,10 @@ const PartnerCyclesPanel = ({ onOpenPartner }: { onOpenPartner: (partnerId: stri
   return (
     <section className="space-y-4" aria-label="Permutas do período">
       <div className="flex flex-wrap items-center gap-2 text-[13px] text-text-secondary">
-        <span className="mr-1 text-[15px] font-semibold text-text-primary">Permutas do período</span>
+        <span className="mr-1 inline-flex items-center gap-1.5 text-[15px] font-semibold text-text-primary">
+          Permutas do período
+          <PartnerInfoTip text="Cada parceiro tem um ciclo por mês: no vencimento abre o seguinte, com o mesmo valor e nada entregue. Aqui aparecem os ciclos que vencem entre as datas escolhidas." />
+        </span>
         <div className="w-36">
           <DateField value={range.start} onChange={(value) => setRange((current) => ({ start: value, end: value > current.end ? value : current.end }))} />
         </div>
@@ -98,9 +105,9 @@ const PartnerCyclesPanel = ({ onOpenPartner }: { onOpenPartner: (partnerId: stri
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <SummaryCard label="A entregar no período" {...summary.open} tone="text-text-primary" active={tab === 'open'} onClick={() => setTab('open')} />
-        <SummaryCard label="Vencidas" {...summary.overdue} tone={summary.overdue.count ? 'text-danger' : 'text-text-primary'} active={tab === 'overdue'} onClick={() => setTab('overdue')} />
-        <SummaryCard label="Entregues no período" {...summary.paid} tone="text-ok" active={tab === 'paid'} onClick={() => setTab('paid')} />
+        <SummaryCard label="A entregar no período" help="Ciclos que vencem no período e ainda não foram entregues por completo. O valor é o que falta entregar." {...summary.open} tone="text-text-primary" active={tab === 'open'} onClick={() => setTab('open')} />
+        <SummaryCard label="Vencidas" help="Ciclos que passaram do vencimento sem a permuta entregue por completo. O valor é o que faltou entregar." {...summary.overdue} tone={summary.overdue.count ? 'text-danger' : 'text-text-primary'} active={tab === 'overdue'} onClick={() => setTab('overdue')} />
+        <SummaryCard label="Entregues no período" help="Ciclos do período com a permuta entregue por completo (produtos + dinheiro). O valor é o total entregue." {...summary.paid} tone="text-ok" active={tab === 'paid'} onClick={() => setTab('paid')} />
       </div>
 
       <div className={clsx('min-w-0 p-4 sm:p-5', GLASS_CARD)}>
