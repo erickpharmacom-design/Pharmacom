@@ -40,6 +40,7 @@ services:
       - ./supabase/migrations/20261124000000_partner_attribution_repurchases.sql:/docker-entrypoint-initdb.d/230_partner_attribution_repurchases.sql:ro
       - ./supabase/migrations/20261125000000_crm_segments.sql:/docker-entrypoint-initdb.d/240_crm_segments.sql:ro
       - ./supabase/migrations/20261127000000_partner_monthly_cycle.sql:/docker-entrypoint-initdb.d/260_partner_monthly_cycle.sql:ro
+      - ./supabase/migrations/20261127000100_partner_cycles_by_period.sql:/docker-entrypoint-initdb.d/261_partner_cycles_by_period.sql:ro
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

@@ -22,6 +22,8 @@ import ButtonSpinner from '@/components/ui/ButtonSpinner';
 import { getPartnerTypeLabel } from '@/components/ui/PartnerTypeBadge';
 import AthleteLeadsModal from '@/pages/athletes/AthleteLeadsModal';
 import PartnerFinancialDrawer from '@/pages/athletes/PartnerFinancialDrawer';
+import PartnerCyclesPanel from '@/pages/athletes/PartnerCyclesPanel';
+import { useQueryClient } from '@tanstack/react-query';
 import { DateField } from '@/components/ui/DateRangePicker';
 import { getCurrentUserId } from '@/lib/api';
 import {
@@ -640,6 +642,7 @@ const AthletesPage = () => {
   const [selectedAthleteForLeads, setSelectedAthleteForLeads] = useState<Athlete | null>(null);
 
   const [selectedAthleteForPayments, setSelectedAthleteForPayments] = useState<Athlete | null>(null);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     let cancelled = false;
@@ -1200,6 +1203,13 @@ const AthletesPage = () => {
 
       {leadsError ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">{leadsError}</p> : null}
 
+      <PartnerCyclesPanel
+        onOpenPartner={(partnerId) => {
+          const partner = athletes.find((athlete) => athlete.id === partnerId);
+          if (partner) setSelectedAthleteForPayments(partner);
+        }}
+      />
+
       {kpis}
 
       <section className="space-y-4" aria-label="Lista de parceiros">
@@ -1651,7 +1661,12 @@ const AthletesPage = () => {
 
       <PartnerFinancialDrawer
         partner={selectedAthleteForPayments}
-        onClose={() => setSelectedAthleteForPayments(null)}
+        onClose={() => {
+          setSelectedAthleteForPayments(null);
+          // Uma entrega registrada no financeiro muda o ciclo: atualiza as permutas e a lista.
+          void queryClient.invalidateQueries({ queryKey: ['partners', 'cycles-by-period'] });
+          void loadAthletes();
+        }}
       />
     </div>
   );

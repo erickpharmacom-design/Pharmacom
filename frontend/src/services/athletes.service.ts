@@ -13,6 +13,8 @@ const GET_ACTIVE_ATHLETES_ENDPOINT = `${websiteBackendHost}/contacts/get_active_
 
 const GET_PARTNER_CYCLES_ENDPOINT = `${websiteBackendHost}/contacts/get_partner_cycles`;
 
+const GET_PARTNER_CYCLES_BY_PERIOD_ENDPOINT = `${websiteBackendHost}/contacts/get_partner_cycles_by_period`;
+
 const CREATE_ATHLETE_ENDPOINT = `${websiteBackendHost}/contacts/create_athlete`;
 
 const CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT = `${websiteBackendHost}/contacts/create_partner_with_products`;
@@ -411,6 +413,46 @@ export const listPartnerCycles = async (): Promise<Map<string, PartnerCycle>> =>
       return [cycle.partnerId, cycle];
     })
   );
+};
+
+/** Um ciclo de permuta com vencimento no período (como uma conta a pagar). */
+export type PartnerPeriodCycle = {
+  agreementId: string;
+  partnerId: string;
+  partnerName: string;
+  profileType: PartnerProfileType;
+  isActive: boolean;
+  startsAt: string | null;
+  endsAt: string;
+  total: number;
+  paidProducts: number;
+  paidCash: number;
+  lastPaidOn: string | null;
+};
+
+export const listPartnerCyclesByPeriod = async (start: string, end: string): Promise<PartnerPeriodCycle[]> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: GET_PARTNER_CYCLES_BY_PERIOD_ENDPOINT,
+    body: JSON.stringify({ p_start: start, p_end: end })
+  });
+  const data = (await response.json().catch(() => null)) as unknown;
+  const records = extractRecordList(data);
+  if (!response.ok || !records) throw new Error(getErrorMessage(data) || 'Falha ao carregar as permutas do período.');
+  const number = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+  const date = (value: unknown) => (typeof value === 'string' && value ? value.slice(0, 10) : null);
+  return records.map((record) => ({
+    agreementId: String(record.agreement_id ?? ''),
+    partnerId: String(record.partner_id ?? ''),
+    partnerName: String(record.partner_name ?? ''),
+    profileType: normalizeProfileType(record.profile_type),
+    isActive: record.is_active !== false,
+    startsAt: date(record.starts_at),
+    endsAt: date(record.ends_at) ?? '',
+    total: number(record.total_amount),
+    paidProducts: number(record.paid_products),
+    paidCash: number(record.paid_cash),
+    lastPaidOn: date(record.last_paid_on)
+  }));
 };
 
 export const createAthlete = async (input: CreateAthleteInput): Promise<void> => {

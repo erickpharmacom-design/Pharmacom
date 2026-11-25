@@ -38,6 +38,8 @@ const ROUTES: Record<string, RouteSpec> = {
   get_active_athletes: { fn: 'getActiveAthletes', write: false, response: RAW },
   // Ciclo atual da permuta de cada parceiro ativo (combinado, pago) e as vendas que ele trouxe.
   get_partner_cycles: { fn: 'getPartnerCycles', write: false, response: RAW },
+  // Permutas como contas a pagar: ciclos com vencimento no período e o que já foi entregue.
+  get_partner_cycles_by_period: { fn: 'getPartnerCyclesByPeriod', write: false, response: RAW },
   create_athlete: { fn: 'createAthlete', write: true, response: saved('Parceiro cadastrado com sucesso.'), affectsPerformance: true },
   update_athlete: { fn: 'updateAthlete', write: true, response: saved('Parceiro atualizado com sucesso.'), affectsPerformance: true },
   delete_athlete: {
