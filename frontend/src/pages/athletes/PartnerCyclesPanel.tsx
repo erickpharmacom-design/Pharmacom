@@ -3,7 +3,8 @@ import clsx from 'clsx';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
-import Tabs from '@/components/ui/Tabs';
+import SelectDropdown from '@/components/ui/SelectDropdown';
+import { ChevronDown } from 'lucide-react';
 import { DateField } from '@/components/ui/DateRangePicker';
 import { GLASS_CARD } from '@/styles/glass';
 import { PARTNER_TYPE_LABELS, listPartnerCyclesByPeriod, type PartnerPeriodCycle } from '@/services/athletes.service';
@@ -51,6 +52,12 @@ const PartnerCyclesPanel = ({ onOpenPartner }: { onOpenPartner: (partnerId: stri
   const today = useMemo(localToday, []);
   const [range, setRange] = useState({ start: `${today.slice(0, 7)}-01`, end: lastDayOf(today.slice(0, 7)) });
   const [tab, setTab] = useState<CycleTab>('all');
+  // A lista começa fechada (é muita informação): abre pelo botão ou ao clicar num cartão.
+  const [expanded, setExpanded] = useState(false);
+  const pick = (next: CycleTab) => {
+    setTab(next);
+    setExpanded(true);
+  };
   const query = useQuery({
     queryKey: ['partners', 'cycles-by-period', range.start, range.end],
     queryFn: () => listPartnerCyclesByPeriod(range.start, range.end),
@@ -105,26 +112,40 @@ const PartnerCyclesPanel = ({ onOpenPartner }: { onOpenPartner: (partnerId: stri
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <SummaryCard label="A entregar no período" help="Ciclos que vencem no período e ainda não foram entregues por completo. O valor é o que falta entregar." {...summary.open} tone="text-text-primary" active={tab === 'open'} onClick={() => setTab('open')} />
-        <SummaryCard label="Vencidas" help="Ciclos que passaram do vencimento sem a permuta entregue por completo. O valor é o que faltou entregar." {...summary.overdue} tone={summary.overdue.count ? 'text-danger' : 'text-text-primary'} active={tab === 'overdue'} onClick={() => setTab('overdue')} />
-        <SummaryCard label="Entregues no período" help="Ciclos do período com a permuta entregue por completo (produtos + dinheiro). O valor é o total entregue." {...summary.paid} tone="text-ok" active={tab === 'paid'} onClick={() => setTab('paid')} />
+        <SummaryCard label="A entregar no período" help="Ciclos que vencem no período e ainda não foram entregues por completo. O valor é o que falta entregar." {...summary.open} tone="text-text-primary" active={tab === 'open'} onClick={() => pick('open')} />
+        <SummaryCard label="Vencidas" help="Ciclos que passaram do vencimento sem a permuta entregue por completo. O valor é o que faltou entregar." {...summary.overdue} tone={summary.overdue.count ? 'text-danger' : 'text-text-primary'} active={tab === 'overdue'} onClick={() => pick('overdue')} />
+        <SummaryCard label="Entregues no período" help="Ciclos do período com a permuta entregue por completo (produtos + dinheiro). O valor é o total entregue." {...summary.paid} tone="text-ok" active={tab === 'paid'} onClick={() => pick('paid')} />
       </div>
 
       <div className={clsx('min-w-0 p-4 sm:p-5', GLASS_CARD)}>
-        <div className="mb-3">
-          <Tabs
-            items={[
-              { value: 'all', label: 'Todas' },
-              { value: 'open', label: 'A entregar', count: summary.open.count },
-              { value: 'overdue', label: 'Vencidas', count: summary.overdue.count },
-              { value: 'paid', label: 'Entregues', count: summary.paid.count }
-            ]}
-            value={tab}
-            onChange={(value) => setTab(value as CycleTab)}
-          />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setExpanded((current) => !current)}
+            aria-expanded={expanded}
+            className="inline-flex items-center gap-1.5 text-[14px] font-medium text-text-primary"
+          >
+            <ChevronDown className={clsx('h-4 w-4 text-text-muted transition-transform', expanded && 'rotate-180')} aria-hidden="true" />
+            {expanded ? 'Esconder ciclos' : 'Ver ciclos'} ({visible.length})
+            <span className="font-normal text-text-muted">· por data de vencimento</span>
+          </button>
+          <div className="w-48">
+            <SelectDropdown
+              value={tab}
+              ariaLabel="Situação dos ciclos"
+              placeholder="Todas"
+              options={[
+                { value: 'all', label: `Todas (${cycles.length})` },
+                { value: 'open', label: `A entregar (${summary.open.count})` },
+                { value: 'overdue', label: `Vencidas (${summary.overdue.count})` },
+                { value: 'paid', label: `Entregues (${summary.paid.count})` }
+              ]}
+              onChange={(value) => pick(value as CycleTab)}
+            />
+          </div>
         </div>
-        {query.isPending ? (
-          <div className="h-32 animate-pulse rounded-xl bg-white/[0.03]" />
+        {!expanded ? null : query.isPending ? (
+          <div className="mt-3 h-32 animate-pulse rounded-xl bg-white/[0.03]" />
         ) : query.error && !query.data ? (
           <EmptyState
             title="Não foi possível carregar as permutas"
@@ -134,7 +155,7 @@ const PartnerCyclesPanel = ({ onOpenPartner }: { onOpenPartner: (partnerId: stri
         ) : visible.length === 0 ? (
           <EmptyState title="Nenhuma permuta aqui" description="Os ciclos com vencimento no período aparecem nesta lista. Todo mês, no vencimento, abre o ciclo seguinte." />
         ) : (
-          <ul className={clsx('divide-y divide-white/[0.06] transition-opacity', query.isFetching && 'opacity-60')}>
+          <ul className={clsx('mt-3 divide-y divide-white/[0.06] transition-opacity', query.isFetching && 'opacity-60')}>
             {visible.map((cycle) => {
               const status = statusOf(cycle, today);
               const partial = status !== 'paid' && delivered(cycle) > 0;
