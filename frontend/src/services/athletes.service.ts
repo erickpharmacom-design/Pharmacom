@@ -428,6 +428,10 @@ export type PartnerPeriodCycle = {
   paidProducts: number;
   paidCash: number;
   lastPaidOn: string | null;
+  /** Vendas pagas trazidas pelo parceiro dentro do ciclo e o CMV delas. */
+  salesAmount: number;
+  salesCount: number;
+  salesCmv: number;
 };
 
 export const listPartnerCyclesByPeriod = async (start: string, end: string): Promise<PartnerPeriodCycle[]> => {
@@ -451,7 +455,10 @@ export const listPartnerCyclesByPeriod = async (start: string, end: string): Pro
     total: number(record.total_amount),
     paidProducts: number(record.paid_products),
     paidCash: number(record.paid_cash),
-    lastPaidOn: date(record.last_paid_on)
+    lastPaidOn: date(record.last_paid_on),
+    salesAmount: number(record.sales_amount),
+    salesCount: number(record.sales_count),
+    salesCmv: number(record.sales_cmv)
   }));
 };
 

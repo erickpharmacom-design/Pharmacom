@@ -21,6 +21,12 @@ const STATUS_TONE: Record<CycleStatus, string> = { open: 'text-text-secondary', 
 
 const delivered = (cycle: PartnerPeriodCycle) => cycle.paidProducts + cycle.paidCash;
 const missing = (cycle: PartnerPeriodCycle) => Math.max(0, Math.round((cycle.total - delivered(cycle)) * 100) / 100);
+// Mesma conta do "Resultado por parceiro" do Início: vendas − CMV − custo entregue; retorno = resultado ÷ custo.
+const resultOf = (cycle: PartnerPeriodCycle) => Math.round((cycle.salesAmount - cycle.salesCmv - delivered(cycle)) * 100) / 100;
+const returnPct = (result: number, cost: number) => (cost > 0 ? (result / cost) * 100 : null);
+const pct = (value: number) => `${value.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}%`;
+const signedTone = (value: number) => (value >= 0 ? 'text-ok' : 'text-danger');
+
 const statusOf = (cycle: PartnerPeriodCycle, today: string): CycleStatus => (missing(cycle) === 0 ? 'paid' : cycle.endsAt < today ? 'overdue' : 'open');
 
 const SummaryCard = ({ label, count, total, tone, onClick, active }: { label: string; count: number; total: number; tone: string; onClick: () => void; active: boolean }) => (
@@ -57,6 +63,12 @@ const PartnerCyclesPanel = ({ onOpenPartner }: { onOpenPartner: (partnerId: stri
     }
     return base;
   }, [cycles, today]);
+  const roi = useMemo(() => {
+    const sales = cycles.reduce((sum, cycle) => sum + cycle.salesAmount, 0);
+    const cost = cycles.reduce((sum, cycle) => sum + delivered(cycle), 0);
+    const result = cycles.reduce((sum, cycle) => sum + resultOf(cycle), 0);
+    return { sales, cost, result, pct: returnPct(result, cost) };
+  }, [cycles]);
   const visible = tab === 'all' ? cycles : cycles.filter((cycle) => statusOf(cycle, today) === tab);
 
   return (
@@ -71,6 +83,19 @@ const PartnerCyclesPanel = ({ onOpenPartner }: { onOpenPartner: (partnerId: stri
           <DateField value={range.end} onChange={(value) => setRange((current) => ({ start: value < current.start ? value : current.start, end: value }))} />
         </div>
       </div>
+
+      {cycles.length > 0 && (
+        <p className="text-[13px] text-text-secondary">
+          Nos ciclos do período: vendas <span className="tabular-nums text-text-primary">{brl(roi.sales)}</span> · custo entregue{' '}
+          <span className="tabular-nums text-text-primary">{brl(roi.cost)}</span> · resultado{' '}
+          <span className={clsx('font-medium tabular-nums', signedTone(roi.result))}>{brl(roi.result)}</span>
+          {roi.pct !== null && (
+            <>
+              {' '}· retorno <span className={clsx('font-medium tabular-nums', signedTone(roi.pct))}>{pct(roi.pct)}</span>
+            </>
+          )}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SummaryCard label="A entregar no período" {...summary.open} tone="text-text-primary" active={tab === 'open'} onClick={() => setTab('open')} />
@@ -106,6 +131,8 @@ const PartnerCyclesPanel = ({ onOpenPartner }: { onOpenPartner: (partnerId: stri
             {visible.map((cycle) => {
               const status = statusOf(cycle, today);
               const partial = status !== 'paid' && delivered(cycle) > 0;
+              const result = resultOf(cycle);
+              const cycleReturn = returnPct(result, delivered(cycle));
               return (
                 <li key={cycle.agreementId}>
                   <button
@@ -127,6 +154,16 @@ const PartnerCyclesPanel = ({ onOpenPartner }: { onOpenPartner: (partnerId: stri
                         ]
                           .filter(Boolean)
                           .join(' · ')}
+                      </span>
+                      <span className="block truncate text-[12px] text-text-secondary">
+                        Vendas no ciclo <span className="tabular-nums text-text-primary">{brl(cycle.salesAmount)}</span>
+                        {cycle.salesCount > 0 && <span className="text-text-muted"> ({cycle.salesCount})</span>}
+                        {' '}· resultado <span className={clsx('tabular-nums', signedTone(result))}>{brl(result)}</span>
+                        {cycleReturn !== null && (
+                          <>
+                            {' '}· retorno <span className={clsx('font-medium tabular-nums', signedTone(cycleReturn))}>{pct(cycleReturn)}</span>
+                          </>
+                        )}
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
