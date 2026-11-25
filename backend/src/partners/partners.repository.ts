@@ -17,6 +17,7 @@ const text = (...names: string[]): Record<string, ParamType> =>
 export const PARTNER_FUNCTIONS = {
   getActiveAthletes: { fn: 'contacts.get_active_athletes', params: {}, kind: 'list' },
   getPartnerCycles: { fn: 'contacts.get_partner_cycles', params: {}, kind: 'list' },
+  getPartnerHistory: { fn: 'contacts.get_partner_history', params: text('p_partner_id'), kind: 'list' },
   getPartnerCyclesByPeriod: { fn: 'contacts.get_partner_cycles_by_period', params: { p_start: 'date', p_end: 'date' }, kind: 'list' },
   createAthlete: {
     fn: 'contacts.create_athlete',

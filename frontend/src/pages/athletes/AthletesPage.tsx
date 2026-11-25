@@ -11,7 +11,7 @@ import {
 } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import clsx from 'clsx';
-import { Check, ChevronDown, MoreHorizontal, Package, Pencil, Plus, Search, UserMinus, Users, Wallet } from 'lucide-react';
+import { Check, ChevronDown, History, MoreHorizontal, Package, Pencil, Plus, Search, UserMinus, Users, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import FilterBar from '@/components/ui/FilterBar';
@@ -24,6 +24,7 @@ import AthleteLeadsModal from '@/pages/athletes/AthleteLeadsModal';
 import PartnerFinancialDrawer from '@/pages/athletes/PartnerFinancialDrawer';
 import PartnerCyclesPanel from '@/pages/athletes/PartnerCyclesPanel';
 import PartnerInfoTip from '@/pages/athletes/PartnerInfoTip';
+import PartnerProfileDrawer from '@/pages/athletes/PartnerProfileDrawer';
 import { useQueryClient } from '@tanstack/react-query';
 import { DateField } from '@/components/ui/DateRangePicker';
 import { getCurrentUserId } from '@/lib/api';
@@ -559,10 +560,11 @@ interface PartnerRowMenuProps {
   onEdit: (partner: Athlete) => void;
   onLeads: (partner: Athlete) => void;
   onFinancial: (partner: Athlete) => void;
+  onProfile: (partner: Athlete) => void;
   onDeactivate: (partner: Athlete) => void;
 }
 
-const PartnerRowMenu = ({ partner, onEdit, onLeads, onFinancial, onDeactivate }: PartnerRowMenuProps) => (
+const PartnerRowMenu = ({ partner, onProfile, onEdit, onLeads, onFinancial, onDeactivate }: PartnerRowMenuProps) => (
   <DropdownMenu.Root modal={false}>
     <DropdownMenu.Trigger asChild>
       <button
@@ -581,6 +583,9 @@ const PartnerRowMenu = ({ partner, onEdit, onLeads, onFinancial, onDeactivate }:
         onClick={(event) => event.stopPropagation()}
         className={`z-50 min-w-[11rem] rounded-xl p-1 ${GLASS_POPOVER}`}
       >
+        <DropdownMenu.Item className={menuItemClassName} onSelect={() => onProfile(partner)}>
+          <History className="h-4 w-4 text-text-secondary" /> Ficha e histórico
+        </DropdownMenu.Item>
         <DropdownMenu.Item className={menuItemClassName} onSelect={() => onEdit(partner)}>
           <Pencil className="h-4 w-4 text-text-secondary" /> Editar
         </DropdownMenu.Item>
@@ -651,6 +656,8 @@ const AthletesPage = () => {
   const [athleteLeads, setAthleteLeads] = useState<AthleteLead[]>([]);
   const [leadsError, setLeadsError] = useState<string | null>(null);
   const [selectedAthleteForLeads, setSelectedAthleteForLeads] = useState<Athlete | null>(null);
+  // Ficha do parceiro (mês atual e histórico): é o que abre ao clicar na linha.
+  const [profilePartner, setProfilePartner] = useState<Athlete | null>(null);
 
   const [selectedAthleteForPayments, setSelectedAthleteForPayments] = useState<Athlete | null>(null);
   const queryClient = useQueryClient();
@@ -1342,7 +1349,7 @@ const AthletesPage = () => {
                 return (
                   <li
                     key={row.id}
-                    onClick={() => openEditEditor(row)}
+                    onClick={() => setProfilePartner(row)}
                     className={clsx(
                       'flex cursor-pointer flex-wrap items-start gap-x-3 gap-y-1.5 px-4 py-3.5',
                       GLASS_CARD_INTERACTIVE,
@@ -1354,7 +1361,7 @@ const AthletesPage = () => {
                         type="button"
                         onClick={(event) => {
                           event.stopPropagation();
-                          openEditEditor(row);
+                          setProfilePartner(row);
                         }}
                         className="block max-w-full truncate text-left text-[15px] font-medium text-text-primary"
                         title={row.name}
@@ -1431,6 +1438,7 @@ const AthletesPage = () => {
                     <div className="-mr-1.5 -mt-1 flex justify-end lg:m-0">
                       <PartnerRowMenu
                         partner={row}
+                        onProfile={setProfilePartner}
                         onEdit={openEditEditor}
                         onLeads={setSelectedAthleteForLeads}
                         onFinancial={setSelectedAthleteForPayments}
@@ -1715,12 +1723,31 @@ const AthletesPage = () => {
         }}
       />
 
+      <PartnerProfileDrawer
+        partner={profilePartner}
+        leadsCount={profilePartner ? leadCountByAthleteId.get(profilePartner.id) ?? 0 : 0}
+        onClose={() => setProfilePartner(null)}
+        onEdit={(partner) => {
+          setProfilePartner(null);
+          openEditEditor(partner);
+        }}
+        onPay={(partner) => {
+          setProfilePartner(null);
+          setSelectedAthleteForPayments(partner);
+        }}
+        onLeads={(partner) => {
+          setProfilePartner(null);
+          setSelectedAthleteForLeads(partner);
+        }}
+      />
+
       <PartnerFinancialDrawer
         partner={selectedAthleteForPayments}
         onClose={() => {
           setSelectedAthleteForPayments(null);
           // Uma entrega registrada no financeiro muda o ciclo: atualiza as permutas e a lista.
           void queryClient.invalidateQueries({ queryKey: ['partners', 'cycles-by-period'] });
+          void queryClient.invalidateQueries({ queryKey: ['partners', 'history'] });
           void loadAthletes();
         }}
       />

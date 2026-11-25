@@ -13,6 +13,8 @@ const GET_ACTIVE_ATHLETES_ENDPOINT = `${websiteBackendHost}/contacts/get_active_
 
 const GET_PARTNER_CYCLES_ENDPOINT = `${websiteBackendHost}/contacts/get_partner_cycles`;
 
+const GET_PARTNER_HISTORY_ENDPOINT = `${websiteBackendHost}/contacts/get_partner_history`;
+
 const GET_PARTNER_CYCLES_BY_PERIOD_ENDPOINT = `${websiteBackendHost}/contacts/get_partner_cycles_by_period`;
 
 const CREATE_ATHLETE_ENDPOINT = `${websiteBackendHost}/contacts/create_athlete`;
@@ -466,6 +468,46 @@ export const listPartnerCyclesByPeriod = async (start: string, end: string): Pro
     salesAmount: number(record.sales_amount),
     salesCount: number(record.sales_count),
     salesCmv: number(record.sales_cmv)
+  }));
+};
+
+/** Um mês (ciclo) do histórico do parceiro. */
+export type PartnerHistoryCycle = {
+  startsAt: string;
+  endsAt: string;
+  total: number;
+  paidProducts: number;
+  paidCash: number;
+  lastPaidOn: string | null;
+  isCurrent: boolean;
+  salesAmount: number;
+  salesCount: number;
+  salesCmv: number;
+  newClients: number;
+};
+
+export const getPartnerHistory = async (partnerId: string): Promise<PartnerHistoryCycle[]> => {
+  const response = await requestWithAthletesMiddleware({
+    endpoint: GET_PARTNER_HISTORY_ENDPOINT,
+    body: JSON.stringify({ p_partner_id: partnerId })
+  });
+  const data = (await response.json().catch(() => null)) as unknown;
+  const records = extractRecordList(data);
+  if (!response.ok || !records) throw new Error(getErrorMessage(data) || 'Falha ao carregar o histórico do parceiro.');
+  const number = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+  const date = (value: unknown) => (typeof value === 'string' && value ? value.slice(0, 10) : null);
+  return records.map((record) => ({
+    startsAt: date(record.starts_at) ?? '',
+    endsAt: date(record.ends_at) ?? '',
+    total: number(record.total_amount),
+    paidProducts: number(record.paid_products),
+    paidCash: number(record.paid_cash),
+    lastPaidOn: date(record.last_paid_on),
+    isCurrent: record.is_current === true,
+    salesAmount: number(record.sales_amount),
+    salesCount: number(record.sales_count),
+    salesCmv: number(record.sales_cmv),
+    newClients: number(record.new_clients)
   }));
 };
 
