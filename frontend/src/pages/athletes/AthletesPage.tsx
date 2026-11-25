@@ -96,7 +96,7 @@ const menuItemClassName =
 
 // Desktop: colunas alinhadas sob um cabeçalho discreto. Celular: nome primeiro, status à direita.
 const PARTNER_GRID =
-  'lg:grid lg:grid-cols-[minmax(0,1fr)_8.5rem_8rem_8rem_4.5rem_3.5rem_2.25rem] lg:items-center lg:gap-5';
+  'lg:grid lg:grid-cols-[minmax(0,1fr)_8.5rem_7.5rem_8rem_4.5rem_5.5rem_3.5rem_2.25rem] lg:items-center lg:gap-5';
 
 const STATUS_FILTER_OPTIONS: SelectDropdownOption[] = [
   { value: '', label: 'Todos os status' },
@@ -1290,8 +1290,9 @@ const AthletesPage = () => {
               <span>Parceiro</span>
               <span>Vencimento</span>
               <span className="text-right">Permuta do ciclo</span>
-              <span className="text-right">Vendas geradas</span>
+              <span className="text-right">Vendas no ciclo</span>
               <span className="text-right">Pedidos</span>
+              <span className="text-right">Retorno</span>
               <span className="text-right">Leads</span>
               <span />
             </div>
@@ -1300,9 +1301,15 @@ const AthletesPage = () => {
               {filteredAthletes.map((row) => {
                 const status = partnerStatus(row);
                 const cycle = cycles.get(row.id);
-                const salesAmount = cycle?.salesAmount ?? row.salesGenerated;
-                const salesCount = cycle?.salesCount ?? row.ordersGenerated;
                 const cyclePaid = (cycle?.paidProducts ?? 0) + (cycle?.paidCash ?? 0);
+                // Com ciclo: vendas do ciclo atual (o total geral fica embaixo). Sem ciclo (site etc.): total.
+                const hasCycle = Boolean(cycle?.agreementId) && status !== 'organic';
+                const totalSales = cycle?.salesAmount ?? row.salesGenerated;
+                const salesAmount = hasCycle ? cycle!.cycleSalesAmount : totalSales;
+                const salesCount = hasCycle ? cycle!.cycleSalesCount : cycle?.salesCount ?? row.ordersGenerated;
+                // Mesma conta do Resultado por parceiro: vendas − CMV − entregue; retorno = resultado ÷ entregue.
+                const cycleResult = hasCycle ? cycle!.cycleSalesAmount - cycle!.cycleSalesCmv - cyclePaid : 0;
+                const cycleReturn = hasCycle && cyclePaid > 0 ? (cycleResult / cyclePaid) * 100 : null;
                 const leadsCount = leadCountByAthleteId.get(row.id) ?? 0;
                 const brandsSummary = formatBrandsSummary(row.brands);
 
@@ -1336,7 +1343,8 @@ const AthletesPage = () => {
 
                     {/* Celular: números do parceiro numa linha discreta, com a largura toda. */}
                     <p className="order-last basis-full text-[12.5px] tabular-nums text-text-muted lg:hidden">
-                      {formatCurrency(salesAmount)} em vendas · {salesCount}{' '}
+                      {formatCurrency(salesAmount)} em vendas{hasCycle ? ' no ciclo' : ''}
+                      {cycleReturn !== null ? ` · retorno ${Math.round(cycleReturn).toLocaleString('pt-BR')}%` : ''} · {salesCount}{' '}
                       {salesCount === 1 ? 'pedido' : 'pedidos'} · {leadsCount} {leadsCount === 1 ? 'lead' : 'leads'}
                     </p>
 
@@ -1366,10 +1374,23 @@ const AthletesPage = () => {
                         </>
                       )}
                     </span>
-                    <span className="hidden text-right text-[15px] font-medium tabular-nums text-text-primary lg:block">
-                      {formatCurrency(salesAmount)}
+                    <span className="hidden text-right tabular-nums lg:block">
+                      <span className="block text-[15px] font-medium text-text-primary">{formatCurrency(salesAmount)}</span>
+                      {hasCycle && <span className="block text-[12px] text-text-muted">total {formatCurrency(totalSales)}</span>}
                     </span>
                     <span className="hidden text-right text-sm tabular-nums text-text-secondary lg:block">{salesCount}</span>
+                    <span className="hidden text-right tabular-nums lg:block">
+                      {cycleReturn === null ? (
+                        <span className="text-sm text-text-muted" title={hasCycle ? 'Aparece quando a permuta do ciclo for entregue' : undefined}>—</span>
+                      ) : (
+                        <>
+                          <span className={clsx('block text-sm font-medium', cycleReturn >= 0 ? 'text-ok' : 'text-danger')}>
+                            {Math.round(cycleReturn).toLocaleString('pt-BR')}%
+                          </span>
+                          <span className={clsx('block text-[12px]', cycleResult >= 0 ? 'text-text-muted' : 'text-danger')}>{formatCurrency(cycleResult)}</span>
+                        </>
+                      )}
+                    </span>
                     <span className="hidden text-right text-sm tabular-nums text-text-secondary lg:block">{leadsCount}</span>
 
                     <div className="-mr-1.5 -mt-1 flex justify-end lg:m-0">

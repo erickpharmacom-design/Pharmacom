@@ -388,6 +388,10 @@ export type PartnerCycle = {
   paidCash: number;
   salesAmount: number;
   salesCount: number;
+  /** Vendas pagas do ciclo atual e o CMV delas (para o retorno do mês). */
+  cycleSalesAmount: number;
+  cycleSalesCount: number;
+  cycleSalesCmv: number;
 };
 
 export const listPartnerCycles = async (): Promise<Map<string, PartnerCycle>> => {
@@ -408,7 +412,10 @@ export const listPartnerCycles = async (): Promise<Map<string, PartnerCycle>> =>
         paidProducts: number(record.paid_products),
         paidCash: number(record.paid_cash),
         salesAmount: number(record.sales_amount),
-        salesCount: number(record.sales_count)
+        salesCount: number(record.sales_count),
+        cycleSalesAmount: number(record.cycle_sales_amount),
+        cycleSalesCount: number(record.cycle_sales_count),
+        cycleSalesCmv: number(record.cycle_sales_cmv)
       };
       return [cycle.partnerId, cycle];
     })
