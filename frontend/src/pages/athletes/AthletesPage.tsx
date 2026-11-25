@@ -1308,8 +1308,8 @@ const AthletesPage = () => {
                 <PartnerInfoTip text="Quanto já foi entregue ao parceiro (produtos + dinheiro) no ciclo atual, do valor combinado por mês." />
               </span>
               <span className="inline-flex items-center justify-end gap-1">
-                Vendas no ciclo
-                <PartnerInfoTip text="Vendas pagas dos clientes trazidos pelo parceiro entre o início e o vencimento do ciclo atual, contando recompras. Embaixo, o total desde o início." />
+                Vendas no mês
+                <PartnerInfoTip text="Vendas pagas dos clientes trazidos pelo parceiro no mês dele (do início ao vencimento do ciclo atual), contando recompras. Embaixo, o período e o total de vendas desde que virou parceiro." />
               </span>
               <span className="inline-flex items-center justify-end gap-1">
                 Pedidos
@@ -1369,7 +1369,7 @@ const AthletesPage = () => {
 
                     {/* Celular: números do parceiro numa linha discreta, com a largura toda. */}
                     <p className="order-last basis-full text-[12.5px] tabular-nums text-text-muted lg:hidden">
-                      {formatCurrency(salesAmount)} em vendas{hasCycle ? ' no ciclo' : ''}
+                      {formatCurrency(salesAmount)} em vendas{hasCycle ? ' no mês' : ''}
                       {cycleReturn !== null ? ` · retorno ${Math.round(cycleReturn).toLocaleString('pt-BR')}%` : ''} · {salesCount}{' '}
                       {salesCount === 1 ? 'pedido' : 'pedidos'} · {leadsCount} {leadsCount === 1 ? 'lead' : 'leads'}
                     </p>
@@ -1402,7 +1402,16 @@ const AthletesPage = () => {
                     </span>
                     <span className="hidden text-right tabular-nums lg:block">
                       <span className="block text-[15px] font-medium text-text-primary">{formatCurrency(salesAmount)}</span>
-                      {hasCycle && <span className="block text-[12px] text-text-muted">total {formatCurrency(totalSales)}</span>}
+                      {hasCycle && (
+                        <>
+                          {cycle?.startsAt && cycle.endsAt && (
+                            <span className="block text-[11.5px] text-text-muted">
+                              {formatDateDisplay(cycle.startsAt).slice(0, 5)} a {formatDateDisplay(cycle.endsAt).slice(0, 5)}
+                            </span>
+                          )}
+                          <span className="block whitespace-nowrap text-[11.5px] text-text-muted">desde o início {formatCurrency(totalSales)}</span>
+                        </>
+                      )}
                     </span>
                     <span className="hidden text-right text-sm tabular-nums text-text-secondary lg:block">{salesCount}</span>
                     <span className="hidden text-right tabular-nums lg:block">
