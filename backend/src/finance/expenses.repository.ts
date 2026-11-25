@@ -254,7 +254,9 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
              or (x.paid_amount < x.amount and x.due_date::date < $3::date)
              or (x.last_paid_on::date between $1::date and $2::date)
          union all
-         select 'partner', pp.id::int, 'Pagamento a ' || coalesce(ath.name, 'parceiro'), 'marketing', null, pp.amount::float8,
+         select 'partner', pp.id::int,
+                case when pp.payment_type = 'product' then 'Permuta em produtos a ' else 'Pagamento a ' end || coalesce(ath.name, 'parceiro'),
+                'marketing', null, pp.amount::float8,
                 to_char(${SP_DAY('pp.created_at')}, 'YYYY-MM'), to_char(${SP_DAY('pp.created_at')}, 'YYYY-MM-DD'),
                 ath.name, pp.cash_account_id::int, a.name, 'variable', true, pp.notes,
                 null, null, null, null, false, pp.amount::float8, to_char(${SP_DAY('pp.created_at')}, 'YYYY-MM-DD'),
@@ -262,7 +264,8 @@ export function createPgExpensesRepository(db: Pick<Pool, 'query'>): ExpensesRep
            from contacts.partner_payments pp
            left join contacts.athletes ath on ath.id = pp.partner_id
            left join finance.accounts a on a.id = pp.cash_account_id
-          where pp.payment_type = 'cash' and pp.status = 'completed'
+          -- Dinheiro e produtos dados em permuta (custo dos produtos), como na DRE.
+          where pp.payment_type in ('cash', 'product') and pp.status = 'completed'
             and ${SP_DAY('pp.created_at')} between $1::date and $2::date
           order by due_date, id`,
         [startDate, endDate, today],

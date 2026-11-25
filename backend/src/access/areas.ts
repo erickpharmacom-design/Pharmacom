@@ -172,6 +172,7 @@ export const ROUTE_REQUIREMENTS: Record<string, RouteRequirement> = {
   '/contacts/get_active_athletes': any('view', 'partners', 'dashboard', 'orders'),
   '/contacts/get_athlete_leads': any('view', 'partners', 'dashboard'),
   '/contacts/get_partner_financial_summary': any('view', 'partners'),
+  '/contacts/get_partner_cycles': any('view', 'partners'),
   '/contacts/get_partner_payment_accounts': any('view', 'partners'),
   '/contacts/get_partner_payment_history': any('view', 'partners'),
   '/contacts/get_partner_payment_products': any('view', 'partners'),

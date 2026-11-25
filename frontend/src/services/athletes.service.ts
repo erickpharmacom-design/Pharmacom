@@ -11,6 +11,8 @@ import { normalizeOptionalDate } from '@/utils/payloadGuards';
 
 const GET_ACTIVE_ATHLETES_ENDPOINT = `${websiteBackendHost}/contacts/get_active_athletes`;
 
+const GET_PARTNER_CYCLES_ENDPOINT = `${websiteBackendHost}/contacts/get_partner_cycles`;
+
 const CREATE_ATHLETE_ENDPOINT = `${websiteBackendHost}/contacts/create_athlete`;
 
 const CREATE_PARTNER_WITH_PRODUCTS_ENDPOINT = `${websiteBackendHost}/contacts/create_partner_with_products`;
@@ -51,6 +53,10 @@ export const PARTNER_TYPE_LABELS: Record<PartnerProfileType, { label: string; pl
   site: { label: 'Site', plural: 'Site' },
   affiliate: { label: 'Afiliado', plural: 'Afiliados' }
 };
+
+/** Site, anúncios e afiliado: parceiro orgânico, sem permuta, produtos nem vencimento obrigatórios. */
+export const ORGANIC_PARTNER_TYPES: readonly PartnerProfileType[] = ['site', 'ads', 'affiliate'];
+export const isOrganicPartner = (type: PartnerProfileType) => ORGANIC_PARTNER_TYPES.includes(type);
 
 export const normalizeProfileType = (value: unknown): PartnerProfileType =>
   PARTNER_PROFILE_TYPES.find((type) => type === value) ?? 'athlete';
@@ -367,6 +373,44 @@ export const listAthletes = async (): Promise<Athlete[]> => {
     .filter((record) => record.is_active !== false)
     .map(mapAthleteRecord)
     .filter((athlete) => athlete.id);
+};
+
+/** Ciclo atual da permuta (vira todo mês no vencimento) e as vendas que o parceiro trouxe. */
+export type PartnerCycle = {
+  partnerId: string;
+  agreementId: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  total: number;
+  paidProducts: number;
+  paidCash: number;
+  salesAmount: number;
+  salesCount: number;
+};
+
+export const listPartnerCycles = async (): Promise<Map<string, PartnerCycle>> => {
+  const response = await requestWithAthletesMiddleware({ endpoint: GET_PARTNER_CYCLES_ENDPOINT, body: JSON.stringify({}) });
+  const data = (await response.json().catch(() => null)) as unknown;
+  const records = extractRecordList(data);
+  if (!response.ok || !records) throw new Error(getErrorMessage(data) || 'Falha ao carregar o ciclo das permutas.');
+  const number = (value: unknown) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+  const date = (value: unknown) => (typeof value === 'string' && value ? value.slice(0, 10) : null);
+  return new Map(
+    records.map((record) => {
+      const cycle: PartnerCycle = {
+        partnerId: String(record.partner_id ?? ''),
+        agreementId: record.agreement_id == null ? null : String(record.agreement_id),
+        startsAt: date(record.starts_at),
+        endsAt: date(record.ends_at),
+        total: number(record.total_amount),
+        paidProducts: number(record.paid_products),
+        paidCash: number(record.paid_cash),
+        salesAmount: number(record.sales_amount),
+        salesCount: number(record.sales_count)
+      };
+      return [cycle.partnerId, cycle];
+    })
+  );
 };
 
 export const createAthlete = async (input: CreateAthleteInput): Promise<void> => {

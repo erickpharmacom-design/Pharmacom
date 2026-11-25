@@ -29,11 +29,14 @@ import {
   AthleteLead,
   PARTNER_PROFILE_TYPES,
   PARTNER_TYPE_LABELS,
+  PartnerCycle,
   PartnerProfileType,
   createPartnerWithProducts,
   deleteAthlete,
+  isOrganicPartner,
   listAthleteLeads,
   listAthletes,
+  listPartnerCycles,
   updatePartnerWithProducts
 } from '@/services/athletes.service';
 import { getActiveBrandsCatalog } from '@/services/products.service';
@@ -49,7 +52,7 @@ import { formatCurrency, isoToDateInputBR } from '@/utils/format';
 import ImagePreview from '@/components/ui/ImagePreview';
 import { GLASS_CARD, GLASS_CARD_INTERACTIVE, GLASS_FIELD, GLASS_INPUT, GLASS_POPOVER, MODAL_BG } from '@/styles/glass';
 
-type SponsorshipStatus = 'expired' | 'expiring' | 'active' | 'none';
+type SponsorshipStatus = 'expired' | 'expiring' | 'active' | 'none' | 'organic';
 
 const EXPIRING_SOON_DAYS = 30;
 const MAX_VISIBLE_BRANDS = 2;
@@ -59,7 +62,8 @@ const SPONSORSHIP_STATUS_META: Record<SponsorshipStatus, { label: string; classN
   expired: { label: 'Vencido', className: 'text-danger', dotClassName: 'bg-danger' },
   expiring: { label: 'Vence em breve', className: 'text-warn', dotClassName: 'bg-warn' },
   active: { label: 'Em dia', className: 'text-ok', dotClassName: 'bg-ok' },
-  none: { label: 'Sem vencimento', className: 'text-text-secondary', dotClassName: 'bg-text-muted' }
+  none: { label: 'Sem vencimento', className: 'text-text-secondary', dotClassName: 'bg-text-muted' },
+  organic: { label: 'Sem permuta', className: 'text-text-secondary', dotClassName: 'bg-text-muted' }
 };
 
 const SponsorshipStatusText = ({ status }: { status: SponsorshipStatus }) => {
@@ -97,7 +101,8 @@ const STATUS_FILTER_OPTIONS: SelectDropdownOption[] = [
   { value: 'expired', label: 'Vencidos' },
   { value: 'expiring', label: `Vencendo em ${EXPIRING_SOON_DAYS} dias` },
   { value: 'active', label: 'Em dia' },
-  { value: 'none', label: 'Sem vencimento' }
+  { value: 'none', label: 'Sem vencimento' },
+  { value: 'organic', label: 'Sem permuta (site, anúncios, afiliado)' }
 ];
 
 const getSponsorshipStatus = (dueDate: string | null): SponsorshipStatus => {
@@ -113,6 +118,10 @@ const getSponsorshipStatus = (dueDate: string | null): SponsorshipStatus => {
   if (diffDays <= EXPIRING_SOON_DAYS) return 'expiring';
   return 'active';
 };
+
+// Site, anúncios e afiliado sem vencimento não têm permuta (não "vencem").
+const partnerStatus = (athlete: Athlete): SponsorshipStatus =>
+  isOrganicPartner(athlete.profileType) && !athlete.sponsorshipDueDate ? 'organic' : getSponsorshipStatus(athlete.sponsorshipDueDate);
 
 type AthleteFormState = {
   name: string;
@@ -596,6 +605,8 @@ const PartnerListSkeleton = () => (
 
 const AthletesPage = () => {
   const [athletes, setAthletes] = useState<Athlete[]>([]);
+  // Ciclo atual da permuta (vira todo mês no vencimento) e vendas de cada parceiro.
+  const [cycles, setCycles] = useState<Map<string, PartnerCycle>>(new Map());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
@@ -741,8 +752,9 @@ const AthletesPage = () => {
     setRefreshing(true);
 
     try {
-      const response = await listAthletes();
+      const [response, cycleMap] = await Promise.all([listAthletes(), listPartnerCycles().catch(() => null)]);
       setAthletes(response);
+      if (cycleMap) setCycles(cycleMap);
       return true;
     } catch (error) {
       const message =
@@ -796,9 +808,18 @@ const AthletesPage = () => {
     return counts;
   }, [athleteLeads]);
 
-  const totalBarterCostSum = useMemo(
-    () => athletes.reduce((sum, athlete) => sum + athlete.totalBarterCost, 0),
-    [athletes]
+  // Permutas do ciclo atual: quanto já foi entregue (produtos + dinheiro) do que foi combinado.
+  const cycleTotals = useMemo(
+    () =>
+      athletes.reduce(
+        (sum, athlete) => {
+          const cycle = cycles.get(athlete.id);
+          if (!cycle || isOrganicPartner(athlete.profileType) && !cycle.total) return sum;
+          return { paid: sum.paid + cycle.paidProducts + cycle.paidCash, total: sum.total + cycle.total };
+        },
+        { paid: 0, total: 0 }
+      ),
+    [athletes, cycles]
   );
 
   const partnerTypeCounts = useMemo(() => {
@@ -868,7 +889,7 @@ const AthletesPage = () => {
 
       if (brandFilter && !athlete.brands.includes(brandFilter)) return false;
 
-      if (statusFilter && getSponsorshipStatus(athlete.sponsorshipDueDate) !== statusFilter) {
+      if (statusFilter && partnerStatus(athlete) !== statusFilter) {
         return false;
       }
 
@@ -1003,6 +1024,8 @@ const AthletesPage = () => {
     [formState]
   );
 
+  const organicForm = isOrganicPartner(formState.profileType);
+
   const handleFormSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (savingAthlete) return;
@@ -1023,13 +1046,16 @@ const AthletesPage = () => {
       return;
     }
 
-    if (!editingAthlete && !formState.productIds.length) {
+    const totalBarterCost = parseMoney(formState.totalBarterCost);
+    // Site, anúncios e afiliado podem não ter permuta: sem produtos, valor nem datas.
+    const withoutBarter = isOrganicPartner(formState.profileType) && totalBarterCost <= 0 && !formState.productIds.length;
+
+    if (!withoutBarter && !editingAthlete && !formState.productIds.length) {
       setFormError('Selecione ao menos um produto para entregar ao parceiro.');
       return;
     }
 
-    const totalBarterCost = parseMoney(formState.totalBarterCost);
-    if (totalBarterCost <= 0) {
+    if (!withoutBarter && totalBarterCost <= 0) {
       setFormError('Informe o custo total da permuta.');
       return;
     }
@@ -1039,17 +1065,17 @@ const AthletesPage = () => {
       return;
     }
 
-    if (!formState.productReceivedDate) {
+    if (!withoutBarter && !formState.productReceivedDate) {
       setFormError('Informe a data de retirada dos produtos.');
       return;
     }
 
-    if (!formState.sponsorshipDueDate) {
+    if (!withoutBarter && !formState.sponsorshipDueDate) {
       setFormError('Informe a data de vencimento do patrocínio.');
       return;
     }
 
-    if (formState.sponsorshipDueDate < formState.productReceivedDate) {
+    if (!withoutBarter && formState.sponsorshipDueDate < formState.productReceivedDate) {
       setFormError('A data de vencimento não pode ser anterior à data de retirada dos produtos.');
       return;
     }
@@ -1061,9 +1087,9 @@ const AthletesPage = () => {
       name: trimmedName,
       profileType: formState.profileType,
       brands: formState.brands,
-      totalBarterCost,
-      productReceivedDate: formState.productReceivedDate,
-      sponsorshipDueDate: formState.sponsorshipDueDate
+      totalBarterCost: withoutBarter ? 0 : totalBarterCost,
+      productReceivedDate: withoutBarter ? '' : formState.productReceivedDate,
+      sponsorshipDueDate: withoutBarter ? '' : formState.sponsorshipDueDate
     };
     try {
       if (editingAthlete) {
@@ -1147,8 +1173,9 @@ const AthletesPage = () => {
         <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{athleteLeads.length}</dd>
       </div>
       <div className={`col-span-2 min-w-0 px-5 py-4 sm:col-span-1 ${GLASS_CARD}`}>
-        <dt className="text-[13px] text-text-secondary">Custo total em permutas</dt>
-        <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{formatCurrency(totalBarterCostSum)}</dd>
+        <dt className="text-[13px] text-text-secondary">Permutas no ciclo atual</dt>
+        <dd className="mt-1 text-2xl font-semibold tabular-nums text-text-primary">{formatCurrency(cycleTotals.paid)}</dd>
+        <dd className="text-[12.5px] tabular-nums text-text-muted">entregue de {formatCurrency(cycleTotals.total)} combinado</dd>
       </div>
     </dl>
   );
@@ -1252,7 +1279,7 @@ const AthletesPage = () => {
             >
               <span>Parceiro</span>
               <span>Vencimento</span>
-              <span className="text-right">Custo da permuta</span>
+              <span className="text-right">Permuta do ciclo</span>
               <span className="text-right">Vendas geradas</span>
               <span className="text-right">Pedidos</span>
               <span className="text-right">Leads</span>
@@ -1261,7 +1288,11 @@ const AthletesPage = () => {
 
             <ul className="space-y-2">
               {filteredAthletes.map((row) => {
-                const status = getSponsorshipStatus(row.sponsorshipDueDate);
+                const status = partnerStatus(row);
+                const cycle = cycles.get(row.id);
+                const salesAmount = cycle?.salesAmount ?? row.salesGenerated;
+                const salesCount = cycle?.salesCount ?? row.ordersGenerated;
+                const cyclePaid = (cycle?.paidProducts ?? 0) + (cycle?.paidCash ?? 0);
                 const leadsCount = leadCountByAthleteId.get(row.id) ?? 0;
                 const brandsSummary = formatBrandsSummary(row.brands);
 
@@ -1295,8 +1326,8 @@ const AthletesPage = () => {
 
                     {/* Celular: números do parceiro numa linha discreta, com a largura toda. */}
                     <p className="order-last basis-full text-[12.5px] tabular-nums text-text-muted lg:hidden">
-                      {formatCurrency(row.salesGenerated)} em vendas · {row.ordersGenerated}{' '}
-                      {row.ordersGenerated === 1 ? 'pedido' : 'pedidos'} · {leadsCount} {leadsCount === 1 ? 'lead' : 'leads'}
+                      {formatCurrency(salesAmount)} em vendas · {salesCount}{' '}
+                      {salesCount === 1 ? 'pedido' : 'pedidos'} · {leadsCount} {leadsCount === 1 ? 'lead' : 'leads'}
                     </p>
 
                     {/* Celular: status e vencimento à direita. */}
@@ -1315,13 +1346,20 @@ const AthletesPage = () => {
                       ) : null}
                       <SponsorshipStatusText status={status} />
                     </div>
-                    <span className="hidden text-right text-sm tabular-nums text-text-secondary lg:block">
-                      {formatCurrency(row.totalBarterCost)}
+                    <span className="hidden text-right text-sm tabular-nums lg:block">
+                      {status === 'organic' || !cycle?.total ? (
+                        <span className="text-text-muted">—</span>
+                      ) : (
+                        <>
+                          <span className="block text-text-primary">{formatCurrency(cyclePaid)}</span>
+                          <span className="block text-[12px] text-text-muted">de {formatCurrency(cycle.total)}</span>
+                        </>
+                      )}
                     </span>
                     <span className="hidden text-right text-[15px] font-medium tabular-nums text-text-primary lg:block">
-                      {formatCurrency(row.salesGenerated)}
+                      {formatCurrency(salesAmount)}
                     </span>
-                    <span className="hidden text-right text-sm tabular-nums text-text-secondary lg:block">{row.ordersGenerated}</span>
+                    <span className="hidden text-right text-sm tabular-nums text-text-secondary lg:block">{salesCount}</span>
                     <span className="hidden text-right text-sm tabular-nums text-text-secondary lg:block">{leadsCount}</span>
 
                     <div className="-mr-1.5 -mt-1 flex justify-end lg:m-0">
@@ -1410,7 +1448,7 @@ const AthletesPage = () => {
 
             {!editingAthlete && formState.brands.length ? (
               <div className="space-y-1.5 sm:col-span-2">
-                <span className={labelClassName}>Produtos que o parceiro receberá</span>
+                <span className={labelClassName}>Produtos que o parceiro receberá{organicForm ? ' (opcional)' : ''}</span>
                 <ProductMultiSelect
                   value={formState.productIds}
                   products={productsForSelectedBrands}
@@ -1488,7 +1526,7 @@ const AthletesPage = () => {
             ) : null}
 
             <label className="space-y-1.5">
-              <span className={labelClassName}>Custo total da permuta</span>
+              <span className={labelClassName}>{organicForm ? 'Custo da permuta por mês (opcional)' : 'Custo da permuta por mês'}</span>
               <input
                 className={clsx(inputClassName, 'tabular-nums')}
                 type="text"
@@ -1502,8 +1540,13 @@ const AthletesPage = () => {
             </label>
 
             <div className="grid gap-x-4 gap-y-5 sm:col-span-2 sm:grid-cols-2">
+              <p className="text-[12.5px] text-text-muted sm:col-span-2">
+                {organicForm
+                  ? 'Site, anúncios e afiliado não precisam de permuta: deixe em branco se não recebem produtos.'
+                  : 'Todo mês, no vencimento, abre um ciclo novo com o mesmo valor e vencimento um mês depois.'}
+              </p>
               <label className="space-y-1.5">
-                <span className={labelClassName}>Data de retirada dos produtos</span>
+                <span className={labelClassName}>Data de retirada dos produtos{organicForm ? ' (opcional)' : ''}</span>
                 <DateField
                   value={formState.productReceivedDate}
                   onChange={handleProductReceivedDateChange}
@@ -1511,7 +1554,7 @@ const AthletesPage = () => {
               </label>
 
               <label className="space-y-1.5">
-                <span className={labelClassName}>Vencimento do patrocínio</span>
+                <span className={labelClassName}>Vencimento do patrocínio{organicForm ? ' (opcional)' : ''}</span>
                 <DateField
                   value={formState.sponsorshipDueDate}
                   onChange={handleSponsorshipDueDateChange}

@@ -9,6 +9,7 @@ import { createMelhorEnvioShippingClient } from '../melhor-envio/melhor-envio.cl
 import type { TokenStore } from '../melhor-envio/token-store.js';
 import { createPgPaymentsRepository } from '../payments/payments.repository.js';
 import { createProcessPaymentHandler, PROCESS_PAYMENT_JOB } from '../payments/process-payment.job.js';
+import { createPartnerCyclesHandler, PARTNER_CYCLES_CRON, PARTNER_CYCLES_JOB } from '../partners/partner-cycles.job.js';
 import { createPgCarrierChoices } from '../shipping/carrier-choices.js';
 import { CREATE_LABEL_JOB, createLabelHandler } from '../shipping/create-label.job.js';
 import { createPgStateCarriers } from '../shipping/state-carriers.js';
@@ -50,6 +51,7 @@ export function buildHandlers({
   };
 
   handlers[REPLENISHMENT_JOB] = createReplenishmentHandler({ rpc });
+  handlers[PARTNER_CYCLES_JOB] = createPartnerCyclesHandler({ rpc });
   const crmRepo = createPgCrmRepository(db);
   handlers[CRM_SEGMENTS_JOB] = createSegmentsHandler({ repo: crmRepo });
   handlers[CRM_CAMPAIGN_SEND_JOB] = createCampaignSendHandler({
@@ -102,6 +104,8 @@ export function buildSchedules(config: Config): Schedule[] {
     { kind: REPLENISHMENT_JOB, cron: REPLENISHMENT_CRON },
     // Segmentação Ouro/Prata/Bronze do dia (snapshot diário, idempotente por data).
     { kind: CRM_SEGMENTS_JOB, cron: CRM_SEGMENTS_CRON },
+    // Ciclo mensal da permuta dos parceiros (vira quem venceu).
+    { kind: PARTNER_CYCLES_JOB, cron: PARTNER_CYCLES_CRON },
   ];
   // Lembrete de fiado: só com telefone do proprietário e disparo da Hyperflow configurados.
   if (config.fiadoReminderPhones.length && config.hyperflow) schedules.push({ kind: FIADO_REMINDER_JOB, cron: FIADO_REMINDER_CRON });
