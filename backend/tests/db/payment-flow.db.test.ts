@@ -30,7 +30,8 @@ beforeEach(async () => {
   if (!url) return;
   await pool.query(`
     truncate orders.abacatepay_webhook_events, orders.sale_order_tracking, inventory.stock_movements,
-             inventory.stock_balances, hub.shipments cascade;
+             inventory.stock_balances, hub.shipments, crm.client_consents, crm.client_consent_events,
+             contacts.athlete_sale_attributions, contacts.athlete_leads cascade;
     delete from orders.abacatepay_payments; delete from orders.sale_order_items; delete from orders.sale_orders;
     delete from contacts.clients; delete from catalog.products; delete from catalog.product_groups; delete from contacts.contact_types;
     insert into contacts.contact_types (id, name) overriding system value values (1, 'Cliente');
@@ -120,6 +121,19 @@ test('pagamento confirmado: pedido pago, estoque baixado, etiqueta gravada e men
     reason: 'pagamento_aprovado',
     body: { phone: '5511988887777', first_name: 'Ana', order_id: String(ORDER), track_id: 'LG123BR', transportadora: 'Loggi - Loggi express' },
   });
+});
+
+test('pagamento confirmado de lead de parceiro: venda atribuída ao parceiro', { skip }, async () => {
+  await pool.query(`
+    insert into contacts.athletes (id, name, profile_type) overriding system value values (7, 'Parceiro Teste', 'site')
+      on conflict (id) do nothing;
+    insert into contacts.athlete_leads (athlete_id, phone, created_at) values (7, '5511988887777', now() - interval '1 day');
+  `);
+  const { ctx } = queue();
+  await createProcessPaymentHandler({ infinitePay: infinitePay(), repo: createPgPaymentsRepository(pool) })(WEBHOOK, ctx);
+
+  const { rows } = await pool.query('select athlete_id::int, sale_order_id::int, sale_amount::float8 from contacts.athlete_sale_attributions');
+  assert.deepEqual(rows, [{ athlete_id: 7, sale_order_id: ORDER, sale_amount: 300 }]);
 });
 
 test('webhook repetido: não baixa estoque de novo nem compra segunda etiqueta', { skip }, async () => {

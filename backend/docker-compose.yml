@@ -45,6 +45,7 @@ services:
       - ./supabase/migrations/20261127000200_partner_cycles_roi.sql:/docker-entrypoint-initdb.d/262_partner_cycles_roi.sql:ro
       - ./supabase/migrations/20261127000300_partner_cycles_current_roi.sql:/docker-entrypoint-initdb.d/263_partner_cycles_current_roi.sql:ro
       - ./supabase/migrations/20261127000400_partner_history.sql:/docker-entrypoint-initdb.d/264_partner_history.sql:ro
+      - ./supabase/migrations/20261127000500_partner_attribution_on_payment.sql:/docker-entrypoint-initdb.d/265_partner_attribution_on_payment.sql:ro
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
