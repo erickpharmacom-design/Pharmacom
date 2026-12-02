@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { buildApp } from '../src/app.js';
 import { buildIncomeStatement, type IncomeMonthRaw } from '../src/dashboard/income-statement.js';
-import { buildCashMonth, buildForecast, buildProjection, runwayFor } from '../src/finance/cash.js';
+import { addMonths, buildCashMonth, buildForecast, buildProjection, runwayFor } from '../src/finance/cash.js';
 import { buildProfitability } from '../src/finance/profitability.js';
+import { todayInSaoPaulo } from '../src/finance/sales.js';
 import type { FinanceGoals, FinanceReportsRepository } from '../src/finance/reports.repository.js';
 import { buildZip, crc32, zipNames } from '../src/finance/zip.js';
 import { AUTH_HEADERS, CLIENT_ID, ORIGIN, makeDashboardRepo, makeRepo } from './helpers.js';
@@ -169,7 +170,8 @@ async function setup(goals: Partial<FinanceGoals> = {}) {
   const dashboard = makeDashboardRepo().repo;
   dashboard.incomeStatement = async () =>
     buildIncomeStatement(
-      [{ month: '2026-10', gross_revenue: 10_000, refunds: 0, discounts: 0, cmv: 7_000, cmv_extra: 0, label_costs: 0, partner_payments: 0, exp_marketing: 0, exp_commercial: 0, exp_operational: 0, exp_administrative: 0, exp_taxes: 0, exp_financial: 0, exp_variable: 0, exp_fixed: 0, exp_acquisition: 0, orders: 10, new_clients: 0 }],
+      // Último mês fechado de verdade: o alerta de resultado olha o mês anterior ao de hoje.
+      [{ month: addMonths(todayInSaoPaulo(new Date()).slice(0, 7), -1), gross_revenue: 10_000, refunds: 0, discounts: 0, cmv: 7_000, cmv_extra: 0, label_costs: 0, partner_payments: 0, exp_marketing: 0, exp_commercial: 0, exp_operational: 0, exp_administrative: 0, exp_taxes: 0, exp_financial: 0, exp_variable: 0, exp_fixed: 0, exp_acquisition: 0, orders: 10, new_clients: 0 }],
       [],
     );
   const app = await buildApp({
@@ -190,7 +192,7 @@ test('meta em branco não gera alerta; meta preenchida gera', async () => {
   assert.deepEqual(blankCash.map((alert) => alert.label), ['Caixa fica negativo']);
   await blank.app.close();
 
-  // Margem bruta de outubro = 30%; saldo 1.000 com saída de 1.500 → negativo em 20/11.
+  // Margem bruta do mês fechado = 30%; saldo 1.000 com saída de 1.500 → negativo em 20/11.
   const filled = await setup({ gross_margin_min: 40, cash_min: 800 });
   const result = (await filled.post('get_result_alerts')).json().alerts;
   assert.equal(result.length, 1);
