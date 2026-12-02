@@ -93,6 +93,42 @@ test('update_product envia os campos e responde com success', async () => {
   await app.close();
 });
 
+test('update_product aceita descrição e notas longas (acima de 2 mil, até 10 mil caracteres)', async () => {
+  const { app, calls } = await appWith();
+  const long = 'é'.repeat(10_000);
+  const res = await app.inject(post('update_product', { ...PRODUCT, description: long, notes: long, replenishment_notes: long }));
+  assert.equal(res.statusCode, 200);
+  assert.equal((calls[0][1][0] as Record<string, unknown>).description, long);
+  await app.close();
+});
+
+test('update_product com descrição acima de 10 mil diz o campo e o limite', async () => {
+  const { app, calls } = await appWith();
+  const res = await app.inject(post('update_product', { ...PRODUCT, description: 'x'.repeat(10_001) }));
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.json(), { success: false, message: 'Descrição passou do limite de 10.000 caracteres.' });
+  assert.deepEqual(calls, []);
+  await app.close();
+});
+
+test('create-product com notas acima de 10 mil diz o campo e o limite', async () => {
+  const { app, calls } = await appWith();
+  const { id: _id, ...fields } = PRODUCT;
+  const res = await app.inject(post('create-product', { ...fields, notes: 'x'.repeat(10_001) }));
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.json(), { success: false, message: 'Notas do catálogo passou do limite de 10.000 caracteres.' });
+  assert.deepEqual(calls, []);
+  await app.close();
+});
+
+test('corpo acima do limite da rota responde 413 com mensagem clara', async () => {
+  const { app } = await appWith();
+  const res = await app.inject(post('update_product', { ...PRODUCT, image_url: 'x'.repeat(200 * 1024) }));
+  assert.equal(res.statusCode, 413);
+  assert.match(res.json().message, /passaram do tamanho permitido/);
+  await app.close();
+});
+
 test('update_product de produto inexistente responde 404', async () => {
   const { app } = await appWith(makeCatalogRepo({ updateProduct: async () => [] }));
   const res = await app.inject(post('update_product', PRODUCT));

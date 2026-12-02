@@ -119,6 +119,27 @@ export interface BuildAppOptions {
 export const TOO_MANY_REQUESTS = 'Muitas tentativas. Aguarde um minuto e tente novamente.';
 const INVALID_REQUEST = 'Requisição inválida.';
 const INTERNAL_ERROR = 'Erro interno. Tente novamente.';
+const BODY_TOO_LARGE = 'Os dados enviados passaram do tamanho permitido. Encurte os textos e tente novamente.';
+
+// Nome do campo como aparece nos formulários, para dizer qual texto passou do limite.
+const FIELD_LABELS: Record<string, string> = {
+  code: 'Código',
+  barcode: 'Código de barras',
+  name: 'Nome',
+  description: 'Descrição',
+  notes: 'Notas do catálogo',
+  replenishment_notes: 'Observações da reposição',
+};
+
+/** Mensagem do 400: diz o campo e o limite quando um texto conhecido passou do tamanho. */
+function invalidRequestMessage(error: FastifyError): string {
+  if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return BODY_TOO_LARGE;
+  const issue = error.validation?.find((item) => item.keyword === 'maxLength');
+  const label = issue && FIELD_LABELS[issue.instancePath.replace(/^\//, '')];
+  if (!issue || !label) return INVALID_REQUEST;
+  const limit = Number(issue.params.limit).toLocaleString('pt-BR');
+  return `${label} passou do limite de ${limit} caracteres.`;
+}
 
 const REDACT_PATHS = [
   'req.headers.authorization',
@@ -194,7 +215,7 @@ export async function buildApp({
       return reply.code(429).send({ success: false, message: TOO_MANY_REQUESTS });
     }
     if (statusCode < 500) {
-      return reply.code(statusCode).send({ success: false, message: INVALID_REQUEST });
+      return reply.code(statusCode).send({ success: false, message: invalidRequestMessage(error) });
     }
     request.log.error({ err: error }, 'erro inesperado');
     return reply.code(500).send({ success: false, message: INTERNAL_ERROR });

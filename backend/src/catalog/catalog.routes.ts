@@ -19,6 +19,11 @@ export interface CatalogRoutesOptions {
 const PRODUCTS_TTL_MS = 60_000;
 
 const text = { type: ['string', 'null'], maxLength: 2000 };
+// Descrição e notas do produto: há descrições cadastradas com mais de 3 mil caracteres.
+const LONG_TEXT_MAX = 10_000;
+const longText = { type: ['string', 'null'], maxLength: LONG_TEXT_MAX };
+// 3 campos longos de até 4 bytes por caractere cabem com folga (o padrão do app é 10 KB).
+const PRODUCT_BODY_LIMIT = 192 * 1024;
 const number = { type: ['number', 'null'] };
 const boolean = { type: ['boolean', 'null'] };
 const integer = { type: ['integer', 'null'] };
@@ -50,21 +55,21 @@ const PRODUCT_FIELDS = {
   cost_price: number,
   sale_price: number,
   margin_percent: number,
-  description: text,
+  description: longText,
   brand_id: optionalId,
   barcode: text,
   product_type: text,
   unit_type: text,
   is_service: boolean,
   minimum_stock: number,
-  notes: text,
+  notes: longText,
   image_url: text,
   is_active: boolean,
   replenishment_interval_days: integer,
   replenishment_cadence_label: text,
   replenishment_reminder_lead_days: integer,
   replenishment_is_recurring: boolean,
-  replenishment_notes: text,
+  replenishment_notes: longText,
 };
 
 export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
@@ -143,6 +148,7 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
     '/catalog/update_product',
     {
       config: WRITE_RATE_LIMIT,
+      bodyLimit: PRODUCT_BODY_LIMIT,
       schema: {
         body: {
           type: 'object',
@@ -315,6 +321,7 @@ export const catalogRoutes: FastifyPluginAsync<CatalogRoutesOptions> = async (
     '/catalog/create-product',
     {
       config: WRITE_RATE_LIMIT,
+      bodyLimit: PRODUCT_BODY_LIMIT,
       schema: {
         body: {
           type: 'object',
